@@ -23,12 +23,14 @@ eventueel een CAT-verbinding.
 3. Dubbelklik op het installatiebestand.
 4. Toont Windows **"Uw pc is beveiligd"** (SmartScreen)? Het installatieprogramma is nog niet
    digitaal ondertekend; dat wordt geregeld. Klik op **Meer info** en daarna **Toch uitvoeren**.
-   <!-- ![SmartScreen: Meer info](docs/images/install-1-smartscreen.png) -->
-   <!-- ![SmartScreen: Toch uitvoeren](docs/images/install-2-runanyway.png) -->
+   ![SmartScreen: Meer info](docs/images/install-1-smartscreen.png)
+   ![SmartScreen: Toch uitvoeren](docs/images/install-2-runanyway.png)
 5. Sta wijzigingen toe (UAC). Het programma komt in `C:\Program Files\KOGGE Chat`.
 6. Volg de stappen: *Welkom → Licentie (MIT) → Map → Installeren → Voltooien*.
-   <!-- ![Welkomstscherm](docs/images/install-3-welcome.png) -->
-   <!-- ![Installatie voltooid](docs/images/install-4-finish.png) -->
+   ![Welkomstscherm](docs/images/install-3-welcome.png)
+   ![Licentie](docs/images/install-4-licence.png)
+   ![Installatiemap](docs/images/install-5-folder.png)
+   ![Installatie voltooid](docs/images/install-6-finish.png)
 7. Start **KOGGE Chat** via het Startmenu of het bureaublad.
 
 Verwijderen: *Instellingen → Apps → KOGGE Chat → Verwijderen*. Instellingen en logboek blijven in

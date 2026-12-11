@@ -47,15 +47,17 @@ as an app window), a sound card or the radio's USB audio, and optionally a CAT c
    ```
    The result must match the SHA-256 published with the release.
 3. Double-click the installer.
-4. **Windows SmartScreen** may show *"Windows protected your PC"*. The installer is not yet
+4. **Windows SmartScreen** may show (screenshots from a Dutch Windows) *"Windows protected your PC"*. The installer is not yet
    code-signed (signing is being arranged). Click **More info**, then **Run anyway**.
-   <!-- ![SmartScreen: More info](docs/images/install-1-smartscreen.png) -->
-   <!-- ![SmartScreen: Run anyway](docs/images/install-2-runanyway.png) -->
+   ![SmartScreen: More info](docs/images/install-1-smartscreen.png)
+   ![SmartScreen: Run anyway](docs/images/install-2-runanyway.png)
 5. Allow the installer to make changes (UAC prompt) — it installs to `C:\Program Files\KOGGE Chat`.
 6. Follow the steps: *Welcome → Licence (MIT) → Folder → Install*. The installer is in Dutch;
    the buttons are *Volgende* (Next), *Akkoord* (I agree), *Installeren* (Install), *Voltooien* (Finish).
-   <!-- ![Installer welcome page](docs/images/install-3-welcome.png) -->
-   <!-- ![Installer finished](docs/images/install-4-finish.png) -->
+   ![Installer welcome page](docs/images/install-3-welcome.png)
+   ![Licence](docs/images/install-4-licence.png)
+   ![Install folder](docs/images/install-5-folder.png)
+   ![Installer finished](docs/images/install-6-finish.png)
 7. Start **KOGGE Chat** from the Start menu or the desktop shortcut.
 
 **Uninstall:** *Settings → Apps → KOGGE Chat → Uninstall*. Your settings and log are kept in
