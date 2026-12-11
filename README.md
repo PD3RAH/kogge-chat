@@ -54,14 +54,16 @@ as an app window), a sound card or the radio's USB audio, and optionally a CAT c
    ![SmartScreen: More info](docs/images/install-1-smartscreen-en.png)
    ![SmartScreen: Run anyway](docs/images/install-2-runanyway-en.png)
 
-   <sub>The two SmartScreen pictures are drawn after the English Windows dialog; the installer pictures below are screenshots from a Dutch Windows.</sub>
+   <sub>The two SmartScreen pictures are drawn after the English Windows dialog.</sub>
 5. Allow the installer to make changes (UAC prompt) — it installs to `C:\Program Files\KOGGE Chat`.
-6. Follow the steps: *Welcome → Licence (MIT) → Folder → Install*. The installer asks for your language first
-   (English, Nederlands, Deutsch, Français, Español); the screenshots below are from the Dutch version.
-   ![Installer welcome page](docs/images/install-3-welcome.png)
-   ![Licence](docs/images/install-4-licence.png)
-   ![Install folder](docs/images/install-5-folder.png)
-   ![Installer finished](docs/images/install-6-finish.png)
+6. Choose your language (English, Nederlands, Deutsch, Français, Español), then follow the steps:
+   *Welcome → Licence (MIT) → Folder → Install → Finish*.
+
+   ![Language choice](docs/images/install-0-language-en.png)
+   ![Installer welcome page](docs/images/install-3-welcome-en.png)
+   ![Licence](docs/images/install-4-licence-en.png)
+   ![Install folder](docs/images/install-5-folder-en.png)
+   ![Installer finished](docs/images/install-6-finish-en.png)
 7. Start **KOGGE Chat** from the Start menu or the desktop shortcut.
 
 **Uninstall:** *Settings → Apps → KOGGE Chat → Uninstall*. Your settings and log are kept in
