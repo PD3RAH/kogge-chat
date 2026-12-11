@@ -945,7 +945,7 @@ async function pollChat() {
       : s.state === "verbinden" || s.state === "uitzenden" ? "err" : "");
     $("#peerSnrTxt").textContent = s.state === "verbonden" ? sgn(s.peerSnr) + " dB" : "—";
     $("#mySnrTxt").textContent = s.state === "verbonden" ? sgn(s.snr) + " dB" : "—";
-    $("#blkTxt").textContent = s.blocksOK != null ? `${s.blocksOK} goed / ${s.blocksBad || 0} fout` : "—";
+    $("#blkTxt").textContent = s.blocksOK != null ? `${s.blocksOK} ${T("goed")} / ${s.blocksBad || 0} ${T("fout")}` : "—";
     $("#qCall").value = s.peer || "";
     $("#qGrid").value = s.peerGrid || "";
     const afp = s.peer ? afstandNaar(s.peerGrid) : null;

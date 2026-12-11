@@ -1,0 +1,199 @@
+# KOGGE Chat — Bedienungsanleitung (Beta)
+
+KOGGE Chat 3.4 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+
+Andere Sprachen: [English](MANUAL-en.md) · [Nederlands](MANUAL-nl.md) · [Français](MANUAL-fr.md) · [Español](MANUAL-es.md)
+
+Das Programm lässt sich auf Deutsch umstellen: *Einstellungen → Anzeige → Sprache*.
+
+## 1. Was es ist
+
+KOGGE Chat ist eine schmalbandige Digitalbetriebsart für ein Gespräch mit einer anderen Station:
+Du tippst eine Nachricht, sie wird zu einem kleinen Paket komprimiert, ausgesendet, bei der
+Gegenstation entpackt und als Nachricht angezeigt. Die Antwort kommt auf demselben Weg zurück.
+Es gibt keine UTC-Uhr und keine Zeitschlitze: Du sendest, wenn du etwas zu sagen hast. Das
+Programm hört vorher, ob der Kanal frei ist.
+
+| Profil | Breite | Einsatz | Funktioniert bis etwa |
+|---|---|---|---|
+| breit (CHAT-W) | 480 Hz | normal, am schnellsten | −10 dB |
+| mittel (CHAT-M) | 300 Hz | wenn breit nicht mehr reicht | −12 dB |
+| schmal (CHAT-N) | 187,5 Hz | schwache Signale, volles Band | −14 dB |
+
+Alle drei bleiben innerhalb der 500 Hz, die der IARU-Bandplan für schmalbandige Digitalbetriebsarten
+erlaubt. KOGGE Chat spricht nur mit KOGGE Chat (und mit dem Chat-Modus des großen KOGGE-Programms).
+Es ist kein FT8, PSK31 oder VARA.
+
+## 2. Installation
+
+1. Lade `KOGGE-Chat-Setup-<Version>.exe` von koggemode.org oder von der Release-Seite auf GitHub.
+2. Meldet Windows *„Der Computer wurde durch Windows geschützt"* (SmartScreen)? Klicke auf
+   **Weitere Informationen** und dann **Trotzdem ausführen**. Das Installationsprogramm ist noch
+   nicht digital signiert.
+3. Wähle die Sprache, dann *Weiter → Annehmen → Installieren → Fertig stellen*.
+4. Starte KOGGE Chat über den Desktop oder das Startmenü. Es öffnet sich in einem eigenen Fenster
+   (ein Edge- oder Chrome-App-Fenster).
+
+## 3. Erster Start
+
+Ein kurzer Assistent fragt nach:
+
+1. **Station** — Rufzeichen und Locator. Ohne diese beiden wird nichts gesendet.
+2. **Funkgerät** — wähle dein Modell, oder *keins* und stimme von Hand ab. Gerät nicht in der
+   Liste? Nimm Hamlib (rigctld), siehe Abschnitt 9.
+3. **Audio** — die Soundkarte des Geräts, Ein- und Ausgang (oft *USB Audio CODEC*).
+
+Ohne Gerät wähle den **Demo-Modus**: Es wird nichts gesendet, und eine simulierte Station ruft CQ
+und antwortet. Unten steht dann *DEMO-MODUS*.
+
+Bei jedem Start fragt das Programm **„IC-7300 — stimmt das?"** (mit dem Namen deines Geräts) und
+zeigt die Einstellungen. Klicke **Ja, das ist es** oder **Anderes Gerät wählen**. So sendest du
+nie mit den Einstellungen von gestern oder eines anderen Geräts.
+
+## 4. Den Transceiver einstellen
+
+Icom IC-7300 / IC-9700, Menü *SET > Connectors > CI-V*:
+
+| Einstellung | Wert |
+|---|---|
+| CI-V USB Port | Unlink from [REMOTE] |
+| CI-V USB Baud Rate | 19200 (oder derselbe Wert wie in KOGGE Chat) |
+| CI-V Transceive | OFF |
+| CI-V USB Echo Back | OFF |
+
+Außerdem: *DATA MOD = USB*, Betrieb in **USB-D**, Filter mindestens 2,4 kHz, Sprachprozessor und
+Equalizer aus. Unter Windows meldet sich das Gerät mit zwei USB-Geräten: Wähle für CAT den
+COM-Port *Silicon Labs CP210x USB to UART Bridge*. Beim IC-9700 werden DATA MOD und der
+USB-Pegel pro Band eingestellt.
+
+**Leistung und Audiopegel.** Die Leistung regelst du mit RF PWR am Gerät. Drücke dann
+**Einstellen** neben *Auto-ALC*: Das Programm sendet einen Träger und findet den richtigen
+Audiopegel selbst. Mehr Audio bedeutet nicht mehr Leistung; es macht das Signal breiter und
+schlechter lesbar.
+
+## 5. Der Bildschirm
+
+| Bereich | Inhalt |
+|---|---|
+| Kopfzeile | Rufzeichen, Frequenz, aktives Profil; Uhr, RX/TX-Lampe, **Audio ein**, **Logbuch**, **Einstellungen**, Vollbild, Tag/Nacht. Darunter: Gerät, CAT-Status und Verbindung |
+| Bandleiste | Bänder 160 m bis 23 cm, Betriebsart, kHz-Eingabe, Abstimmschritt; breit/mittel/schmal |
+| Wasserfall | das Audiospektrum mit der Spektrumkurve darüber. Orange Band = wo du CQ rufst; gelber Wimpel mit Rufzeichen und Rapport = eine gehörte Station |
+| Der Pfad | Rapport pro empfangener Nachricht, als Balken |
+| Verbindung | Gegenstation, Entfernung und Richtung, Audiofrequenz, Geschwindigkeitsstufe, Rapporte, Blöcke gut/fehlerhaft; **Tune** und **Stop TX** |
+| Sender | PO, SWR, ALC, Id und Vd aus dem Gerät (leer ohne CAT; es wird nichts erfunden) |
+| Gespräch | alles Empfangene und Gesendete, mit Uhrzeit und Rufzeichen |
+| Gehört | gehörte Stationen mit Rapport, Locator, Entfernung und Frequenz. Anklicken zum Verbinden |
+| Audio | Empfangspegel, Ausgangspegel, Auto-ALC |
+| Bereit | Nachrichten, die im Postfach warten |
+
+Farbe im Wasserfall und in den Listen ist Signalstärke: Blau ist schwach, Orange und Gelb sind stark.
+
+## 6. Eine Verbindung herstellen
+
+1. Wähle ein Band in der Bandleiste.
+2. Klicke auf eine ruhige Stelle im Wasserfall: Dort rufst du CQ.
+3. Drücke **CQ** (F1), oder warte, bis unter **Gehört** eine Station erscheint.
+4. Klicke eine Station unter *Gehört* an, oder tippe das Rufzeichen und drücke **Verbinden** (F2).
+5. Tippe deine Nachricht und drücke **Enter**. Shift+Enter ist eine neue Zeile.
+6. Hinter deiner Zeile steht *senden…* und dann **zugestellt ✓**, sobald die Gegenstation alles
+   empfangen hat.
+7. **LOG QSO** trägt die Verbindung ins Logbuch ein; **Trennen** beendet sie.
+
+**Abstimmen ist nicht nötig.** Das Programm durchsucht ständig den ganzen Durchlassbereich
+(250–2500 Hz) und dekodiert jede KOGGE-Chat-Aussendung, wo immer sie liegt. Beim Verbinden sendet
+es auf der Audiofrequenz der Gegenstation, sodass das ganze QSO an einer Stelle bleibt.
+
+Was nicht ankommt, wird blockweise automatisch wiederholt, und die Geschwindigkeit passt sich dem
+Signal an (Stufe 0 bis 4).
+
+## 7. Tasten
+
+| Taste | Aktion |
+|---|---|
+| F1 · Alt+1 | CQ rufen |
+| F2 · Alt+2 | mit der eingetragenen Station verbinden |
+| F3–F8 · Alt+3–Alt+8 | eigene Sätze (unter *Einstellungen → Tasten* anpassen) |
+| F9 · Alt+9 | senden |
+| F10 · Alt+0 | Senden stoppen |
+| Esc | Senden sofort stoppen |
+| Enter / Shift+Enter | senden / neue Zeile |
+
+Ein Browserfenster behält einige Funktionstasten für sich (F1 öffnet die Hilfe, F6 verschiebt den
+Fokus). Funktioniert eine F-Taste nicht, nimm Alt mit der Ziffer.
+
+## 8. Postfach, Bake und Probeaussendung
+
+**Postfach.** Hinterlasse eine Nachricht für eine Station, die gerade nicht in der Luft ist:
+Drücke **Postfach…**, trage Rufzeichen und Nachricht ein und drücke *Ins Postfach legen*. Lass das
+Programm laufen. Sobald es dieses Rufzeichen hört, verbindet es, sendet die Nachricht und trennt
+wieder, auch wenn du nicht dabei bist. Es muss die Station selbst hören; bleib also auf dem Band,
+auf dem du sie erwartest. Eine Nachricht bleibt eine Woche stehen und wird höchstens zwanzigmal
+versucht.
+
+**Bake.** Alle paar Minuten ein kurzer CQ-Ruf über eine Reihe von Bändern, damit andere wissen,
+dass du da bist.
+
+**Probe…** Eine Aussendung ohne Gegenstation, um dein eigenes Signal mit einem Online-Empfänger
+(WebSDR, KiwiSDR) oder mit KOGGE Chat Monitor zu prüfen.
+
+## 9. Andere Geräte (Hamlib)
+
+Unter *Einstellungen → Funkgerät*, **Quelle**:
+
+- **Direkt** — CI-V (Icom), Yaesu, Kenwood/Elecraft/FlexRadio, Xiegu: Modell, COM-Port und
+  Baudrate wählen. Nur IC-7300 und IC-9700 wurden mit einem echten Gerät getestet.
+- **Hamlib (rigctld)** — für fast jedes Gerät. Starte rigctld, zum Beispiel:
+  ```
+  rigctld -l                                  (Liste der Modelle mit Nummer)
+  rigctld -m 1035 -r COM4 -s 38400 -T 127.0.0.1 -t 4532
+  ```
+  Trage in KOGGE Chat 127.0.0.1 und Port 4532 ein und drücke *CAT-Verbindung testen*. Läuft in
+  deinem Logprogramm schon rigctld (Log4OM, N1MM, WSJT-X), kannst du es mitbenutzen.
+
+PTT geht über CAT, oder wähle RTS, DTR oder VOX mit einem eigenen PTT-Port.
+
+## 10. Wo im Band
+
+Die schmalbandigen Digitalsegmente, in denen 500 Hz erlaubt sind, unter anderem:
+
+| Band | Segment |
+|---|---|
+| 80 m | 3580–3590 kHz |
+| 30 m | 10140–10150 kHz |
+| 20 m | 14070–14089 kHz |
+| 2 m | 144,150–144,400 MHz |
+| 70 cm | 432,000–432,100 MHz (nicht 432,400–432,500: nur Baken) |
+| 23 cm | um 1296,600 MHz |
+
+Nicht in den 200-Hz-Segmenten: Die sind für CW. Die voreingestellten Frequenzen sind ein
+Ausgangspunkt; ändere sie unter *Einstellungen → Bänder*. Prüfe immer deinen nationalen Bandplan
+und deine Zulassung, und verabrede eine Frequenz mit der Gegenstation.
+
+## 11. Wenn es nicht klappt
+
+| Problem | Was tun |
+|---|---|
+| Keine Stationen | KOGGE Chat ist neu; vielleicht ist niemand in der Luft. Schau auf die Karte auf koggemode.org. Probiere zuerst den Demo-Modus. |
+| „COM4 öffnen fehlgeschlagen" | Ist das Gerät an und per USB verbunden? Hält ein anderes Programm den Port? *Einstellungen → Funkgerät → Port freigeben*. |
+| Wasserfall mit senkrechten Streifen, Empfang „--" | Es kommt kein Audio an: Prüfe den Audioeingang unter *Einstellungen → Audio*. Ist das USB des Geräts aus, ist auch seine Soundkarte weg. |
+| Gerät sendet nicht | CAT-Port, Baudrate und PTT-Methode prüfen. |
+| Niedrige Rapporte | ALC zu hoch. Leistung mit RF PWR regeln, nicht mit dem Audiopegel. |
+| Blöcke kommen nicht an | Das Programm schaltet selbst zurück; klappt es weiterhin nicht, ein schmaleres Profil wählen. |
+
+## 12. Dateien
+
+| Was | Wo |
+|---|---|
+| Einstellungen, Postfach, `kogge.log` | `%APPDATA%\KOGGEChat` |
+| Logbuch (ADIF, MODE=MFSK, SUBMODE=KOGGECHAT) | `Dokumente\KOGGE Chat\koggechat_log.adi` |
+
+Das Programm braucht keine Administratorrechte und schreibt nirgendwo sonst hin. Umzug auf einen
+anderen PC? Beide Ordner mitnehmen.
+
+## 13. Rückmeldung
+
+Dies ist eine Beta. Melde Probleme und Ideen über *Einstellungen → Feedback*, per E-Mail an
+feedback@koggemode.org oder als Issue auf GitHub. Nenne bitte die Version (unten rechts), dein
+Gerät und deine Windows-Version.
+
+KOGGE Chat ist freie Software unter der MIT-Lizenz.

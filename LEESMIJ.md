@@ -26,7 +26,8 @@ eventueel een CAT-verbinding.
    ![SmartScreen: Meer info](docs/images/install-1-smartscreen.png)
    ![SmartScreen: Toch uitvoeren](docs/images/install-2-runanyway.png)
 5. Sta wijzigingen toe (UAC). Het programma komt in `C:\Program Files\KOGGE Chat`.
-6. Volg de stappen: *Welkom → Licentie (MIT) → Map → Installeren → Voltooien*.
+6. Kies eerst de taal (Nederlands, English, Deutsch, Français, Español) en volg dan de stappen:
+   *Welkom → Licentie (MIT) → Map → Installeren → Voltooien*.
    ![Welkomstscherm](docs/images/install-3-welcome.png)
    ![Licentie](docs/images/install-4-licence.png)
    ![Installatiemap](docs/images/install-5-folder.png)
@@ -50,6 +51,14 @@ station roept CQ. Bovenin staat altijd **LIVE** of **DEMO**.
 **Waar in de band:** de smalbandige digisegmenten met 500 Hz, o.a. 3580–3590, 10140–10150 en
 14070–14089 kHz; op 2 m 144,150–144,400 en op 70 cm 432,000–432,100 MHz. Niet in de 200 Hz-segmenten
 voor CW. Controleer altijd het bandplan en je vergunningsvoorwaarden.
+
+## Handleiding
+
+Volledige handleiding in vijf talen: **[Nederlands](docs/manual/MANUAL-nl.md)** ·
+[English](docs/manual/MANUAL-en.md) · [Deutsch](docs/manual/MANUAL-de.md) ·
+[Français](docs/manual/MANUAL-fr.md) · [Español](docs/manual/MANUAL-es.md).
+Het installatieprogramma is er in dezelfde vijf talen en zet de handleiding mee op je pc.
+Het programma zelf is Nederlands, Engels en Duits (*Instellingen → Weergave → Taal*).
 
 ## Plaatjes
 

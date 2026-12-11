@@ -26,7 +26,7 @@ Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEES
 
 1. [Download and install](#download-and-install)
 2. [First start](#first-start)
-3. [Screenshots](#screenshots)
+3. [Manual](#manual) · [Screenshots](#screenshots)
 4. [A new mode, not a fork](#a-new-mode-not-a-fork)
 5. [Technical summary](#technical-summary)
 6. [Building from source](#building-from-source)
@@ -52,8 +52,8 @@ as an app window), a sound card or the radio's USB audio, and optionally a CAT c
    ![SmartScreen: More info](docs/images/install-1-smartscreen.png)
    ![SmartScreen: Run anyway](docs/images/install-2-runanyway.png)
 5. Allow the installer to make changes (UAC prompt) — it installs to `C:\Program Files\KOGGE Chat`.
-6. Follow the steps: *Welcome → Licence (MIT) → Folder → Install*. The installer is in Dutch;
-   the buttons are *Volgende* (Next), *Akkoord* (I agree), *Installeren* (Install), *Voltooien* (Finish).
+6. Follow the steps: *Welcome → Licence (MIT) → Folder → Install*. The installer asks for your language first
+   (English, Nederlands, Deutsch, Français, Español); the screenshots below are from the Dutch version.
    ![Installer welcome page](docs/images/install-3-welcome.png)
    ![Licence](docs/images/install-4-licence.png)
    ![Install folder](docs/images/install-5-folder.png)
@@ -84,6 +84,14 @@ Not in the 200 Hz CW segments. Always check your band plan and licence condition
 
 Using it: click **CQ**, or click a station under **Heard** to connect. Type a message and press
 **Enter**. A ✓ *delivered* appears when the other station has received it completely.
+
+## Manual
+
+Full user manual in five languages: **[English](docs/manual/MANUAL-en.md)** ·
+[Nederlands](docs/manual/MANUAL-nl.md) · [Deutsch](docs/manual/MANUAL-de.md) ·
+[Français](docs/manual/MANUAL-fr.md) · [Español](docs/manual/MANUAL-es.md).
+The installer is available in the same five languages and installs the manual too.
+The program itself is in English, Dutch and German (*Settings → Display → Language*).
 
 ## Screenshots
 
