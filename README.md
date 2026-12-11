@@ -32,7 +32,7 @@ Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEES
 5. [Technical summary](#technical-summary)
 6. [Building from source](#building-from-source)
 7. [Feedback](#feedback)
-8. [Credits](#credits)
+8. [Code signing policy](#code-signing-policy) · [Privacy](#privacy) · [Credits](#credits)
 9. [Licence](#licence)
 
 ---
@@ -199,6 +199,21 @@ This is a beta, so reports are very welcome — especially from other radios tha
   Windows version and, if possible, `kogge.log` from `%APPDATA%\KOGGEChat`.
 - **E-mail:** feedback@koggemode.org
 - **In the program:** *Settings → Feedback*.
+
+## Code signing policy
+
+Windows releases will be signed through the SignPath Foundation open-source programme:
+free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org). See the **[Code signing policy](CODE_SIGNING_POLICY.md)**
+for what is signed, the team roles and how releases are approved.
+
+## Privacy
+
+No telemetry, no account. The program only contacts other systems for the update check
+(once a day, can be switched off), for reporting to the station map (off by default), when you
+send feedback, and for eQSL/QRZ log upload (off by default). Details in the
+[code signing policy](CODE_SIGNING_POLICY.md#privacy) and the
+[privacy policy](https://koggemode.org/privacy.html).
 
 ## Credits
 

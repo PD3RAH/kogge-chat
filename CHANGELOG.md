@@ -2,6 +2,8 @@
 
 ## Unreleased
 - Installer always asks for the language, also when updating.
+- Installer welcome page states what the program sends over the network, with a link to the privacy policy.
+- Code signing policy (SignPath Foundation application).
 
 ## 3.4.6 — beta (2026-12)
 - Support dialog explains the Certificate of Appreciation that contributors receive, with a link to an example.
