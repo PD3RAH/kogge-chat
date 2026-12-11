@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Installer always asks for the language, also when updating.
+
 ## 3.4.6 — beta (2026-12)
 - Support dialog explains the Certificate of Appreciation that contributors receive, with a link to an example.
 
