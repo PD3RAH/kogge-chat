@@ -1,14 +1,17 @@
 # KOGGE Chat — bèta
 
 > **⚠ BÈTA.** KOGGE Chat werkt en wordt in de lucht gebruikt, maar is nog in de testfase.
-> Meld wat je tegenkomt (zie [Terugmelden](#terugmelden)). Alleen de Icom IC-7300 en IC-9700
-> zijn met een echte set beproefd.
+> Meld wat je tegenkomt (zie [Terugmelden](#terugmelden)). CAT werkt met bijna elke transceiver;
+> tot nu toe zijn alleen de Icom IC-7300 en IC-9700 met een echte set beproefd.
 
 **KOGGE Chat** is een nieuwe smalbandige digimode waarmee twee stations vrije tekst uitwisselen,
 zoals een berichtendienst op je telefoon — op HF en even goed op VHF en UHF. Het is een
 **volledig eigen ontwerp en geen vork** van een bestaand programma.
 
 ![KOGGE Chat in de dagstand, verbonden met een (gesimuleerd) station](docs/images/main.png)
+
+**CAT voor bijna elke transceiver:** Icom (CI-V), Yaesu, Kenwood, Elecraft, FlexRadio en Xiegu
+rechtstreeks, en vrijwel elke andere set via Hamlib (rigctld). PTT via CAT, RTS, DTR of VOX.
 
 English: [README.md](README.md) · Website: [koggemode.org](https://koggemode.org)
 

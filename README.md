@@ -2,7 +2,7 @@
 
 > **⚠ BETA SOFTWARE.** KOGGE Chat works and is used on the air, but it is still being tested.
 > Expect rough edges, and please report what you find (see [Feedback](#feedback)).
-> Only the Icom IC-7300 and IC-9700 have been tested on a real radio.
+> CAT works with almost every transceiver; so far only the Icom IC-7300 and IC-9700 have been tested on a real radio.
 
 **KOGGE Chat** is a new narrowband digital mode for amateur radio in which two stations
 exchange free text, like a messaging app — on HF and equally well on VHF and UHF.
@@ -16,6 +16,7 @@ It is an **original design, not a fork** of any existing program (see
 - **Weak signals.** Down to about −14 dB SNR (CHAT-N, 2500 Hz reference); the link slows down rather than breaks.
 - **No tuning.** The receiver searches the whole passband (250–2500 Hz); the contact stays on one audio frequency.
 - **Reliable.** Acknowledgements ride along in every burst; only missing blocks are repeated.
+- **CAT for almost every transceiver.** Icom (CI-V), Yaesu, Kenwood, Elecraft, FlexRadio and Xiegu directly, and practically any other radio through Hamlib (rigctld). PTT via CAT, RTS, DTR or VOX.
 - **Demo mode.** Try the program without a radio: a simulated station that really speaks KOGGE Chat.
 
 Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEESMIJ.md](LEESMIJ.md)
