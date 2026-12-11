@@ -896,3 +896,11 @@ a.knoplink{display:inline-flex;align-items:center;text-decoration:none}
 #enqVoorbeeld{display:flex;align-items:center;gap:10px;margin-top:8px}
 #enqVoorbeeld.hidden{display:none}
 #enqVoorbeeld img{max-width:220px;max-height:130px;border:1px solid var(--line2);border-radius:6px}
+
+.steuncert{border:1.5px solid #e8a44d;background:linear-gradient(135deg,#fff8ec,#fdf1dc);color:#3a2a10;border-radius:10px;padding:12px 14px;margin:10px 0}
+.steuncert b{display:block;font-size:15px;color:#7a5600;margin-bottom:4px}
+.steuncert p{margin:4px 0;font-size:13px;line-height:1.45}
+.steuncert a{font-weight:600;color:#1d5fa8;font-size:13px}
+body.nacht .steuncert{background:linear-gradient(135deg,#2a2212,#221b0e);color:#f0e2c6;border-color:#8a6420}
+body.nacht .steuncert b{color:#f6d36b}
+body.nacht .steuncert a{color:#8cc0ff}

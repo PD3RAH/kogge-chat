@@ -1,7 +1,7 @@
 1 ICON "kogge.ico"
 1 VERSIONINFO
-FILEVERSION 3,4,5,0
-PRODUCTVERSION 3,4,5,0
+FILEVERSION 3,4,6,0
+PRODUCTVERSION 3,4,6,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -11,12 +11,12 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "PD3RAH"
       VALUE "FileDescription", "KOGGE Chat - tekst en fotos op HF"
-      VALUE "FileVersion", "3.4.5"
+      VALUE "FileVersion", "3.4.6"
       VALUE "InternalName", "KOGGE Chat"
       VALUE "LegalCopyright", "(c) Richard A. Hendriksen, PD3RAH - MIT"
       VALUE "OriginalFilename", "KOGGEChat.exe"
       VALUE "ProductName", "KOGGE Chat"
-      VALUE "ProductVersion", "3.4.5"
+      VALUE "ProductVersion", "3.4.6"
     END
   END
   BLOCK "VarFileInfo"

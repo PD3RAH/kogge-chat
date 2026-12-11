@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.4.6 — beta (2026-12)
+- Support dialog explains the Certificate of Appreciation that contributors receive, with a link to an example.
+
 ## 3.4.5 — beta (2026-12)
 - Feedback button (speech bubble) in the header.
 - Feedback form asks for radio, computer, operating system and error message; these are filled in where the program knows them.
