@@ -94,6 +94,12 @@ De volledige specificatie: [docs/SPEC.md](docs/SPEC.md) · [docs/SPEC-EN.md](doc
 - **E-mail:** feedback@koggemode.org
 - **In het programma:** *Instellingen → Feedback*.
 
+## Makers
+
+Ontworpen en onderhouden door Richard A. Hendriksen, PD3RAH. Delen van de code en de documentatie
+zijn geschreven met hulp van AI (Claude); alle ontwerpkeuzes, het testen in de lucht en de
+verantwoordelijkheid voor het programma liggen bij hem.
+
 ## Licentie
 
 MIT — © 2026 Richard A. Hendriksen, PD3RAH.

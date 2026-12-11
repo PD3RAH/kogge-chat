@@ -32,7 +32,8 @@ Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEES
 5. [Technical summary](#technical-summary)
 6. [Building from source](#building-from-source)
 7. [Feedback](#feedback)
-8. [Licence](#licence)
+8. [Credits](#credits)
+9. [Licence](#licence)
 
 ---
 
@@ -194,6 +195,12 @@ This is a beta, so reports are very welcome — especially from other radios tha
   Windows version and, if possible, `kogge.log` from `%APPDATA%\KOGGEChat`.
 - **E-mail:** feedback@koggemode.org
 - **In the program:** *Settings → Feedback*.
+
+## Credits
+
+Designed and maintained by Richard A. Hendriksen, PD3RAH. Parts of the code and documentation
+were written with the help of AI tools (Claude); every design decision, the testing on the air
+and the responsibility for the program are his.
 
 ## Licence
 
