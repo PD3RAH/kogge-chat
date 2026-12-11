@@ -368,9 +368,15 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 	})
 
 	// ---- op- en aanmerkingen -----------------------------------------------
+	mux.HandleFunc("/api/systeeminfo", func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		rig := e.cfg.RigModel
+		e.mu.Unlock()
+		writeJSON(w, map[string]any{"os": besturingssysteem(), "computer": computerInfo(), "transceiver": rig})
+	})
 	mux.HandleFunc("/api/enquete", func(w http.ResponseWriter, r *http.Request) {
 		var req Enquete
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+		if err := json.NewDecoder(io.LimitReader(r.Body, maxBijlage+1<<16)).Decode(&req); err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
@@ -380,7 +386,11 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 			req.Call = e.cfg.MyCall
 		}
 		e.mu.Unlock()
-		req.Systeem = runtime.GOOS + " " + runtime.GOARCH
+		if req.Systeem == "-" {
+			req.Systeem = "-"
+		} else {
+			req.Systeem = besturingssysteem() + ", " + runtime.GOARCH
+		}
 		if err := StuurEnquete(url, req); err != nil {
 			writeJSON(w, map[string]any{"ok": false, "msg": err.Error(), "url": url})
 			return

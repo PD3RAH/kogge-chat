@@ -31,6 +31,25 @@ type Enquete struct {
 	Versie  string `json:"versie"`
 	Systeem string `json:"systeem"`
 	Prog    string `json:"programma"`
+	// apparatuur en foutmelding, allemaal vrij in te vullen
+	Transceiver string `json:"transceiver,omitempty"`
+	Computer    string `json:"computer,omitempty"`
+	OS          string `json:"os,omitempty"`
+	Foutcode    string `json:"foutcode,omitempty"`
+	// schermafdruk als data-URL (image/png of image/jpeg), hooguit maxBijlage
+	Bijlage string `json:"bijlage,omitempty"`
+}
+
+// maxBijlage is de grootte van een schermafdruk als data-URL. De interface
+// verkleint de afbeelding vooraf, dus dit wordt zelden gehaald.
+const maxBijlage = 3 << 20
+
+func kortTot(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) > n {
+		return string([]rune(s)[:n])
+	}
+	return s
 }
 
 // enqueteURL leidt het adres af van dat van het meldpunt: spot.php wordt
@@ -59,6 +78,18 @@ func StuurEnquete(url string, e Enquete) error {
 	if len(e.Tekst) > 4000 {
 		e.Tekst = e.Tekst[:4000]
 	}
+	e.Transceiver = kortTot(e.Transceiver, 80)
+	e.Computer = kortTot(e.Computer, 120)
+	e.OS = kortTot(e.OS, 80)
+	e.Foutcode = kortTot(e.Foutcode, 300)
+	if e.Bijlage != "" {
+		if len(e.Bijlage) > maxBijlage {
+			return errVriendelijk("de schermafdruk is te groot")
+		}
+		if !strings.HasPrefix(e.Bijlage, "data:image/png;base64,") && !strings.HasPrefix(e.Bijlage, "data:image/jpeg;base64,") {
+			return errVriendelijk("de schermafdruk moet een PNG of JPEG zijn")
+		}
+	}
 	e.Versie = Versie
 	e.Prog = "KOGGE Chat"
 	if e.Systeem == "" {
@@ -68,7 +99,7 @@ func StuurEnquete(url string, e Enquete) error {
 	if err != nil {
 		return err
 	}
-	klant := &http.Client{Timeout: 20 * time.Second}
+	klant := &http.Client{Timeout: 60 * time.Second}
 
 	// eerst het eenmalige woord halen, net als bij het meldpunt
 	woord := ""

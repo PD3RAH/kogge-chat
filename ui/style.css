@@ -890,3 +890,9 @@ body.vol .hbtn.icoon .groot{display:none} body.vol .hbtn.icoon .klein{display:bl
 .hbtn.icoon.steun svg{stroke:#ffb27a}
 .hbtn.icoon.steun:hover svg{fill:#f26b2a;stroke:#f26b2a}
 a.knoplink{display:inline-flex;align-items:center;text-decoration:none}
+
+/* feedback: schermafdruk */
+.enqbijlage{margin:8px 0}
+#enqVoorbeeld{display:flex;align-items:center;gap:10px;margin-top:8px}
+#enqVoorbeeld.hidden{display:none}
+#enqVoorbeeld img{max-width:220px;max-height:130px;border:1px solid var(--line2);border-radius:6px}

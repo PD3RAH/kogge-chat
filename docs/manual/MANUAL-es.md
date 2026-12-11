@@ -187,7 +187,7 @@ Lleve ambas carpetas.
 
 ## 13. Comentarios
 
-Esto es una beta. Comunique problemas e ideas en *Settings → Feedback*, por correo a
+Esto es una beta. Comunique problemas e ideas con el botón de bocadillo arriba (o *Settings → Feedback*): indique radio, ordenador, sistema operativo y el mensaje de error si lo hay, y adjunte una captura si ayuda (Win+Mayús+S y luego Ctrl+V en el formulario). O, por correo a
 feedback@koggemode.org o como *issue* en GitHub. Indique la versión (abajo a la derecha), su radio
 y su versión de Windows.
 

@@ -189,7 +189,7 @@ Emportez les deux dossiers.
 
 ## 13. Retours
 
-Ceci est une bêta. Signalez problèmes et idées via *Settings → Feedback*, par e-mail à
+Ceci est une bêta. Signalez problèmes et idées avec la bulle en haut (ou *Settings → Feedback*) : indiquez radio, ordinateur, système et message d'erreur éventuel, et joignez une capture d'écran si utile (Win+Maj+S, puis Ctrl+V dans le formulaire). Ou, par e-mail à
 feedback@koggemode.org, ou par une *issue* sur GitHub. Indiquez la version (en bas à droite), votre
 radio et votre version de Windows.
 

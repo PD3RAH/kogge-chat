@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.4.5 — beta (2026-12)
+- Feedback button (speech bubble) in the header.
+- Feedback form asks for radio, computer, operating system and error message; these are filled in where the program knows them.
+- A screenshot can be added to feedback (choose a file, or paste with Ctrl+V).
+
 ## 3.4.4 — beta (2026-12)
 - Heart button in the header: support KOGGE (domain, hosting and bandwidth) via PayPal. Nothing is unlocked by it.
 - Installer and user manual in English, Dutch, German, French and Spanish.

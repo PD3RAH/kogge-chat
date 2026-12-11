@@ -14,7 +14,9 @@ async function api(cmd, data = {}) {
     return j;
   } catch (e) { toast("Geen verbinding met KOGGE-kern", "err"); }
 }
+let laatsteFout = "";
 function toast(t, cls = "") {
+  if (cls === "err" && t) laatsteFout = String(t);
   t = typeof T === "function" ? T(t) : t; // meldingen volgen de taal
   const d = document.createElement("div");
   d.className = "toast " + cls; d.textContent = t;
@@ -1477,12 +1479,15 @@ $("#enqSend").onclick = async () => {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ soort: $("#enqSoort").value, tekst,
       call: $("#enqCall").value.trim().toUpperCase(), email: $("#enqMail").value.trim(),
-      systeem: $("#enqSysteem").checked ? "" : "-" })
+      systeem: $("#enqSysteem").checked ? "" : "-",
+      transceiver: $("#enqRig").value.trim(), computer: $("#enqPc").value.trim(),
+      os: $("#enqOs").value.trim(), foutcode: $("#enqFout").value.trim(),
+      bijlage: enqBijlage || "" })
   }).then(r => r.json()).catch(() => null);
   $("#enqSend").disabled = false;
   if (r && r.ok) {
     res.className = "ok"; res.textContent = T("Verzonden. Dank je wel — ik lees het en reageer zo snel mogelijk.");
-    $("#enqTekst").value = "";
+    $("#enqTekst").value = ""; $("#enqFout").value = ""; zetBijlage("");
   } else {
     res.className = "err";
     res.textContent = (r && r.msg ? r.msg : T("versturen mislukt")) + " · " +
@@ -1490,7 +1495,9 @@ $("#enqSend").onclick = async () => {
   }
 };
 $("#enqKopie").onclick = () => {
-  const t = `[${$("#enqSoort").value}] ${$("#enqCall").value} — KOGGE Chat ${S.versie || ""}\n\n` +
+  const t = `[${$("#enqSoort").value}] ${$("#enqCall").value} — KOGGE Chat ${S.versie || ""}\n` +
+    `Transceiver: ${$("#enqRig").value}\nComputer: ${$("#enqPc").value}\n` +
+    `Besturingssysteem: ${$("#enqOs").value}\nFoutmelding: ${$("#enqFout").value}\n\n` +
     $("#enqTekst").value;
   navigator.clipboard.writeText(t).then(
     () => toast(T("Tekst gekopieerd"), "ok"),
@@ -1612,3 +1619,56 @@ document.addEventListener("fullscreenchange", () => {
 $("#btnSteun").onclick = () => $("#steunDlg").classList.remove("hidden");
 $("#steunClose").onclick = $("#steunLater").onclick = $("#steunPaypal").onclick =
   () => $("#steunDlg").classList.add("hidden");
+
+// --- feedback: apparatuur, foutmelding en schermafdruk ----------------------
+let enqBijlage = "";
+function zetBijlage(url) {
+  enqBijlage = url;
+  $("#enqVoorbeeld").classList.toggle("hidden", !url);
+  $("#enqImg").src = url || "";
+  $("#enqGrootte").textContent = url ? Math.round(url.length * 0.75 / 1024) + " kB" : "";
+}
+// verkleinen tot hooguit 1920 pixels breed; PNG als dat klein blijft, anders JPEG
+function leesAfbeelding(bestand) {
+  if (!bestand || !/^image\//.test(bestand.type)) return;
+  const img = new Image();
+  img.onload = () => {
+    const f = Math.min(1, 1920 / img.naturalWidth);
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * f); c.height = Math.round(img.naturalHeight * f);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    let url = c.toDataURL("image/png");
+    for (let q = 0.88; url.length > 1500000 && q >= 0.4; q -= 0.12) url = c.toDataURL("image/jpeg", q);
+    if (url.length > 3000000) { toast(T("de schermafdruk is te groot"), "err"); return; }
+    zetBijlage(url);
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(bestand);
+}
+$("#enqKies").onclick = () => $("#enqBestand").click();
+$("#enqBestand").onchange = e => { leesAfbeelding(e.target.files[0]); e.target.value = ""; };
+$("#enqWeg").onclick = () => zetBijlage("");
+document.addEventListener("paste", e => {
+  if ($("#s-zeg").classList.contains("hidden") || $("#settings").classList.contains("hidden")) return;
+  for (const it of (e.clipboardData && e.clipboardData.items) || []) {
+    if (it.type.startsWith("image/")) { e.preventDefault(); leesAfbeelding(it.getAsFile()); return; }
+  }
+});
+// velden vooraf invullen met wat het programma weet; alleen lege velden
+function vulEnquete() {
+  fetch("/api/systeeminfo").then(r => r.json()).then(i => {
+    if (!$("#enqRig").value && i.transceiver) $("#enqRig").value = i.transceiver;
+    if (!$("#enqPc").value && i.computer) $("#enqPc").value = i.computer;
+    if (!$("#enqOs").value && i.os) $("#enqOs").value = i.os;
+  }).catch(() => {});
+  const rs = ($("#rigStatus") && $("#rigStatus").textContent) || "";
+  const fout = /mislukt|fout|error|kan niet|cannot/i.test(rs) ? rs : laatsteFout;
+  if (!$("#enqFout").value && fout && $("#enqSoort").value === "fout") $("#enqFout").value = fout;
+}
+$("#enqSoort").addEventListener("change", vulEnquete);
+$$('.stab[data-s="zeg"]').forEach(t => t.addEventListener("click", vulEnquete));
+// de knop in de bovenbalk: meteen naar het tabblad Feedback
+$("#btnFeedback").onclick = () => {
+  openSettings(false);
+  setTimeout(() => { toonTab("zeg"); vulEnquete(); }, 150);
+};

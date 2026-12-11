@@ -187,7 +187,7 @@ both folders with you.
 
 ## 13. Feedback
 
-This is a beta. Report problems and ideas via *Settings → Feedback*, by e-mail to
+This is a beta. Report problems and ideas with the speech-bubble button at the top (or *Settings → Feedback*): fill in your radio, computer, operating system and any error message, and add a screenshot if it helps (Win+Shift+S, then Ctrl+V in the form). Or, by e-mail to
 feedback@koggemode.org, or as an issue on GitHub. Please mention the version (bottom right),
 your radio and Windows version.
 

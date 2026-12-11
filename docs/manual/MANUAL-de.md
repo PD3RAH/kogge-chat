@@ -192,7 +192,7 @@ anderen PC? Beide Ordner mitnehmen.
 
 ## 13. Rückmeldung
 
-Dies ist eine Beta. Melde Probleme und Ideen über *Einstellungen → Feedback*, per E-Mail an
+Dies ist eine Beta. Melde Probleme und Ideen mit der Sprechblase oben (oder *Einstellungen → Feedback*): Funkgerät, Computer, Betriebssystem und eine eventuelle Fehlermeldung eintragen und bei Bedarf ein Bildschirmfoto anhängen (Win+Shift+S, dann Strg+V im Formular). Oder, per E-Mail an
 feedback@koggemode.org oder als Issue auf GitHub. Nenne bitte die Version (unten rechts), dein
 Gerät und deine Windows-Version.
 

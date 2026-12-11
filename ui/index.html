@@ -26,6 +26,9 @@
       <button class="hbtn amber" id="btnAudio">Audio aan</button>
       <button class="hbtn" id="btnLogTab">Logboek</button>
       <button class="hbtn" id="btnSettings">Instellingen</button>
+      <button class="hbtn icoon" id="btnFeedback" title="Feedback: een fout melden of een idee sturen" aria-label="Feedback">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>
+      </button>
       <button class="hbtn icoon steun" id="btnSteun" title="KOGGE steunen: domein, hosting en bandbreedte" aria-label="KOGGE steunen">
         <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
       </button>
@@ -711,14 +714,29 @@
         <label>Roepnaam<input id="enqCall" maxlength="16" placeholder="PD3RAH"></label>
         <label>E-mail (mag leeg)<input id="enqMail" maxlength="120" placeholder="voor een antwoord"></label>
       </div>
-      <label>Je bericht<textarea id="enqTekst" rows="8" maxlength="4000"
+      <div class="grid3">
+        <label>Transceiver<input id="enqRig" maxlength="80" placeholder="bijv. IC-7300"></label>
+        <label>Computer<input id="enqPc" maxlength="120" placeholder="processor, geheugen"></label>
+        <label>Besturingssysteem<input id="enqOs" maxlength="80" placeholder="bijv. Windows 11 24H2"></label>
+      </div>
+      <label>Foutmelding of foutcode (als die er is)<input id="enqFout" maxlength="300"
+        placeholder="bijv. COM4 openen mislukt: The system cannot find the file specified."></label>
+      <label>Je bericht<textarea id="enqTekst" rows="6" maxlength="4000"
         placeholder="Schrijf hier wat je kwijt wilt…"></textarea></label>
+      <div class="enqbijlage">
+        <div class="row"><button class="ghost" id="enqKies">Schermafdruk toevoegen…</button>
+          <span class="muted small">of maak er een met Win+Shift+S en plak hem hier met Ctrl+V</span>
+          <input type="file" id="enqBestand" accept="image/png,image/jpeg,image/webp" hidden></div>
+        <div id="enqVoorbeeld" class="hidden"><img id="enqImg" alt="">
+          <button class="ghost" id="enqWeg">Verwijderen</button><span id="enqGrootte" class="muted small"></span></div>
+      </div>
       <label class="chk"><input type="checkbox" id="enqSysteem" checked> Versie en besturingssysteem meesturen (helpt bij het zoeken naar fouten)</label>
       <div class="row"><button class="primary" id="enqSend">Versturen</button>
         <button class="ghost" id="enqKopie">Tekst kopiëren</button>
         <span id="enqRes" class="muted"></span></div>
-      <p class="muted small">Er gaat niets anders mee dan wat hierboven staat. Geen logboek en
-        geen instellingen.</p>
+      <p class="muted small">Er gaat niets anders mee dan wat hierboven staat, en de schermafdruk
+        als je die toevoegt. Geen logboek en geen instellingen. Kijk even of er op de schermafdruk
+        niets staat wat je niet wilt delen.</p>
     </div>
     <div class="dfoot"><button class="ghost" id="setCancel">Annuleren</button><button class="primary" id="setSave">Opslaan</button></div>
   </div>

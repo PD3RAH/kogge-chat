@@ -189,7 +189,7 @@ Neem beide mappen mee.
 
 ## 13. Terugmelden
 
-Dit is een bèta. Meld problemen en ideeën via *Instellingen → Feedback*, per e-mail aan
+Dit is een bèta. Meld problemen en ideeën met het tekstballonnetje bovenin (of *Instellingen → Feedback*): vul je set, computer, besturingssysteem en eventuele foutmelding in, en voeg zo nodig een schermafdruk toe (Win+Shift+S, daarna Ctrl+V in het formulier). Of, per e-mail aan
 feedback@koggemode.org, of als issue op GitHub. Vermeld de versie (rechtsonder), je set en je
 Windows-versie.
 
