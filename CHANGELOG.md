@@ -1,9 +1,12 @@
 # Changelog
 
+## 3.4.4 — beta (2026-12)
+- Heart button in the header: support KOGGE (domain, hosting and bandwidth) via PayPal. Nothing is unlocked by it.
+- Installer and user manual in English, Dutch, German, French and Spanish.
+- More of the interface translated (Keys, Help, Test…, medium, block counters, mailbox hint).
+
 ## 3.4.3 — beta (2026-12)
 - First public release on GitHub.
-- Installer in English, Dutch, German, French and Spanish; user manual in the same five languages.
-- More of the interface translated (Keys, Help, Test…, block counters, mailbox hint).
 - Fix: no false "CAT PTT without CAT connection" alarm when the transmitter was never keyed.
 - Header shows LIVE or DEMO; switching to demo asks for confirmation, and saved settings
   can no longer be undone by a stale screen.

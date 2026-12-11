@@ -1607,3 +1607,8 @@ document.addEventListener("fullscreenchange", () => {
   document.getElementById("btnVol").title = tt(vol ? "Terug naar het venster (Esc)" : "Beeldvullend (F11 of Esc terug)");
   window.dispatchEvent(new Event("resize"));
 });
+
+// Steunen: het hartje in de bovenbalk
+$("#btnSteun").onclick = () => $("#steunDlg").classList.remove("hidden");
+$("#steunClose").onclick = $("#steunLater").onclick = $("#steunPaypal").onclick =
+  () => $("#steunDlg").classList.add("hidden");

@@ -26,6 +26,9 @@
       <button class="hbtn amber" id="btnAudio">Audio aan</button>
       <button class="hbtn" id="btnLogTab">Logboek</button>
       <button class="hbtn" id="btnSettings">Instellingen</button>
+      <button class="hbtn icoon steun" id="btnSteun" title="KOGGE steunen: domein, hosting en bandbreedte" aria-label="KOGGE steunen">
+        <svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
+      </button>
       <button class="hbtn icoon" id="btnVol" title="Beeldvullend (F11 of Esc terug)" aria-label="Beeldvullend aan of uit">
         <svg class="groot" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
         <svg class="klein" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
@@ -263,6 +266,21 @@
       <div class="muted small" id="logPath"></div>
     </div>
     <div class="dfoot"><button class="primary" id="logOk">Sluiten</button></div>
+  </div>
+</div>
+
+<div id="steunDlg" class="modal hidden">
+  <div class="dialog smal">
+    <div class="dhead"><h2>KOGGE steunen</h2><button class="x" id="steunClose">×</button></div>
+    <div class="sbody">
+      <p class="wintro">KOGGE is en blijft gratis: geen licentiesleutel, geen proefperiode, niets achter een betaalmuur.</p>
+      <p class="wintro">Er lopen wel kosten mee: het domein koggemode.org, de hosting en de bandbreedte voor de downloads, de kaart en de updates. Wil je daaraan meebetalen? Een kop koffie is genoeg.</p>
+      <div class="note">Betalen gaat via PayPal. Er zit geen enkele functie achter: wie niets geeft, krijgt precies hetzelfde programma.</div>
+    </div>
+    <div class="dfoot">
+      <button class="ghost" id="steunLater">Misschien later</button>
+      <a class="primary knoplink" id="steunPaypal" href="https://www.paypal.com/paypalme/dutchdiver" target="_blank" rel="noopener">Bijdragen via PayPal</a>
+    </div>
   </div>
 </div>
 
@@ -672,10 +690,10 @@
 
       <h3 class="uith">Een bijdrage</h3>
       <p class="note">KOGGE is en blijft vrij: geen licentiesleutel, geen proefperiode, niets achter
-        een betaalmuur. Er lopen wel kosten mee — het domein, de hosting, en straks een
-        ondertekeningscertificaat om de waarschuwing van Windows bij het downloaden weg te krijgen.
-        Wil je daaraan meebetalen, dan kan dat via
-        <a href="https://www.paypal.com/paypalme/dutchdiver" target="_blank" rel="noopener">PayPal</a>.
+        een betaalmuur. Er lopen wel kosten mee: het domein, de hosting en de bandbreedte voor de
+        downloads, de kaart en de updates. Wil je daaraan meebetalen, dan kan dat via
+        <a href="https://www.paypal.com/paypalme/dutchdiver" target="_blank" rel="noopener">PayPal</a>,
+        of met het hartje rechtsboven.
         Een kop koffie is genoeg, en niets is net zo goed: er zit geen enkele functie achter.</p>
     </div>
     <div class="sbody hidden" id="s-zeg">
