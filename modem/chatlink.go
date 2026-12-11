@@ -1,0 +1,909 @@
+// KOGGE Chat - chatmode voor de korte golf
+// Copyright (c) 2026 Richard A. Hendriksen, PD3RAH
+// Vrije software onder de MIT-licentie; zie het bestand LICENSE.
+
+package modem
+
+import (
+	"encoding/binary"
+	"fmt"
+	"math"
+	"strings"
+)
+
+// KOGGE-CHAT — verbindingslaag.
+//
+// Half-duplex pakketprotocol: wie iets te zenden heeft stuurt een burst met één of meer
+// datablokken; het tegenstation bevestigt met een bitmap welke blokken goed aankwamen.
+// Alleen de ontbrekende blokken worden herhaald. De codesnelheid past zich aan het
+// gemeten signaalniveau aan. Een bericht (tekst of foto) wordt gecomprimeerd, in blokken
+// gesneden en in rondes van hoogstens AckWindow blokken overgedragen.
+
+// Berichtsoorten binnen de datastroom.
+const (
+	MsgText  = 0
+	MsgImage = 1
+)
+
+// ChatMessage is een volledig bericht.
+type ChatMessage struct {
+	Kind     int
+	Text     string
+	Image    []byte // RGB-pixels
+	ImgSize  ImgSize
+	Partial  bool // foto nog onvolledig
+	FromCall string
+	SNR      int
+}
+
+// Verbindingstoestanden.
+const (
+	StIdle = iota
+	StCalling
+	StConnected
+	// StUitzending: een bericht de lucht in zonder tegenstation, voor het
+	// testen van de ontvangstkant via een online ontvanger. Er wordt niet op
+	// bevestigingen gewacht; in plaats daarvan gaat elke ronde een paar keer
+	// achter elkaar, met hetzelfde rondenummer, zodat een meeluisteraar de
+	// blokken die hij de eerste keer miste er later alsnog bij kan rapen.
+	StUitzending
+)
+
+// ChatEvent meldt iets aan de gebruikersinterface.
+type ChatEvent struct {
+	Kind    string // cq, connect, disconnect, message, progress, status, tx
+	Call    string
+	Grid    string
+	Text    string
+	SNR     int
+	Pct     int
+	Freq    float64
+	Message *ChatMessage
+}
+
+// ChatConfig bevat de instellingen van de verbindingslaag.
+type ChatConfig struct {
+	MyCall   string
+	MyGrid   string
+	Profile  ChatProfile
+	MaxBurst int     // datablokken per burst
+	TurnGap  float64 // stilte tussen bursts (s)
+	Timeout  float64 // wachttijd op antwoord (s)
+	Retries  int
+	Beacon   bool
+	BeaconEv float64 // baken-interval (s)
+	FixLevel int     // -1 = automatisch
+}
+
+func DefaultChatConfig() ChatConfig {
+	c := ChatConfig{Profile: ChatWide, TurnGap: 0.7, Retries: 8, BeaconEv: 300, FixLevel: -1}
+	c.Tune()
+	return c
+}
+
+// Tune stelt de burstlengte en de wachttijd af op het gekozen kanaal: een burst mag
+// hooguit ongeveer 25 seconden duren, en de wachttijd op een antwoord moet langer zijn
+// dan de langst mogelijke burst van het tegenstation.
+func (c *ChatConfig) Tune() {
+	c.MaxBurst = 1
+	for n := 2; n <= ChatMaxData; n++ {
+		if c.Profile.ChatBurstSeconds(n) <= 25 {
+			c.MaxBurst = n
+		}
+	}
+	c.Timeout = c.TurnGap + c.Profile.ChatBurstSeconds(c.MaxBurst) + 4
+}
+
+type outRound struct {
+	blocks [][]byte
+	acked  []bool
+	level  int
+	id     int
+	last   bool
+}
+
+// ChatLink is de toestandsmachine van één station.
+type ChatLink struct {
+	Cfg    ChatConfig
+	Events func(ChatEvent)
+
+	state    int
+	peer     string
+	peerHash uint32
+	peerGrid string
+	sess     int
+	myHash   uint32
+
+	// uitgaand
+	outData     []byte
+	outSent     int
+	outKind     string
+	round       *outRound
+	roundID     int
+	needConnAck bool
+	sendDisc    bool
+
+	// inkomend
+	inBlocks map[int][]byte
+	inRoundN int
+
+	// uitzending zonder tegenstation
+	uitNiveau  int  // niveau waarop een testuitzending gaat; -1 = het gewone
+	uitHerhaal int  // hoe vaak elke ronde gaat
+	uitID      bool // de roepnaam moet nog vooraf de lucht in
+	uitPas     int  // de hoeveelste keer we nu bezig zijn
+	uitBlok    int  // het eerstvolgende blok van deze ronde
+	inID       int
+	inDone     bool
+	inBuf      []byte
+	inLevel    int
+	inIsImg    bool
+
+	lastSNR  int
+	blkOK    int
+	blkBad   int
+	peerSNR  int
+	level    int
+	retries  int
+	waiting  bool
+	deadline float64
+	txArmed  bool
+	txAt     float64
+
+	nextBeacon float64
+	beaconNow  bool
+	Heard      map[uint32]HeardStation
+	PeerFreq   float64 // audiofrequentie waarop het tegenstation binnenkomt
+}
+
+// HeardStation is een station dat we hoorden roepen.
+type HeardStation struct {
+	Call string
+	Grid string
+	SNR  int
+	At   float64
+	Freq float64 // audiofrequentie waarop het station gehoord is
+}
+
+func NewChatLink(cfg ChatConfig) *ChatLink {
+	l := &ChatLink{Cfg: cfg, state: StIdle, inBlocks: map[int][]byte{}, inID: -1,
+		Heard: map[uint32]HeardStation{}, level: 0}
+	// zolang we het tegenstation niet gehoord hebben geldt het signaal als onbekend:
+	// -32 in het kopveld betekent "nog geen meting", waarop de tegenpartij de
+	// voorzichtigste codesnelheid kiest
+	l.lastSNR, l.peerSNR = -32, -32
+	l.myHash = CallHash16(cfg.MyCall)
+	return l
+}
+
+// CallHash16 is de korte stationscode in het kopblok.
+func CallHash16(call string) uint32 {
+	c := strings.ToUpper(strings.TrimSpace(call))
+	if c == "" {
+		return 0
+	}
+	var h uint32 = 2166136261
+	for i := 0; i < len(c); i++ {
+		h ^= uint32(c[i])
+		h *= 16777619
+	}
+	h = (h ^ (h >> 16)) & 0xFFFF
+	if h == 0 {
+		h = 1
+	}
+	return h
+}
+
+func (l *ChatLink) emit(e ChatEvent) {
+	if l.Events != nil {
+		l.Events(e)
+	}
+}
+
+func (l *ChatLink) State() int   { return l.state }
+func (l *ChatLink) Peer() string { return l.peer }
+func (l *ChatLink) Level() int   { return l.level }
+
+// MySNR is het rapport dat wij van het tegenstation meten.
+func (l *ChatLink) MySNR() int { return l.lastSNR }
+
+// Blocks geeft het aantal goed en fout ontvangen datablokken sinds het begin.
+func (l *ChatLink) Blocks() (int, int) { return l.blkOK, l.blkBad }
+
+// PeerGrid is de locator van het tegenstation, als die bekend is.
+func (l *ChatLink) PeerGrid() string { return l.peerGrid }
+
+func (l *ChatLink) PeerSNR() int { return l.peerSNR }
+func (l *ChatLink) Sending() bool {
+	return l.outData != nil
+}
+
+// SetCall werkt de eigen roepnaam bij.
+func (l *ChatLink) SetCall(call, grid string) {
+	l.Cfg.MyCall, l.Cfg.MyGrid = call, grid
+	l.myHash = CallHash16(call)
+}
+
+// ---------------------------------------------------------------- berichten
+
+func packMessage(kind int, text string, img []byte, sizeIdx int) []byte {
+	hdr := make([]byte, 4)
+	var body []byte
+	opt := 0
+	extra := 0
+	switch kind {
+	case MsgText:
+		c := CompressText(text)
+		raw := []byte(text)
+		body = c
+		extra = len(raw)
+		if len(raw) <= len(c) {
+			body, opt = raw, 1
+		}
+	case MsgImage:
+		body = img
+		opt = sizeIdx
+		extra = len(img)
+	}
+	hdr[0] = byte(kind<<5) | byte(opt<<2) | byte(len(body)>>8&0x03)
+	hdr[1] = byte(len(body))
+	binary.BigEndian.PutUint16(hdr[2:], uint16(extra))
+	return append(hdr, body...)
+}
+
+func unpackMessage(b []byte, complete bool) *ChatMessage {
+	if len(b) < 4 {
+		return nil
+	}
+	kind := int(b[0] >> 5)
+	opt := int(b[0] >> 2 & 7)
+	n := int(b[0]&0x03)<<8 | int(b[1])
+	extra := int(binary.BigEndian.Uint16(b[2:]))
+	body := b[4:]
+	if len(body) > n {
+		body = body[:n]
+	}
+	switch kind {
+	case MsgText:
+		if !complete || len(body) < n {
+			return nil
+		}
+		if opt == 1 {
+			return &ChatMessage{Kind: MsgText, Text: string(body)}
+		}
+		return &ChatMessage{Kind: MsgText, Text: DecompressText(body, extra)}
+	case MsgImage:
+		if opt >= len(ImgSizes) {
+			return nil
+		}
+		size := ImgSizes[opt]
+		return &ChatMessage{Kind: MsgImage, Image: DecompressImage(body, size), ImgSize: size,
+			Partial: !complete || len(body) < n}
+	}
+	return nil
+}
+
+// MsgBlocks schat het aantal blokken (en dus de tijd) voor een bericht.
+func (l *ChatLink) MsgBlocks(nBytes int) int {
+	bs := ChatDataBits(l.level) / 8
+	return (nBytes + 4 + bs - 1) / bs
+}
+
+// SendText zet een tekstbericht klaar.
+func (l *ChatLink) SendText(s string) error {
+	if l.outData != nil {
+		return fmt.Errorf("vorige bericht wordt nog verstuurd")
+	}
+	if l.state != StConnected {
+		return fmt.Errorf("geen verbinding")
+	}
+	l.outData = packMessage(MsgText, s, nil, 0)
+	l.outSent, l.round, l.outKind = 0, nil, "tekst"
+	return nil
+}
+
+// SendImageData zet een al gecomprimeerde foto klaar.
+func (l *ChatLink) SendImageData(comp []byte, sizeIdx int) error {
+	if l.outData != nil {
+		return fmt.Errorf("vorige bericht wordt nog verstuurd")
+	}
+	if l.state != StConnected {
+		return fmt.Errorf("geen verbinding")
+	}
+	l.outData = packMessage(MsgImage, "", comp, sizeIdx)
+	l.outSent, l.round, l.outKind = 0, nil, "foto"
+	return nil
+}
+
+// StuurUitzending zendt een bericht uit zonder tegenstation. Bedoeld om te
+// controleren wat er van een foto overkomt bij een meeluisteraar, bijvoorbeeld
+// via een online ontvanger ver weg: je hebt er geen tweede station voor nodig.
+//
+// herhaal zegt hoe vaak elke ronde de lucht in gaat. Twee keer is een goede
+// keus: wat de ontvanger de eerste keer mist, vult hij meestal de tweede keer
+// aan, en de blokken die al goed binnen waren worden gewoon overschreven met
+// dezelfde inhoud.
+func (l *ChatLink) StuurUitzending(data []byte, soort string, sizeIdx, herhaal, niveau int,
+	metID bool, now float64) error {
+	if l.state != StIdle {
+		return fmt.Errorf("eerst de verbinding verbreken")
+	}
+	if herhaal < 1 {
+		herhaal = 1
+	}
+	// data is al een kant-en-klaar berichtblok (zie PakProef)
+	l.outData = append([]byte(nil), data...)
+	l.outSent, l.round, l.outKind = 0, nil, soort
+	l.uitHerhaal, l.uitPas, l.uitBlok = herhaal, 1, 0
+	l.uitNiveau = -1
+	if niveau >= 0 && niveau < ChatNumLevels() {
+		l.uitNiveau = niveau
+	}
+	l.uitID = metID                            // eerst zeggen wie er zendt, dan pas de inhoud
+	l.peer, l.peerHash, l.peerGrid = "", 0, "" // gericht aan allen
+	l.state = StUitzending
+	l.arm(now)
+	l.emit(ChatEvent{Kind: "status", Text: "testuitzending: " + soort + " naar allen"})
+	return nil
+}
+
+// StopUitzending breekt een testuitzending af.
+func (l *ChatLink) StopUitzending() {
+	if l.state != StUitzending {
+		return
+	}
+	l.state = StIdle
+	l.outData, l.outSent, l.round = nil, 0, nil
+	l.emit(ChatEvent{Kind: "status", Text: "testuitzending gestopt"})
+}
+
+// Connect start een verbindingspoging.
+func (l *ChatLink) Connect(call, grid string, now float64) {
+	l.peer = strings.ToUpper(strings.TrimSpace(call))
+	l.peerHash = CallHash16(l.peer)
+	l.peerGrid = grid
+	l.state = StCalling
+	l.sess = (l.sess + 1) & 7
+	l.resetTransfer()
+	l.retries = 0
+	l.waiting = false
+	l.arm(now)
+	l.emit(ChatEvent{Kind: "status", Text: "verbinding opbouwen met " + l.peer})
+}
+
+// Disconnect verbreekt de verbinding netjes.
+func (l *ChatLink) Disconnect(now float64) {
+	if l.state == StIdle {
+		return
+	}
+	// een testuitzending heeft geen tegenstation; die hoeft dus geen DISC de
+	// lucht in te sturen maar stopt gewoon
+	if l.state == StUitzending {
+		l.StopUitzending()
+		return
+	}
+	l.sendDisc = true
+	l.arm(now)
+	l.waiting = false
+}
+
+func (l *ChatLink) resetTransfer() {
+	l.outData, l.round, l.outSent = nil, nil, 0
+	l.inBlocks = map[int][]byte{}
+	l.inBuf, l.inID, l.inDone, l.inRoundN = nil, -1, false, 0
+	l.roundID = 0
+}
+
+// ---------------------------------------------------------------- blokken
+
+func (l *ChatLink) blockBytes(level int) int { return ChatDataBits(level) / 8 }
+
+func (l *ChatLink) buildRound() {
+	lvl := l.level
+	// een testuitzending mag zijn eigen niveau hebben: niemand bevestigt
+	// toch, dus de keuze tussen bereik en zendtijd is aan de operator
+	if l.state == StUitzending && l.uitNiveau >= 0 {
+		lvl = l.uitNiveau
+	}
+	bs := l.blockBytes(lvl)
+	rest := l.outData[l.outSent:]
+	n := (len(rest) + bs - 1) / bs
+	last := true
+	if n > AckWindow {
+		n, last = AckWindow, false
+	}
+	r := &outRound{level: lvl, acked: make([]bool, n), id: l.roundID, last: last}
+	for i := 0; i < n; i++ {
+		a, b := i*bs, (i+1)*bs
+		if b > len(rest) {
+			b = len(rest)
+		}
+		blk := make([]byte, bs)
+		copy(blk, rest[a:b])
+		r.blocks = append(r.blocks, blk)
+	}
+	l.round = r
+}
+
+func bytesToBits(b []byte, nbits int) []uint8 {
+	out := make([]uint8, nbits)
+	for i := 0; i < nbits && i/8 < len(b); i++ {
+		out[i] = b[i/8] >> (7 - i%8) & 1
+	}
+	return out
+}
+
+func bitsToBytes(bits []uint8) []byte {
+	out := make([]byte, (len(bits)+7)/8)
+	for i, v := range bits {
+		if v != 0 {
+			out[i/8] |= 1 << (7 - i%8)
+		}
+	}
+	return out
+}
+
+// ---------------------------------------------------------------- uitzenden
+
+func clampSNR(v int) int {
+	if v < -32 {
+		return -32
+	}
+	if v > 31 {
+		return 31
+	}
+	return v
+}
+
+func (l *ChatLink) ackMap() (uint32, int) {
+	var m uint32
+	for i := 0; i < AckWindow; i++ {
+		if _, ok := l.inBlocks[i]; ok {
+			m |= 1 << uint(i)
+		}
+	}
+	id := l.inID
+	if id < 0 {
+		id = 0
+	}
+	return m, id
+}
+
+func (l *ChatLink) idBlock(level int) []uint8 {
+	return PackID(l.Cfg.MyCall, l.Cfg.MyGrid, ChatDataBits(level))
+}
+
+func parseIDBlock(bits []uint8) (call, grid string) {
+	return UnpackID(bits)
+}
+
+// kopBits kiest de vorm van het kopblok. Binnen een lopende verbinding kan
+// het kort: beide kanten kennen elkaars roepnaam al, dus een sessiemerk is
+// genoeg en de burst wordt een stuk korter. Buiten een verbinding (CQ,
+// verbinden, verbreken) moet de lange vorm, want daar staan de roepnamen in.
+func (l *ChatLink) kopBits(h ChatHdr) []uint8 {
+	if !ChatKortKop || !KortKan(h.Type) || l.state != StConnected {
+		return h.Bits()
+	}
+	h.Merk = Merk(l.myHash, l.peerHash, l.sess)
+	return h.KortBits()
+}
+
+// buildBurst stelt de volgende uitzending samen.
+func (l *ChatLink) buildBurst() ([]int, string) {
+	h := ChatHdr{From: l.myHash, To: l.peerHash, Sess: l.sess, SNR: clampSNR(l.lastSNR)}
+	h.AckMap, h.AckID = l.ackMap()
+	switch {
+	case l.sendDisc:
+		l.sendDisc = false
+		h.Type = TypeDisc
+		syms := BuildBurst(h.Bits(), 0, nil)
+		// de eigen kant sluit meteen; het tegenstation hoort de DISC
+		l.closeLink("verbinding verbroken")
+		return syms, "DISC"
+	case l.state == StCalling:
+		h.Type, h.NData, h.Level = TypeConn, 1, ChatIDLevel
+		return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CONN " + l.peer
+	case l.needConnAck:
+		l.needConnAck = false
+		h.Type, h.NData, h.Level = TypeConnAck, 1, ChatIDLevel
+		return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CONNACK"
+	case l.state == StUitzending && l.outData != nil:
+		if l.uitID {
+			// Een meeluisteraar kent alleen de korte sleutel van je roepnaam;
+			// die leert hij uit een CQ. Zonder dit zou de foto van "#C274"
+			// komen in plaats van van jou.
+			l.uitID = false
+			return l.BeaconBurst()
+		}
+		if l.round == nil {
+			l.buildRound()
+			l.uitBlok = 0
+		}
+		r := l.round
+		if l.uitBlok >= len(r.blocks) {
+			// deze ronde is rond: nog een keer, door naar de volgende, of klaar
+			switch {
+			case l.uitPas < l.uitHerhaal:
+				l.uitPas++
+				l.uitBlok = 0
+			case !r.last:
+				l.outSent += len(r.blocks) * l.blockBytes(r.level)
+				l.roundID = (l.roundID + 1) & 3
+				l.round, l.uitPas, l.uitBlok = nil, 1, 0
+				l.buildRound()
+				r = l.round
+			default:
+				l.state = StIdle
+				l.outData, l.outSent, l.round = nil, 0, nil
+				l.emit(ChatEvent{Kind: "status", Text: "testuitzending klaar"})
+				return nil, ""
+			}
+			r = l.round
+		}
+		var uit [][]uint8
+		for i := l.uitBlok; i < len(r.blocks) && len(uit) < l.Cfg.MaxBurst; i++ {
+			uit = append(uit, bytesToBits(r.blocks[i], ChatDataBits(r.level)))
+		}
+		h.Type, h.Level, h.NData, h.Seq = TypeData, r.level, len(uit), l.uitBlok
+		h.RoundN, h.RoundID = len(r.blocks), r.id
+		if r.last {
+			h.Flags |= FlagEnd
+		}
+		if l.outKind == "foto" {
+			h.Flags |= FlagImage
+		}
+		eerste := l.uitBlok
+		l.uitBlok += len(uit)
+		tot := len(r.blocks) * maxInt(1, l.uitHerhaal)
+		gedaan := (l.uitPas-1)*len(r.blocks) + l.uitBlok
+		l.emit(ChatEvent{Kind: "progress", Pct: 100 * gedaan / maxInt(1, tot), Text: l.outKind})
+		return BuildBurst(l.kopBits(h), h.Level, uit),
+			fmt.Sprintf("UITZENDING %d-%d van %d (ronde %d, keer %d van %d)",
+				eerste, eerste+len(uit)-1, len(r.blocks), r.id, l.uitPas, l.uitHerhaal)
+
+	case l.state == StConnected && l.outData != nil:
+		if l.round == nil {
+			l.buildRound()
+		}
+		r := l.round
+		var blocks [][]uint8
+		first := -1
+		for i, a := range r.acked {
+			if a {
+				continue
+			}
+			if first < 0 {
+				first = i
+			} else if i != first+len(blocks) {
+				break // alleen aaneengesloten blokken in één burst
+			}
+			blocks = append(blocks, bytesToBits(r.blocks[i], ChatDataBits(r.level)))
+			if len(blocks) >= l.Cfg.MaxBurst {
+				break
+			}
+		}
+		if len(blocks) > 0 {
+			h.Type, h.Level, h.NData, h.Seq = TypeData, r.level, len(blocks), first
+			h.RoundN, h.RoundID = len(r.blocks), r.id
+			if r.last {
+				h.Flags |= FlagEnd
+			}
+			return BuildBurst(l.kopBits(h), h.Level, blocks),
+				fmt.Sprintf("DATA %d-%d van %d", first, first+len(blocks)-1, len(r.blocks))
+		}
+		h.Type = TypeAck
+		return BuildBurst(l.kopBits(h), 0, nil), "ACK"
+	case l.state == StConnected:
+		h.Type = TypeAck
+		return BuildBurst(l.kopBits(h), 0, nil), "ACK"
+	}
+	return nil, ""
+}
+
+// BeaconBurst maakt een CQ-burst.
+func (l *ChatLink) BeaconBurst() ([]int, string) {
+	h := ChatHdr{Type: TypeCQ, From: l.myHash, SNR: clampSNR(l.lastSNR), NData: 1, Level: ChatIDLevel}
+	return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CQ"
+}
+
+// ---------------------------------------------------------------- ontvangst
+
+// OnBurst verwerkt een gedecodeerde burst.
+func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
+	h := ParseAnyHdr(b.Hdr)
+	if len(b.Hdr) == ChatKortBits {
+		// korte kop: geen roepnaamhashes, wel een sessiemerk. Hij hoort bij
+		// deze verbinding als het merk klopt met wat wij samen afspraken.
+		h = ParseKortHdr(b.Hdr)
+		if l.state != StConnected || h.Merk != Merk(l.peerHash, l.myHash, l.sess) {
+			return
+		}
+		h.From, h.To, h.Sess = l.peerHash, l.myHash, l.sess
+	} else if h.From == l.myHash || h.From == 0 {
+		return
+	}
+	snr := int(b.SNR + 0.5)
+	if h.Type == TypeCQ {
+		if len(b.Blocks) > 0 && b.Got[0] {
+			call, grid := parseIDBlock(b.Blocks[0])
+			if call != "" {
+				l.Heard[h.From] = HeardStation{call, grid, snr, now, b.Freq}
+				l.emit(ChatEvent{Kind: "cq", Call: call, Grid: grid, SNR: snr, Freq: b.Freq})
+			}
+		}
+		return
+	}
+	if h.To != l.myHash {
+		return
+	}
+	l.lastSNR = snr
+	l.peerSNR = h.SNR
+	l.PeerFreq = b.Freq
+	switch h.Type {
+	case TypeConn:
+		call, grid := "", ""
+		if len(b.Blocks) > 0 && b.Got[0] {
+			call, grid = parseIDBlock(b.Blocks[0])
+		}
+		if call == "" {
+			call = fmt.Sprintf("%04X", h.From)
+		}
+		if l.state == StConnected && h.From != l.peerHash {
+			return // al bezet met een ander station
+		}
+		l.peer, l.peerHash, l.peerGrid = call, h.From, grid
+		l.sess = h.Sess
+		l.state = StConnected
+		l.resetTransfer()
+		l.needConnAck = true
+		l.adaptLevel()
+		l.emit(ChatEvent{Kind: "connect", Call: l.peer, Grid: grid, SNR: snr})
+		l.reply(now)
+	case TypeConnAck:
+		if l.state == StCalling && h.From == l.peerHash {
+			if len(b.Blocks) > 0 && b.Got[0] {
+				if c, g := parseIDBlock(b.Blocks[0]); c != "" {
+					l.peer, l.peerGrid = c, g
+				}
+			}
+			l.state = StConnected
+			l.adaptLevel()
+			l.emit(ChatEvent{Kind: "connect", Call: l.peer, Grid: l.peerGrid, SNR: snr})
+			l.reply(now)
+		}
+	case TypeDisc:
+		if h.From == l.peerHash {
+			l.closeLink("tegenstation heeft de verbinding verbroken")
+		}
+	case TypeData, TypeAck, TypePing:
+		if l.state != StConnected || h.From != l.peerHash {
+			return
+		}
+		l.handleAck(h)
+		if h.Type == TypeData {
+			l.handleData(h, b)
+		}
+		l.reply(now)
+	}
+}
+
+func (l *ChatLink) handleAck(h ChatHdr) {
+	r := l.round
+	if r == nil || l.outData == nil || h.AckID != r.id {
+		return
+	}
+	for i := range r.acked {
+		if i < AckWindow && h.AckMap&(1<<uint(i)) != 0 {
+			r.acked[i] = true
+		}
+	}
+	nAck := 0
+	for _, a := range r.acked {
+		if a {
+			nAck++
+		}
+	}
+	tot := len(l.outData)
+	done := l.outSent + nAck*l.blockBytes(r.level)
+	if done > tot {
+		done = tot
+	}
+	l.emit(ChatEvent{Kind: "progress", Pct: 100 * done / maxInt(1, tot), Text: l.outKind})
+	if nAck == len(r.acked) {
+		l.outSent += len(r.blocks) * l.blockBytes(r.level)
+		l.roundID = (l.roundID + 1) & 3
+		l.round = nil
+		if l.outSent >= len(l.outData) {
+			l.outData, l.outSent = nil, 0
+			l.emit(ChatEvent{Kind: "status", Text: l.outKind + " afgeleverd"})
+		} else {
+			l.adaptLevel()
+			l.buildRound()
+		}
+	}
+}
+
+func (l *ChatLink) handleData(h ChatHdr, b *ChatBurst) {
+	if h.RoundID != l.inID {
+		l.inBlocks = map[int][]byte{}
+		l.inID, l.inDone, l.inRoundN = h.RoundID, false, h.RoundN
+	}
+	if h.RoundN > 0 {
+		l.inRoundN = h.RoundN
+	}
+	l.inLevel = h.Level
+	l.inIsImg = h.Flags&FlagImage != 0
+	for i := 0; i < len(b.Got); i++ {
+		if b.Got[i] {
+			l.blkOK++
+		} else {
+			l.blkBad++
+		}
+		if b.Got[i] && h.Seq+i < AckWindow {
+			l.inBlocks[h.Seq+i] = bitsToBytes(b.Blocks[i])
+		}
+	}
+	if l.inDone || l.inRoundN == 0 {
+		return
+	}
+	for i := 0; i < l.inRoundN; i++ {
+		if _, ok := l.inBlocks[i]; !ok {
+			got := len(l.inBlocks)
+			l.emit(ChatEvent{Kind: "progress", Pct: 100 * got / maxInt(1, l.inRoundN),
+				Text: "ontvangen"})
+			return
+		}
+	}
+	l.inDone = true
+	buf := append([]byte(nil), l.inBuf...)
+	for i := 0; i < l.inRoundN; i++ {
+		buf = append(buf, l.inBlocks[i]...)
+	}
+	end := h.Flags&FlagEnd != 0
+	if msg := unpackMessage(buf, end); msg != nil {
+		msg.FromCall = l.peer
+		msg.SNR = l.lastSNR
+		if end || msg.Kind == MsgImage {
+			l.emit(ChatEvent{Kind: "message", Message: msg, Call: l.peer, SNR: l.lastSNR})
+		}
+	}
+	if end {
+		l.inBuf = nil
+	} else {
+		l.inBuf = buf
+	}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+func (l *ChatLink) closeLink(reason string) {
+	l.state = StIdle
+	l.peer, l.peerHash, l.PeerFreq = "", 0, 0
+	l.resetTransfer()
+	l.waiting, l.txArmed = false, false
+	l.emit(ChatEvent{Kind: "disconnect", Text: reason})
+}
+
+// adaptLevel kiest de codesnelheid op basis van het door de tegenpartij gemelde niveau.
+func (l *ChatLink) adaptLevel() {
+	if l.Cfg.FixLevel >= 0 {
+		l.level = l.Cfg.FixLevel
+		return
+	}
+	es := float64(l.peerSNR) - l.Cfg.Profile.SNROffset() // terug naar Es/N0
+	lv := 0
+	switch {
+	case es >= 10.5:
+		lv = 4
+	case es >= 9.0:
+		lv = 3
+	case es >= 7.5:
+		lv = 2
+	case es >= 6.0:
+		lv = 1
+	}
+	if lv != l.level {
+		l.level = lv
+		l.emit(ChatEvent{Kind: "status",
+			Text: fmt.Sprintf("snelheid niveau %d (%d bytes per blok)", lv, ChatDataBits(lv)/8)})
+	}
+}
+
+func (l *ChatLink) arm(at float64) { l.txArmed, l.txAt = true, at }
+
+// Pending meldt of er een uitzending klaarstaat. De aanroeper gebruikt dat om
+// te zien of wachten op een vrij kanaal nog zin heeft.
+func (l *ChatLink) Pending(now float64) bool {
+	return (l.txArmed && now >= l.txAt) || l.beaconNow
+}
+
+func (l *ChatLink) reply(now float64) {
+	l.arm(now + l.Cfg.TurnGap)
+	l.waiting = false
+	l.retries = 0
+}
+
+// Tick geeft de symboolreeks die nu uitgezonden moet worden (of nil).
+// busy geeft aan dat er signaal op het kanaal staat: dan wordt niet gezonden.
+func (l *ChatLink) Tick(now float64, busy bool) []int {
+	if busy {
+		// kanaal bezet: zenden uitstellen en de wachttijd mee opschuiven
+		if l.txArmed && now >= l.txAt {
+			l.txAt = now + 0.3
+		}
+		if l.waiting {
+			l.deadline = math.Max(l.deadline, now+l.Cfg.TurnGap+3)
+		}
+		return nil
+	}
+	if l.txArmed && now >= l.txAt {
+		l.txArmed = false
+		syms, desc := l.buildBurst()
+		if syms != nil {
+			// Bij een testuitzending komt er niets terug, dus wachten we
+			// nergens op: meteen de volgende burst klaarzetten. De pauze
+			// ertussen is dezelfde die we een tegenstation zouden gunnen,
+			// zodat het kanaal niet dichtgeplamuurd wordt.
+			if l.state == StUitzending {
+				l.waiting = false
+				l.arm(now + l.Cfg.TurnGap)
+				l.emit(ChatEvent{Kind: "tx", Text: desc})
+				return syms
+			}
+			l.waiting = l.state != StIdle
+			l.deadline = now + l.Cfg.Timeout
+			l.emit(ChatEvent{Kind: "tx", Text: desc})
+			return syms
+		}
+		return nil
+	}
+	if l.waiting && now >= l.deadline {
+		l.retries++
+		if l.retries > l.Cfg.Retries {
+			l.closeLink("geen antwoord meer, verbinding gesloten")
+			return nil
+		}
+		l.emit(ChatEvent{Kind: "status", Text: fmt.Sprintf("geen antwoord, poging %d", l.retries+1)})
+		l.arm(now)
+		l.waiting = false
+	}
+	if l.state == StIdle && (l.beaconNow || l.Cfg.Beacon) && now >= l.nextBeacon && l.nextBeacon > 0 {
+		l.beaconNow = false
+		l.nextBeacon = 0
+		if l.Cfg.Beacon {
+			l.nextBeacon = now + l.Cfg.BeaconEv
+		}
+		syms, desc := l.BeaconBurst()
+		l.emit(ChatEvent{Kind: "tx", Text: desc})
+		return syms
+	}
+	return nil
+}
+
+// Kick geeft onszelf de beurt (na het klaarzetten van een bericht).
+func (l *ChatLink) Kick(now float64) {
+	if !l.txArmed && !l.waiting {
+		l.arm(now)
+	}
+}
+
+// ArmBeacon plant een CQ-uitzending (ook als het automatische baken uit staat).
+func (l *ChatLink) ArmBeacon(now float64) {
+	l.beaconNow = true
+	l.nextBeacon = now + 1
+}
+
+// PakProef maakt het berichtblok voor een proefuitzending: gewoon een
+// tekstbericht, zodat elke meeluisteraar het leest zoals elk ander bericht.
+func PakProef(tekst string) []byte { return packMessage(MsgText, tekst, nil, 0) }
+
+// PakFoto maakt het berichtblok voor een al ingepakte foto. Versturen doet
+// KOGGE Chat niet meer, maar een meeluisteraar moet ze wel kunnen opbouwen,
+// en de proef erop blijft dus bestaan.
+func PakFoto(comp []byte, sizeIdx int) []byte { return packMessage(MsgImage, "", comp, sizeIdx) }

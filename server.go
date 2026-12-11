@@ -1,0 +1,730 @@
+// KOGGE Chat - chatmode voor de korte golf
+// Copyright (c) 2026 Richard A. Hendriksen, PD3RAH
+// Vrije software onder de MIT-licentie; zie het bestand LICENSE.
+
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"kogge/modem"
+	"mime"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+//go:embed ui
+var uiFS embed.FS
+
+// De licentietekst gaat mee in het programma: de MIT-licentie vraagt dat
+// de vermelding in elke kopie meegaat.
+//
+//go:embed LICENSE
+var licentieTekst string
+
+type Hub struct {
+	mu      sync.Mutex
+	clients map[chan []byte]bool
+	last    time.Time
+}
+
+func NewHub() *Hub { return &Hub{clients: map[chan []byte]bool{}, last: time.Now()} }
+
+func (h *Hub) Broadcast(ev string, data any) {
+	b, err := json.Marshal(data)
+	if err != nil {
+		return
+	}
+	msg := []byte(fmt.Sprintf("event: %s\ndata: %s\n\n", ev, b))
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for c := range h.clients {
+		select {
+		case c <- msg:
+		default:
+		}
+	}
+}
+
+func (h *Hub) Clients() (int, time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients), h.last
+}
+
+func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
+	fl, ok := w.(http.Flusher)
+	if !ok {
+		http.Error(w, "no flush", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	c := make(chan []byte, 256)
+	h.mu.Lock()
+	h.clients[c] = true
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.clients, c)
+		h.last = time.Now()
+		h.mu.Unlock()
+	}()
+	fmt.Fprint(w, ": hallo\n\n")
+	fl.Flush()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case m := <-c:
+			if _, err := w.Write(m); err != nil {
+				return
+			}
+			fl.Flush()
+		}
+	}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func startServer(e *Engine, hub *Hub, port int) (string, error) {
+	mux := http.NewServeMux()
+	// Go kent .woff2 niet uit zichzelf, en op Windows hangt het af van het
+	// register. Zonder juist type kan een browser het lettertype weigeren.
+	_ = mime.AddExtensionType(".woff2", "font/woff2")
+	sub, _ := fs.Sub(uiFS, "ui")
+	mux.Handle("/", http.FileServer(http.FS(sub)))
+	mux.HandleFunc("/events", hub.serve)
+	// de volledige licentie, bereikbaar vanuit de voettekst
+	// de berichten van het lopende gesprek, voor een venster dat later opent
+	mux.HandleFunc("/api/chatmsgs", func(w http.ResponseWriter, r *http.Request) {
+		if e.chat == nil {
+			writeJSON(w, map[string]any{"msgs": []any{}})
+			return
+		}
+		writeJSON(w, map[string]any{"msgs": e.chat.Msgs()})
+	})
+	mux.HandleFunc("/licentie", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		io.WriteString(w, licentieTekst)
+	})
+	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("KOGGECHAT")) })
+	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, e.State()) })
+	mux.HandleFunc("/api/recent", func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		writeJSON(w, map[string]any{"log": e.qsoLog})
+	})
+	// /api/thema schrijft alleen het thema weg. Bewust los van /api/config:
+	// dat stopt een lopende uitzending en zet set en audio opnieuw op, en dat
+	// wil je niet bij een klik op de dag/nachtknop midden in een verbinding.
+	mux.HandleFunc("/api/thema", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "alleen POST", http.StatusMethodNotAllowed)
+			return
+		}
+		var v struct {
+			Thema string `json:"thema"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&v); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if v.Thema != "dag" && v.Thema != "nacht" {
+			http.Error(w, "onbekend thema", 400)
+			return
+		}
+		e.mu.Lock()
+		e.cfg.Thema = v.Thema
+		c := *e.cfg
+		e.mu.Unlock()
+		saveConfig(&c)
+		writeJSON(w, map[string]bool{"ok": true})
+	})
+	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var c Config
+			if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			c.MyCall = strings.ToUpper(strings.TrimSpace(c.MyCall))
+			c.MyGrid = strings.ToUpper(strings.TrimSpace(c.MyGrid))
+			if len(c.MyGrid) > 4 {
+				c.MyGrid = c.MyGrid[:4] + strings.ToLower(c.MyGrid[4:])
+			}
+			// de bandenlijst hoort er altijd te zijn; komt die niet mee,
+			// dan houden we de bestaande (en anders de standaardlijst)
+			if len(c.Bands) == 0 {
+				e.mu.Lock()
+				c.Bands = e.cfg.Bands
+				e.mu.Unlock()
+				if len(c.Bands) == 0 {
+					c.Bands = defaultBands()
+				}
+			}
+			e.Halt()
+			e.mu.Lock()
+			*e.cfg = c
+			e.mu.Unlock()
+			saveConfig(&c)
+			e.applyConfig()
+			writeJSON(w, map[string]bool{"ok": true})
+			return
+		}
+		e.mu.Lock()
+		c := *e.cfg
+		e.mu.Unlock()
+		writeJSON(w, c)
+	})
+	mux.HandleFunc("/api/devices", func(w http.ResponseWriter, r *http.Request) {
+		ins, outs := ListAudio()
+		writeJSON(w, map[string]any{"ins": ins, "outs": outs, "ports": ListPorts(), "rigs": rigPresets,
+			"logPath": filepath.Join(docDir(), "kogge_log.adi")})
+	})
+	mux.HandleFunc("/api/testcat", func(w http.ResponseWriter, r *http.Request) {
+		var c Config
+		json.NewDecoder(r.Body).Decode(&c)
+		rc := &RigCtl{}
+		e.rig.Close()
+		defer e.applyConfig()
+		if err := rc.Open(c); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+			return
+		}
+		defer rc.Close()
+		if !rc.HasCAT() {
+			writeJSON(w, map[string]any{"ok": true, "msg": "Geen CAT gekozen; poort voor PTT is wel geopend."})
+			return
+		}
+		rc.Poll()
+		if !rc.OK {
+			writeJSON(w, map[string]any{"ok": false, "msg": rc.Status})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "msg": fmt.Sprintf("Verbonden! Dialfrequentie %.3f kHz", float64(rc.FreqHz)/1e3)})
+	})
+	// ---- postbus -----------------------------------------------------------
+	mux.HandleFunc("/api/postbus", func(w http.ResponseWriter, r *http.Request) {
+		if e.post == nil {
+			writeJSON(w, map[string]any{"ok": false, "msg": "postbus is niet beschikbaar"})
+			return
+		}
+		if r.Method == "GET" {
+			n, laatste := e.post.Wachtend()
+			writeJSON(w, map[string]any{"ok": true, "items": e.post.Lijst(),
+				"wacht": n, "laatste": laatste})
+			return
+		}
+		var req struct {
+			Actie string `json:"actie"` // zet | weg
+			Aan   string `json:"aan"`
+			Tekst string `json:"tekst"`
+			ID    int    `json:"id"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		switch req.Actie {
+		case "weg":
+			e.post.Weg(req.ID)
+			writeJSON(w, map[string]any{"ok": true, "items": e.post.Lijst()})
+		default:
+			if _, err := e.post.Zet(req.Aan, req.Tekst); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true, "items": e.post.Lijst()})
+		}
+	})
+
+	// ---- proefuitzending ---------------------------------------------------
+	// Een regel tekst zonder tegenstation, om met een online ontvanger ver weg
+	// te horen of je doorkomt. Met kijken=true rekent hij alleen uit wat het
+	// kost en zendt hij niets.
+	mux.HandleFunc("/api/proef", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Tekst   string `json:"tekst"`
+			Niveau  int    `json:"niveau"`
+			Herhaal int    `json:"herhaal"`
+			ID      bool   `json:"id"`
+			Kijken  bool   `json:"kijken"`
+		}
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		if e.chat == nil {
+			writeJSON(w, map[string]any{"ok": false, "msg": "chatmodus staat niet aan"})
+			return
+		}
+		req.Tekst = strings.TrimSpace(req.Tekst)
+		if len(req.Tekst) > 120 {
+			req.Tekst = req.Tekst[:120]
+		}
+		if req.Niveau < 0 || req.Niveau >= modem.ChatNumLevels() {
+			req.Niveau = 0
+		}
+		if req.Kijken {
+			if req.Tekst == "" {
+				writeJSON(w, map[string]any{"ok": false, "msg": "nog geen tekst"})
+				return
+			}
+			bytes, blokken, bursts, sec := e.chat.ProefMaat(req.Tekst, req.Herhaal, req.Niveau, req.ID)
+			writeJSON(w, map[string]any{"ok": true, "bytes": bytes, "blokken": blokken,
+				"bursts": bursts, "seconden": sec})
+			return
+		}
+		if req.Tekst == "" {
+			writeJSON(w, map[string]any{"ok": false, "msg": "nog geen tekst"})
+			return
+		}
+		if err := e.chat.Proefuitzending(req.Tekst, req.Herhaal, req.Niveau, req.ID); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
+
+	// ---- logboek doorsturen -----------------------------------------------
+	mux.HandleFunc("/api/log", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Actie string `json:"actie"` // upload | test | gtproef
+			Waar  string `json:"waar"`  // eqsl | qrz | lotw
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		e.mu.Lock()
+		c := *e.cfg
+		e.mu.Unlock()
+		switch req.Actie {
+		case "test":
+			var msg string
+			var err error
+			switch req.Waar {
+			case "qrz":
+				msg, err = TestQRZ(c.QRZKey)
+			case "lotw":
+				msg, err = TestTQSL(c.TQSLPad)
+			case "eqsl":
+				if strings.TrimSpace(c.EQSLCall) == "" || strings.TrimSpace(c.EQSLPass) == "" {
+					err = errVriendelijk("eQSL: roepnaam en wachtwoord ontbreken")
+				} else {
+					msg = "eQSL: gegevens ingevuld; of ze kloppen blijkt bij het eerste contact"
+				}
+			default:
+				err = errVriendelijk("onbekende bestemming")
+			}
+			if err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true, "msg": msg})
+		case "gtproef":
+			if e.gt == nil || !e.gt.Aan() {
+				writeJSON(w, map[string]any{"ok": false,
+					"msg": "GridTracker staat uit of de verbinding lukt niet: " + e.gt.Fout()})
+				return
+			}
+			e.gt.StuurHartbit()
+			e.meldStatusGT()
+			e.gt.StuurDecode(time.Now(), -12, 0.1, int(c.ChatFreq),
+				"CQ "+strings.ToUpper(c.MyCall)+" "+strings.ToUpper(kort4(c.MyGrid)))
+			if f := e.gt.Fout(); f != "" {
+				writeJSON(w, map[string]any{"ok": false, "msg": "versturen mislukt: " + f})
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true,
+				"msg": "proefbericht verstuurd naar " + c.GTHost + ":" + itoa(c.GTPoort)})
+		default: // upload
+			n, err := e.UploadLogboek(req.Waar)
+			if err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": err.Error(), "aantal": n})
+				return
+			}
+			if n < 0 {
+				writeJSON(w, map[string]any{"ok": true, "msg": "TQSL heeft het logboek verwerkt"})
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true, "msg": itoa(n) + " contacten verstuurd"})
+		}
+	})
+
+	// ---- op- en aanmerkingen -----------------------------------------------
+	mux.HandleFunc("/api/enquete", func(w http.ResponseWriter, r *http.Request) {
+		var req Enquete
+		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		e.mu.Lock()
+		url := enqueteURL(e.cfg.MeldURL)
+		if req.Call == "" {
+			req.Call = e.cfg.MyCall
+		}
+		e.mu.Unlock()
+		req.Systeem = runtime.GOOS + " " + runtime.GOARCH
+		if err := StuurEnquete(url, req); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "msg": err.Error(), "url": url})
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
+
+	// ---- COM-poort: kijken of hij vrij is, en zo nodig vrijmaken ----------
+	// Windows geeft een seriële poort maar aan één programma tegelijk. Wie
+	// hem vasthoudt is niet rechtstreeks op te vragen; wel is te zien welke
+	// bekende CAT-programma's draaien, en die kan het programma afsluiten.
+	mux.HandleFunc("/api/poort", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Actie string `json:"actie"` // test | programmas | sluit | los | pak
+			Poort string `json:"poort"`
+			Baud  int    `json:"baud"`
+			PID   int    `json:"pid"`
+			Force bool   `json:"force"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		switch req.Actie {
+		case "programmas":
+			writeJSON(w, map[string]any{"ok": true, "kan": procsMogelijk(), "progs": Processen()})
+		case "sluit":
+			if err := SluitProces(req.PID, req.Force); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true})
+		case "los":
+			e.rig.Close()
+			e.rig.mu.Lock()
+			e.rig.Status, e.rig.OK = "CAT losgelaten - de poort is vrij voor een ander programma", false
+			e.rig.mu.Unlock()
+			e.setNotice("CAT losgelaten: " + nietsOf(e.cfg.Port, "de poort") + " is nu vrij voor een ander programma")
+			writeJSON(w, map[string]any{"ok": true})
+		case "pak":
+			e.mu.Lock()
+			c := *e.cfg
+			e.mu.Unlock()
+			if err := e.rig.Open(c); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": err.Error(), "soort": poortFout(err)})
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true})
+		default: // test
+			e.mu.Lock()
+			eigen := e.cfg.Port
+			baud := e.cfg.Baud
+			e.mu.Unlock()
+			if req.Poort == "" {
+				req.Poort = eigen
+			}
+			if req.Baud > 0 {
+				baud = req.Baud
+			}
+			if req.Poort == "" {
+				writeJSON(w, map[string]any{"ok": false, "soort": "geen", "msg": "geen poort gekozen"})
+				return
+			}
+			if req.Poort == eigen && e.rig.HasCAT() {
+				writeJSON(w, map[string]any{"ok": true, "soort": "zelf",
+					"msg": req.Poort + " is in gebruik door KOGGE Chat zelf"})
+				return
+			}
+			p, err := OpenSerial(req.Poort, baud, 1)
+			if err != nil {
+				writeJSON(w, map[string]any{"ok": false, "soort": poortFout(err), "msg": err.Error(),
+					"progs": Processen(), "kan": procsMogelijk()})
+				return
+			}
+			p.Close()
+			writeJSON(w, map[string]any{"ok": true, "soort": "vrij", "msg": req.Poort + " is vrij"})
+		}
+	})
+	mux.HandleFunc("/api/chatstatus", func(w http.ResponseWriter, r *http.Request) {
+		if e.chat == nil {
+			writeJSON(w, map[string]any{"state": "uit"})
+			return
+		}
+		writeJSON(w, e.chat.Status())
+	})
+	mux.HandleFunc("/api/cmd", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Cmd  string          `json:"cmd"`
+			F    float64         `json:"f"`
+			On   bool            `json:"on"`
+			N    int             `json:"n"`
+			Hz   int64           `json:"hz"`
+			Text string          `json:"text"`
+			Ev   json.RawMessage `json:"ev"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		res := handleCmd(e, req.Cmd, req.F, req.On, req.N, req.Hz, req.Text, req.Ev)
+		writeJSON(w, map[string]any{"ok": res == "", "msg": res})
+		hub.Broadcast("state", e.State())
+	})
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return "", err
+	}
+	go http.Serve(ln, mux)
+	return fmt.Sprintf("http://127.0.0.1:%d/", ln.Addr().(*net.TCPAddr).Port), nil
+}
+
+func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text string, evRaw json.RawMessage) string {
+	save := func() {
+		e.mu.Lock()
+		c := *e.cfg
+		e.mu.Unlock()
+		saveConfig(&c)
+	}
+	switch cmd {
+	case "halt":
+		e.Halt()
+	case "tune":
+		e.Tune(on)
+	case "alcInstellen":
+		e.StelALCIn()
+	case "autoALC":
+		e.mu.Lock()
+		e.cfg.AutoALC = on
+		cfg := *e.cfg
+		e.mu.Unlock()
+		saveConfig(&cfg)
+	case "rfPwr":
+		// het vermogen van de set, in procenten van het maximum
+		if err := e.rig.ZetVermogen(clampF(f, 0, 100)); err != nil {
+			return kortFout(err.Error())
+		}
+	case "txLevel":
+		e.mu.Lock()
+		e.cfg.TxLevel = clampF(f, 0, 1)
+		e.mu.Unlock()
+		save()
+	case "dial":
+		// afstemmen met de knop of het kHz-vak: de dialfrequentie van de
+		// huidige band verschuift mee en wordt bewaard.
+		// ruim genoeg voor 23 cm, want de IC-9700 komt tot 1300 MHz
+		if hz < 1_000_000 || hz > 1_400_000_000 {
+			return "frequentie buiten bereik"
+		}
+		e.mu.Lock()
+		for i := range e.cfg.Bands {
+			if e.cfg.Bands[i].Name == e.cfg.Band {
+				e.cfg.Bands[i].DialHz = hz
+			}
+		}
+		demoD := e.cfg.DemoMode
+		e.mu.Unlock()
+		save()
+		if !demoD {
+			go e.zetFreq(hz)
+		} else {
+			e.rig.mu.Lock()
+			e.rig.FreqHz = hz
+			e.rig.mu.Unlock()
+		}
+	case "chatLogNow":
+		if e.chat != nil {
+			e.chat.LogNow()
+		}
+	case "band":
+		e.ZetBand(text)
+		save()
+	case "mode":
+		e.Halt()
+		name := modem.ChatProfileByName(text).Name
+		e.mu.Lock()
+		e.cfg.Mode = name
+		e.mu.Unlock()
+		save()
+		e.applyConfig()
+	case "meldTest":
+		// Eén proefmelding, meteen versturen: zo weet je of het adres klopt
+		// en of de server je aanneemt, zonder op het rondje te wachten.
+		e.mu.Lock()
+		call, grid, dial, hz := e.cfg.MyCall, e.cfg.MyGrid, e.cfg.dialHz(), e.cfg.ChatFreq
+		mode := e.cfg.Mode
+		e.mu.Unlock()
+		if call == "" {
+			return "vul eerst je roepnaam in"
+		}
+		e.melder.Meld(melding{Kind: "tx", Call: call, Grid: grid,
+			Freq: dial + int64(hz), Mode: mode})
+		n, err := e.melder.Stuur()
+		if err != nil {
+			return "melden mislukt: " + kortFout(err.Error())
+		}
+		if _, _, _, f := e.melder.Stand(); f != "" {
+			return "melden mislukt: " + f
+		}
+		if n == 0 {
+			return "er ging niets weg; staat het adres goed?"
+		}
+		return "OK:Gelukt, " + e.melder.Antwoord() + "."
+
+	case "updateNu":
+		// Meteen kijken, zonder op het dagelijkse rondje te wachten.
+		nieuwer, err := e.upd.Kijk(context.Background())
+		if err != nil {
+			return "kijken lukte niet: " + kortFout(err.Error())
+		}
+		if !nieuwer {
+			return "je hebt de nieuwste versie"
+		}
+		return ""
+
+	case "updateWeg":
+		e.upd.Wegklikken()
+		return ""
+
+	case "bijwerken":
+		// Ophalen gebeurt op de achtergrond; het venster volgt de voortgang
+		// via de stand. Is het bestand goed, dan start de installer en sluit
+		// het programma af, zodat de installer het kan vervangen.
+		go func() {
+			pad, err := e.upd.Bijwerken(context.Background())
+			if err != nil {
+				return
+			}
+			if err := startInstaller(pad); err != nil {
+				e.upd.zetBijFout(err)
+				return
+			}
+			e.setNotice("De installer is gestart; KOGGE Chat sluit nu af.")
+			time.Sleep(2500 * time.Millisecond)
+			e.Halt()
+			e.rig.Close()
+			os.Exit(0)
+		}()
+		return ""
+
+	case "chatConnect":
+		if e.chat == nil {
+			return "chatmodus staat niet aan"
+		}
+		p := strings.Fields(strings.ToUpper(text))
+		if len(p) == 0 {
+			return "geen roepnaam"
+		}
+		g := ""
+		if len(p) > 1 {
+			g = p[1]
+		}
+		e.chat.Connect(p[0], g)
+	case "chatDisconnect":
+		if e.chat != nil {
+			e.chat.Disconnect()
+		}
+	case "chatCQ":
+		if e.chat == nil {
+			return errNoChat.Error()
+		}
+		if err := e.chat.Beacon(); err != nil {
+			return err.Error()
+		}
+	case "chatSend":
+		if e.chat == nil {
+			return "chatmodus staat niet aan"
+		}
+		if err := e.chat.SendText(strings.TrimSpace(text)); err != nil {
+			return err.Error()
+		}
+	case "chatFreq":
+		e.mu.Lock()
+		e.cfg.ChatFreq = clampF(f, 300, 2400)
+		e.mu.Unlock()
+		save()
+	}
+	return ""
+}
+
+func clampF(v, lo, hi float64) float64 {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}
+
+// poortFout vertaalt een openfout naar een soort, zodat het scherm het juiste
+// advies kan geven: bezet (een ander programma heeft hem), weg (de poort
+// bestaat niet - staat de set wel aan?) of gewoon fout.
+func poortFout(err error) string {
+	t := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(t, "denied") || strings.Contains(t, "geweigerd") ||
+		strings.Contains(t, "in gebruik") || strings.Contains(t, "busy") ||
+		strings.Contains(t, "access is denied"):
+		return "bezet"
+	case strings.Contains(t, "cannot find") || strings.Contains(t, "not exist") ||
+		strings.Contains(t, "no such file") || strings.Contains(t, "niet vinden"):
+		return "weg"
+	}
+	return "fout"
+}
+
+func nietsOf(s, anders string) string {
+	if strings.TrimSpace(s) == "" {
+		return anders
+	}
+	return s
+}
+
+// errVriendelijk maakt een fout met een tekst die zo op het scherm kan.
+func errVriendelijk(t string) error { return errors.New(t) }
+
+// kort4 houdt de eerste vier tekens van een locator over.
+func kort4(s string) string {
+	if len(s) > 4 {
+		return s[:4]
+	}
+	return s
+}
+
+// zendtijd rekent uit hoeveel bursts een aantal datablokken kost en hoe lang
+// die bij elkaar duren, stilte tussen de bursts meegerekend. Zelfde rekenwerk
+// als de zender zelf doet, zodat het scherm niet hoeft te gokken.
+func zendtijd(prof modem.ChatProfile, blokken int) (int, float64) {
+	cfg := modem.DefaultChatConfig()
+	cfg.Profile = prof
+	cfg.Tune()
+	if blokken <= 0 {
+		return 0, 0
+	}
+	bursts, sec := 0, 0.0
+	over := blokken
+	for over > 0 {
+		n := cfg.MaxBurst
+		if over < n {
+			n = over
+		}
+		sec += prof.ChatBurstSeconds(n) + cfg.TurnGap
+		over -= n
+		bursts++
+	}
+	return bursts, sec
+}

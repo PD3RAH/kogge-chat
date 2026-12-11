@@ -1,0 +1,748 @@
+// KOGGE Chat - chatmode voor de korte golf
+// Copyright (c) 2026 Richard A. Hendriksen, PD3RAH
+// Vrije software onder de MIT-licentie; zie het bestand LICENSE.
+
+package main
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"kogge/modem"
+)
+
+const (
+	ringLen = modem.FS * 40
+	wfN     = 4096
+	wfHop   = 1024
+	wfBins  = 1024 // 0..3000 Hz
+)
+
+// actief chatprofiel, lock-vrij leesbaar
+var activeProf atomic.Value
+
+func curProfile() modem.ChatProfile {
+	if p, ok := activeProf.Load().(modem.ChatProfile); ok {
+		return p
+	}
+	return modem.ChatWide
+}
+
+type LoggedQSO struct {
+	UTC     string `json:"utc"`
+	Call    string `json:"call"`
+	Grid    string `json:"grid"`
+	Sent    string `json:"sent"`
+	Rcvd    string `json:"rcvd"`
+	Band    string `json:"band"`
+	FreqMHz string `json:"freq"`
+}
+
+type Engine struct {
+	volgKandidaat string          // band waar de set op lijkt te staan, nog niet bevestigd
+	volgTel       int             // hoe vaak achter elkaar de set daar stond
+	bandNiet      map[string]bool // banden waarop de set de frequentie weigerde
+	alc           alcRegeling     // automatische ALC-regeling
+	alcInfo       string          // wat die regeling als laatste deed, voor op het scherm
+	taalKopie     atomic.Value    // taal van de bediening, slotvrij te lezen
+	melder        *Melder         // meldt zenden en gehoorde stations aan de kaartserver
+	gt            *GridTracker    // dezelfde UDP-berichten als WSJT-X, voor GridTracker
+	baken         *Bakenronde     // om de zoveel minuten een baken, voor op de kaart
+	post          *Postbus        // berichten voor stations die nu niet in de lucht zijn
+	upd           *Updater        // kijkt af en toe of er een nieuwere versie klaarstaat
+	mu            sync.Mutex
+	cfg           *Config
+	hub           *Hub
+	rig           *RigCtl
+
+	ain  AudioIn
+	aout AudioOut
+	sim  *SimRadio
+
+	ring       []float64
+	total      int64
+	anchorIdx  int64
+	anchorTime time.Time
+	decim      *modem.Decimator
+	decimRate  int
+	level      float64
+	audioErr   string
+
+	wfFFT  *modem.FFT
+	wfWin  []float64
+	wfFill int
+
+	transmitting bool
+	tuning       bool
+	txStop       chan struct{}
+
+	chat   *ChatEngine
+	qsoLog []LoggedQSO
+	notice string
+}
+
+func NewEngine(cfg *Config, hub *Hub) *Engine {
+	e := &Engine{
+		cfg: cfg, hub: hub, rig: &RigCtl{}, melder: NewMelder(), gt: NewGridTracker(),
+		ring: make([]float64, ringLen), wfFFT: modem.NewFFT(wfN), wfWin: make([]float64, wfN),
+	}
+	// De updatekijker leest de instellingen onder hetzelfde slot als de rest
+	// en schrijft ze via dezelfde weg terug.
+	e.upd = NewUpdater(
+		func() *Config {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			c := *e.cfg
+			return &c
+		},
+		func(f func(*Config)) {
+			e.mu.Lock()
+			f(e.cfg)
+			c := *e.cfg
+			e.mu.Unlock()
+			saveConfig(&c)
+		})
+	for i := range e.wfWin {
+		e.wfWin[i] = 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/wfN)
+	}
+	return e
+}
+
+func (e *Engine) Start() {
+	// Een zendniveau onder de bodem kan alleen van een vastgelopen
+	// ALC-regeling komen (die liep vroeger door tot er niets meer overbleef
+	// als de set geen vermogen meldde). Bij de start zetten we dat terug,
+	// anders zendt het programma stilletjes bijna niets uit.
+	e.mu.Lock()
+	if e.cfg.AutoALC && e.cfg.TxLevel > 0 && e.cfg.TxLevel < alcGeenVermogenBodem {
+		oud := e.cfg.TxLevel
+		e.cfg.TxLevel = alcGeenVermogenBodem
+		e.mu.Unlock()
+		saveConfig(e.cfg)
+		e.setNotice(fmt.Sprintf("Het zendniveau stond op %.0f%%, te laag om nog iets uit te sturen; "+
+			"teruggezet op %.0f%%. Kijk of de set nu wel vermogen meldt.",
+			oud*100, alcGeenVermogenBodem*100))
+	} else {
+		e.mu.Unlock()
+	}
+	e.applyConfig()
+	go e.scheduler()
+	go e.upd.Lus(context.Background())
+}
+
+// applyConfig (her)opent audio en CAT na wijzigen instellingen.
+func (e *Engine) applyConfig() {
+	e.mu.Lock()
+	_ = e.cfg.normalise()
+	e.zetTaalKopie(e.cfg.Taal)
+	if e.melder != nil {
+		e.melder.Zet(e.cfg.Melden, e.cfg.MeldURL, e.cfg.MeldSleutel)
+	}
+	if e.gt != nil {
+		e.gt.Zet(e.cfg.GTAan, e.cfg.GTHost, e.cfg.GTPoort, e.cfg.GTMode)
+	}
+	if e.baken == nil {
+		e.baken = NewBakenronde(e)
+	}
+	if e.post == nil {
+		e.post = NewPostbus(e)
+	}
+	e.baken.Zet(e.cfg.BakenAan, e.cfg.BakenMin, e.cfg.BakenBanden)
+	c := *e.cfg
+	if e.chat == nil {
+		e.chat = NewChatEngine(e)
+	}
+	activeProf.Store(modem.ChatProfileByName(c.Mode))
+	if e.ain != nil {
+		e.ain.Stop()
+	}
+	if c.DemoMode {
+		if e.sim == nil {
+			e.sim = NewSimRadio()
+		}
+		si := &simIn{sim: e.sim, busyFn: func() bool {
+			e.mu.Lock()
+			defer e.mu.Unlock()
+			return e.transmitting
+		}}
+		pr := modem.ChatProfileByName(c.Mode)
+		si.chatProf, si.chatFreq = &pr, c.ChatFreq
+		e.ain, e.aout = si, simOut{}
+	} else {
+		e.ain, e.aout = newAudioIn(), newAudioOut()
+	}
+	e.decim, e.decimRate = nil, 0
+	e.mu.Unlock()
+	if err := e.ain.Start(c.AudioIn, e.onAudio); err != nil {
+		e.setNotice("Audio: " + err.Error())
+		e.mu.Lock()
+		e.audioErr = err.Error()
+		e.mu.Unlock()
+	} else {
+		e.mu.Lock()
+		e.audioErr = ""
+		e.mu.Unlock()
+	}
+	if e.chat != nil {
+		e.chat.Configure(&c)
+	}
+	if c.DemoMode {
+		e.rig.Close()
+		e.rig.mu.Lock()
+		e.rig.Status, e.rig.OK, e.rig.lastOK, e.rig.FreqHz = "demo-modus", true, time.Now(), c.dialHz()
+		e.rig.mu.Unlock()
+		return
+	}
+	go func() {
+		if err := e.rig.Open(c); err != nil {
+			tip := ""
+			switch poortFout(err) {
+			case "bezet":
+				tip = " - een ander programma houdt de poort vast; Instellingen > Radio > Poort vrijmaken"
+			case "weg":
+				tip = " - bestaat die poort nog? Staat de set aan en is de USB-kabel erin?"
+			}
+			e.setNotice("Transceiver: " + err.Error() + tip)
+			return
+		}
+		if e.rig.HasCAT() {
+			e.zetFreq(c.dialHz())
+		}
+	}()
+}
+
+// setNotice zet een melding op het scherm. Het logboek houdt het Nederlands
+// aan - dat is de taal van de broncode en van de foutmeldingen die ik
+// terugkrijg - en de gebruiker krijgt zijn eigen taal te zien.
+func (e *Engine) setNotice(s string) {
+	log.Println(s)
+	e.hub.Broadcast("notice", map[string]string{"text": e.vert(s)})
+}
+
+// ------------------------------------------------------------ audio in
+
+func (e *Engine) onAudio(x []float64, rate int) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if rate != modem.FS {
+		if e.decim == nil || e.decimRate != rate {
+			d := rate / modem.FS
+			if d < 1 {
+				d = 1
+			}
+			e.decim, e.decimRate = modem.NewDecimator(d), rate
+		}
+		x = e.decim.Process(x)
+	}
+	ss := 0.0
+	for _, v := range x {
+		e.ring[e.total%ringLen] = v
+		e.total++
+		ss += v * v
+	}
+	if len(x) > 0 {
+		rms := math.Sqrt(ss / float64(len(x)))
+		e.level = 20 * math.Log10(rms+1e-9)
+	}
+	e.anchorIdx, e.anchorTime = e.total, time.Now()
+	e.wfFill += len(x)
+	for e.wfFill >= wfHop {
+		e.wfFill -= wfHop
+		e.waterfallLine(e.total - int64(e.wfFill))
+	}
+}
+
+func (e *Engine) waterfallLine(end int64) {
+	if end < wfN {
+		return
+	}
+	in := make([]complex128, wfN)
+	out := make([]complex128, wfN)
+	for i := 0; i < wfN; i++ {
+		in[i] = complex(e.ring[(end-wfN+int64(i))%ringLen]*e.wfWin[i], 0)
+	}
+	e.wfFFT.Transform(out, in)
+	db := make([]float64, wfBins)
+	for i := 0; i < wfBins; i++ {
+		c := out[i]
+		db[i] = 10 * math.Log10(real(c)*real(c)+imag(c)*imag(c)+1e-12)
+	}
+	s := append([]float64{}, db[70:950]...)
+	sort.Float64s(s)
+	med := s[len(s)/2]
+	b := make([]byte, wfBins)
+	for i, v := range db {
+		u := (v - med + 8) * 7
+		if u < 0 {
+			u = 0
+		} else if u > 255 {
+			u = 255
+		}
+		b[i] = byte(u)
+	}
+	e.hub.Broadcast("wf", map[string]string{"b": base64.StdEncoding.EncodeToString(b)})
+}
+
+// windowAbs geeft n samples vanaf absolute sample-index from.
+func (e *Engine) windowAbs(from int64, n int) []float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if n <= 0 || n > ringLen {
+		return nil
+	}
+	out := make([]float64, n)
+	for i := 0; i < n; i++ {
+		j := from + int64(i)
+		if j < 0 || j >= e.total || j < e.total-ringLen {
+			continue
+		}
+		out[i] = e.ring[j%ringLen]
+	}
+	return out
+}
+
+// window geeft n samples vanaf wandkloktijd t0 (nil als niet beschikbaar).
+func (e *Engine) window(t0 time.Time, n int) []float64 {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.anchorTime.IsZero() {
+		return nil
+	}
+	i0 := e.anchorIdx - int64(math.Round(e.anchorTime.Sub(t0).Seconds()*modem.FS))
+	out := make([]float64, n)
+	for i := 0; i < n; i++ {
+		j := i0 + int64(i)
+		if j < 0 || j >= e.total || j < e.total-ringLen {
+			continue
+		}
+		out[i] = e.ring[j%ringLen]
+	}
+	return out
+}
+
+// ------------------------------------------------------------ planner
+
+func (e *Engine) scheduler() {
+	t := time.NewTicker(20 * time.Millisecond)
+	lastState, lastPoll, lastChat := time.Time{}, time.Time{}, time.Time{}
+	lastGT := time.Time{}
+	for now := range t.C {
+		if now.Sub(lastChat) > 100*time.Millisecond {
+			lastChat = now
+			if e.chat != nil {
+				e.chat.Poll()
+			}
+		}
+		// tijdens zenden vaker uitvragen: anders is een burst voorbij
+		// voordat de ALC-meter ook maar twee keer gelezen is
+		pollElke := 1500 * time.Millisecond
+		if e.rig.Transmitting() {
+			pollElke = 250 * time.Millisecond
+		}
+		if now.Sub(lastPoll) > pollElke {
+			lastPoll = now
+			if !e.cfg.DemoMode {
+				go func() {
+					e.rig.Poll()
+					e.volgBand()
+				}()
+			}
+		}
+		if now.Sub(lastState) > 250*time.Millisecond {
+			lastState = now
+			e.hub.Broadcast("state", e.State())
+		}
+		// GridTracker krijgt elke twee seconden de stand van zaken
+		if e.gt != nil && e.gt.Aan() && now.Sub(lastGT) > 2*time.Second {
+			lastGT = now
+			e.meldStatusGT()
+		}
+	}
+}
+
+var callRe = regexp.MustCompile(`^[A-Z0-9/]{3,11}$`)
+
+// ------------------------------------------------------------ zenden
+
+// pttUit laat de zender los. Bevestigt de set dat niet, dan een duidelijke
+// melding: de zender kan dan nog aan staan.
+func (e *Engine) pttUit() {
+	if err := e.rig.PTTUit(); err != nil {
+		log.Printf("PTT uit niet bevestigd: %v", err)
+		e.setNotice("LET OP: de set heeft het loslaten van de PTT niet bevestigd. Kijk meteen of hij nog zendt en zet hem zo nodig met de hand op ontvangst. (" + err.Error() + ")")
+	}
+}
+
+func (e *Engine) Halt() {
+	e.mu.Lock()
+	e.tuning = false
+	if e.txStop != nil {
+		close(e.txStop)
+		e.txStop = nil
+	}
+	e.mu.Unlock()
+	e.pttUit()
+}
+
+func (e *Engine) Tune(on bool) {
+	if !on {
+		e.Halt()
+		return
+	}
+	e.mu.Lock()
+	if e.transmitting || e.tuning {
+		e.mu.Unlock()
+		return
+	}
+	e.tuning = true
+	stop := make(chan struct{})
+	e.txStop = stop
+	aout, dev, f, lvl := e.aout, e.cfg.AudioOut, e.cfg.TxFreq+60, e.cfg.TxLevel
+	e.mu.Unlock()
+	go func() {
+		r := aout.Rate()
+		x := make([]float64, 15*r)
+		for i := range x {
+			x[i] = lvl * math.Sin(2*math.Pi*f*float64(i)/float64(r))
+		}
+		e.rig.PTT(true)
+		aout.Play(dev, x, stop)
+		e.pttUit()
+		e.mu.Lock()
+		e.tuning = false
+		e.txStop = nil
+		e.mu.Unlock()
+	}()
+}
+
+func adifField(k, v string) string {
+	return fmt.Sprintf("<%s:%d>%s ", k, len(v), v)
+}
+
+// ------------------------------------------------------------ logboek
+
+// LogChat schrijft een chatcontact weg in het ADIF-logboek.
+func (e *Engine) LogChat(call, grid string, sent, rcvd int, start time.Time) {
+	call = strings.ToUpper(strings.TrimSpace(call))
+	if call == "" {
+		return
+	}
+	e.mu.Lock()
+	hz := e.cfg.dialHz()
+	band := e.cfg.Band
+	prof := e.cfg.Mode
+	my, myGrid := strings.ToUpper(e.cfg.MyCall), strings.ToUpper(e.cfg.MyGrid)
+	e.mu.Unlock()
+	mhz := fmt.Sprintf("%.6f", float64(hz)/1e6)
+	q := LoggedQSO{UTC: start.UTC().Format("2006-01-02 15:04"), Call: call, Grid: grid,
+		Sent: fmt.Sprintf("%+d", sent), Rcvd: fmt.Sprintf("%+d", rcvd), Band: band, FreqMHz: mhz}
+
+	var b strings.Builder
+	b.WriteString(adifField("CALL", call))
+	if grid != "" {
+		b.WriteString(adifField("GRIDSQUARE", grid))
+	}
+	b.WriteString(adifField("QSO_DATE", start.UTC().Format("20060102")))
+	b.WriteString(adifField("TIME_ON", start.UTC().Format("150405")))
+	b.WriteString(adifField("TIME_OFF", time.Now().UTC().Format("150405")))
+	b.WriteString(adifField("BAND", band))
+	b.WriteString(adifField("FREQ", mhz))
+	b.WriteString(adifField("MODE", "MFSK"))
+	b.WriteString(adifField("SUBMODE", "KOGGECHAT"))
+	b.WriteString(adifField("COMMENT", prof))
+	b.WriteString(adifField("RST_SENT", q.Sent))
+	b.WriteString(adifField("RST_RCVD", q.Rcvd))
+	b.WriteString(adifField("STATION_CALLSIGN", my))
+	if myGrid != "" {
+		b.WriteString(adifField("MY_GRIDSQUARE", myGrid))
+	}
+	b.WriteString("<EOR>\n")
+
+	p := filepath.Join(docDir(), "koggechat_log.adi")
+	if _, err := os.Stat(p); os.IsNotExist(err) {
+		os.WriteFile(p, []byte("KOGGE Chat ADIF-logboek\n<ADIF_VER:5>3.1.4\n<PROGRAMID:11>KOGGE Chat\n<EOH>\n"), 0o644)
+	}
+	if f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		f.WriteString(b.String())
+		f.Close()
+	}
+	e.mu.Lock()
+	e.qsoLog = append(e.qsoLog, q)
+	e.mu.Unlock()
+	e.hub.Broadcast("logged", q)
+
+	rec := b.String()
+	if e.gt != nil && e.gt.Aan() {
+		e.gt.StuurGelogd(start, time.Now(), call, grid, hz, "KOGGE "+prof, q.Sent, q.Rcvd, my, myGrid)
+	}
+	go e.uploadQSO(rec)
+}
+
+// ------------------------------------------------------------ status
+
+func (e *Engine) State() map[string]any {
+	// De updatekijker leest de instellingen zelf onder e.mu, dus zijn stand
+	// moet buiten het slot opgehaald worden - anders staat het programma
+	// stil op zijn eigen grendel.
+	updStand := e.upd.Stand()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := time.Now()
+	mt := e.rig.LastMeters()
+	rigOK := e.rig.Live()
+	e.rig.mu.Lock()
+	rigStatus, freq := e.rig.Status, e.rig.FreqHz
+	e.rig.mu.Unlock()
+	if e.cfg.DemoMode {
+		freq = e.cfg.dialHz()
+	}
+	return map[string]any{
+		"utc":  now.UTC().Format("15:04:05"),
+		"mode": e.cfg.Mode, "bw": curProfile().Bandwidth(),
+		"transmitting": e.transmitting, "tuning": e.tuning,
+		"txLevel": e.cfg.TxLevel, "autoALC": e.cfg.AutoALC, "alcInfo": e.alcInfo, "rigALC": e.rig.KanALC(),
+		"rf":     e.rfStand(),
+		"versie": Versie,
+		"fase":   Fase,
+		"update": updStand,
+		"baken":  e.bakenStand(),
+		"post":   e.postStand(),
+		"melden": e.cfg.Melden, "band": e.cfg.Band, "dialHz": freq, "rigStatus": rigStatus, "rigOK": rigOK,
+		"meters": mt,
+		"level":  e.level, "audioErr": e.audioErr, "demo": e.cfg.DemoMode, "myCall": e.cfg.MyCall, "myGrid": e.cfg.MyGrid,
+		"rigModel": e.cfg.RigModel,
+		"bandNiet": e.bandenNiet(),
+	}
+}
+
+// meldStatusGT stuurt de stand van zaken naar GridTracker: waar we staan, of
+// we zenden, en met wie we in gesprek zijn.
+func (e *Engine) meldStatusGT() {
+	e.mu.Lock()
+	dial := e.cfg.dialHz()
+	mode := e.cfg.Mode
+	my, myGrid := strings.ToUpper(e.cfg.MyCall), strings.ToUpper(e.cfg.MyGrid)
+	zendt := e.transmitting
+	chatFreq := int(e.cfg.ChatFreq)
+	chat := e.chat
+	e.mu.Unlock()
+	peer, peerGrid := "", ""
+	if chat != nil {
+		peer, peerGrid = chat.Peer()
+	}
+	e.gt.StuurStatus(dial, "KOGGE "+mode, peer, my, myGrid, peerGrid,
+		chatFreq, chatFreq, zendt, true, "")
+}
+
+// ZetBand schakelt naar een band: dialfrequentie naar de set, en als de modus
+// de band volgt ook het profiel erbij. Zowel de bandknoppen als de bakenronde
+// lopen hierlangs, zodat ze niet uit elkaar kunnen lopen.
+func (e *Engine) ZetBand(naam string) {
+	e.mu.Lock()
+	e.cfg.Band = naam
+	hz := e.cfg.dialHz()
+	demo := e.cfg.DemoMode
+	wissel := ""
+	if e.cfg.AutoProfile {
+		if p := profielVoorBand(hz); p != e.cfg.Mode {
+			e.cfg.Mode = p
+			wissel = p
+		}
+	}
+	e.mu.Unlock()
+	if wissel != "" {
+		e.Halt()
+		e.applyConfig()
+		switch wissel {
+		case "CHAT-N":
+			e.setNotice("Smal (CHAT-N) aangezet: op HF haalt dat ruim 4 dB meer uit hetzelfde vermogen.")
+		case "CHAT-M":
+			e.setNotice("Midden (CHAT-M) aangezet: 300 Hz, ruim 2 dB gevoeliger dan breed en bijna twee keer zo snel als smal.")
+		default:
+			e.setNotice("Breed (CHAT-W) aangezet: op VHF en hoger is snelheid meestal nuttiger dan gevoeligheid.")
+		}
+	}
+	if !demo {
+		go e.zetFreq(hz)
+	}
+}
+
+// zetFreq stuurt de set naar een frequentie. Weigert de set die (NG), dan zit
+// de band er vrijwel zeker niet op: dan een begrijpelijke melding, en de knop
+// van die band gaat grijs tot de set hem wel aanneemt.
+func (e *Engine) zetFreq(hz int64) {
+	e.mu.Lock()
+	band := e.cfg.Band
+	e.mu.Unlock()
+	err := e.rig.SetFreq(hz)
+	e.mu.Lock()
+	if e.bandNiet == nil {
+		e.bandNiet = map[string]bool{}
+	}
+	var w weigering
+	if errors.As(err, &w) {
+		e.bandNiet[band] = true
+	} else if err == nil {
+		delete(e.bandNiet, band)
+	}
+	e.mu.Unlock()
+	switch {
+	case err == nil:
+	case errors.As(err, &w):
+		e.setNotice(fmt.Sprintf("De transceiver kan niet naar %s MHz: de %s-band zit waarschijnlijk niet op deze set. "+
+			"Kies een andere band, of pas de frequentie aan onder Instellingen > Banden.", mhzTekst(hz), band))
+	default:
+		e.setNotice("CAT: " + err.Error())
+	}
+}
+
+// mhzTekst: 144180000 wordt "144,180".
+func mhzTekst(hz int64) string {
+	return strings.Replace(fmt.Sprintf("%.3f", float64(hz)/1e6), ".", ",", 1)
+}
+
+// bandenNiet: de banden die de set geweigerd heeft, voor op het scherm.
+func (e *Engine) bandenNiet() []string {
+	l := []string{}
+	for b := range e.bandNiet {
+		l = append(l, b)
+	}
+	sort.Strings(l)
+	return l
+}
+
+// bakenStand verpakt de stand van de bakenronde voor het scherm.
+func (e *Engine) bakenStand() map[string]any {
+	if e.baken == nil {
+		return map[string]any{"aan": false}
+	}
+	aan, over, band, laatste, aantal := e.baken.Stand()
+	return map[string]any{"aan": aan, "over": over, "band": band,
+		"laatste": laatste, "aantal": aantal}
+}
+
+// postStand vertelt hoeveel er in de postbus ligt te wachten.
+func (e *Engine) postStand() map[string]any {
+	if e.post == nil {
+		return map[string]any{"wacht": 0}
+	}
+	n, laatste := e.post.Wachtend()
+	// de eerste paar wachtende berichten gaan mee naar het scherm, zodat het
+	// paneel rechtsonder laat zien wat er klaarstaat zonder dat je het
+	// postbusvenster hoeft te openen
+	var kort []map[string]any
+	for _, it := range e.post.Lijst() {
+		if it.Status != "wacht" && it.Status != "bezig" {
+			continue
+		}
+		kort = append(kort, map[string]any{"aan": it.Aan, "tekst": it.Tekst,
+			"status": it.Status, "pogingen": it.Pogingen})
+		if len(kort) >= 4 {
+			break
+		}
+	}
+	return map[string]any{"wacht": n, "laatste": laatste, "items": kort}
+}
+
+// bandRanden: de amateurbanden in IARU regio 1, ruim genomen. Daarmee herkent
+// KOGGE Chat op welke band de set staat als je aan de knop draait.
+var bandRanden = []struct {
+	naam     string
+	van, tot int64
+}{
+	{"160m", 1_810_000, 2_000_000}, {"80m", 3_500_000, 4_000_000}, {"60m", 5_250_000, 5_450_000},
+	{"40m", 7_000_000, 7_300_000}, {"30m", 10_100_000, 10_150_000}, {"20m", 14_000_000, 14_350_000},
+	{"17m", 18_068_000, 18_168_000}, {"15m", 21_000_000, 21_450_000}, {"12m", 24_890_000, 24_990_000},
+	{"10m", 28_000_000, 29_700_000}, {"6m", 50_000_000, 54_000_000}, {"2m", 144_000_000, 148_000_000},
+	{"70cm", 430_000_000, 440_000_000}, {"23cm", 1_240_000_000, 1_300_000_000},
+}
+
+// bandBij geeft de band waar een frequentie in valt, of "" daarbuiten.
+func bandBij(hz int64) string {
+	for _, b := range bandRanden {
+		if hz >= b.van && hz <= b.tot {
+			return b.naam
+		}
+	}
+	return ""
+}
+
+// volgBand: draai je aan de knop van de set naar een andere band, dan springt
+// de bandknop mee. De set wordt daarbij niet opnieuw afgestemd: jij hebt hem
+// ergens neergezet, en daar blijft hij. Pas na twee uitvragen achter elkaar
+// op dezelfde band, zodat het niet heen en weer springt terwijl je draait.
+func (e *Engine) volgBand() {
+	if e.rig.Transmitting() {
+		return
+	}
+	e.rig.mu.Lock()
+	hz, ok := e.rig.FreqHz, e.rig.OK
+	e.rig.mu.Unlock()
+	b := bandBij(hz)
+	e.mu.Lock()
+	if !ok || b == "" || b == e.cfg.Band || !e.cfg.VolgBand {
+		e.volgKandidaat, e.volgTel = "", 0
+		e.mu.Unlock()
+		return
+	}
+	if b != e.volgKandidaat {
+		e.volgKandidaat, e.volgTel = b, 1
+		e.mu.Unlock()
+		return
+	}
+	e.volgTel++
+	if e.volgTel < 2 {
+		e.mu.Unlock()
+		return
+	}
+	// alleen overnemen als die band in de lijst staat
+	bestaat := false
+	for _, x := range e.cfg.Bands {
+		if x.Name == b {
+			bestaat = true
+		}
+	}
+	if !bestaat {
+		e.mu.Unlock()
+		return
+	}
+	e.cfg.Band = b
+	e.volgKandidaat, e.volgTel = "", 0
+	delete(e.bandNiet, b)
+	wissel := ""
+	if e.cfg.AutoProfile {
+		if p := profielVoorBand(hz); p != e.cfg.Mode {
+			e.cfg.Mode, wissel = p, p
+		}
+	}
+	c := *e.cfg
+	e.mu.Unlock()
+	saveConfig(&c)
+	if wissel != "" {
+		e.Halt()
+		e.applyConfig()
+	}
+	e.setNotice(fmt.Sprintf("De set staat op %s MHz: band %s gekozen.", mhzTekst(hz), b))
+}
+
+// rfStand: de vermogensknop van de set voor het scherm. kan = de set laat
+// zich via CAT instellen; pct = stand in procenten; max = watt bij 100 %.
+func (e *Engine) rfStand() map[string]any {
+	if e.cfg.DemoMode {
+		return map[string]any{"kan": false}
+	}
+	pct, ok := e.rig.Vermogen()
+	return map[string]any{"kan": e.rig.KanVermogen() && ok, "pct": pct, "max": e.cfg.maxWatt()}
+}

@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>KOGGE Chat</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="dag light">
+
+<header id="top">
+  <div class="brandbox">
+    <div class="ring"><img src="logo.svg" alt=""></div>
+    <div class="brandtxt"><h1>KOGGE <span>Chat</span></h1></div>
+  </div>
+  <div class="callkaart"><b id="myCall">PD3RAH</b><span id="myGrid"></span></div>
+  <div class="hdrfreq">
+    <div class="freq" id="dial" title="Scrollen of slepen om af te stemmen">--.---.---</div>
+    <div class="flbl" id="identLine">actief: CHAT-W · 480 Hz</div>
+  </div>
+  <div class="hdrright">
+    <div class="hrow">
+      <span class="hklok"><b id="clock">--:--:--</b> UTC</span>
+      <div class="rxlamp" id="txLamp">RX</div>
+      <button class="hbtn amber" id="btnAudio">Audio aan</button>
+      <button class="hbtn" id="btnLogTab">Logboek</button>
+      <button class="hbtn" id="btnSettings">Instellingen</button>
+      <button class="hbtn icoon" id="btnVol" title="Beeldvullend (F11 of Esc terug)" aria-label="Beeldvullend aan of uit">
+        <svg class="groot" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        <svg class="klein" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>
+      </button>
+      <button class="hbtn icoon" id="btnDagNacht" title="Dag of nacht" aria-label="Wissel tussen dag- en nachtstand">
+        <svg class="maan" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+        <svg class="zon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+      </button>
+    </div>
+    <div class="hrow">
+      <span class="hdrrig" id="hdrRig" title="Gekozen transceiver"></span>
+      <div class="pill" id="rigPill"><span class="dot" id="rigDot"></span><span id="rigStatus">geen CAT</span></div>
+      <div class="verbwimpel hidden" id="verbWimpel"></div>
+    </div>
+  </div>
+</header>
+<div id="progress"><div id="progFill"></div></div>
+
+<main>
+  <!-- ======================= band en waterval ======================= -->
+  <div class="bandkop">
+    <h2 class="kop">Band</h2>
+    <div class="bandtabs" id="bandRow"></div>
+    <span class="spacer"></span>
+    <label class="schuif">Helder<input type="range" id="wfBright" min="-60" max="60" value="0"></label>
+    <label class="schuif">Contrast<input type="range" id="wfContrast" min="50" max="250" value="120"></label>
+  </div>
+  <div class="wfbalk">
+    <span class="chip on" id="modeChip">USB-D</span>
+    <span class="chip" id="widthChip">CHAT-W</span>
+    <span class="bandtxt" id="bandTxt">—</span>
+    <span class="scheid"></span>
+    <span class="lbl">kHz</span><input id="qsyKHz" spellcheck="false"><button class="sbtn" id="qsySet">Zet</button>
+    <span class="lbl">stap</span>
+    <span class="steprow"><button class="sbtn" id="stepDn">‹</button><span id="stepTxt">10 Hz</span><button class="sbtn" id="stepUp">›</button></span>
+    <span class="spacer"></span>
+    <span class="tag" id="wfTag">TX 1000 Hz</span>
+    <div class="seg" id="widthSeg">
+      <button data-m="CHAT-W" title="480 Hz · snelst">breed</button>
+      <button data-m="CHAT-M" title="300 Hz · ertussenin">midden</button>
+      <button data-m="CHAT-N" title="187,5 Hz · gevoeligst">smal</button>
+    </div>
+  </div>
+  <div class="wfwrap wfpanel" id="wfWrap">
+    <canvas id="wfScale" height="18"></canvas>
+    <canvas id="spec" height="56"></canvas>
+    <div class="wfstack">
+      <canvas id="wf"></canvas>
+      <canvas id="wfOver"></canvas>
+    </div>
+  </div>
+  <div class="wflegenda">
+    <span>zwak</span><span class="schaalbalk"></span><span>sterk</span>
+    <span class="uitleg1"><b>Kleur is sterkte:</b> blauw is zwak, oranje en geel zijn sterk — in de waterval, de wimpels en de lijst.</span>
+    <span class="spacer"></span>
+    <span>Klik in de waterval: daar roep jij CQ.</span>
+  </div>
+
+  <!-- ======================= drie kolommen ======================= -->
+  <div class="werk">
+    <div class="kolom links">
+      <section class="blok">
+        <h2 class="kop">Het pad</h2>
+        <div class="padrij" id="padBars" title="Het pad: rapport van elk ontvangen bericht, oudste links"></div>
+        <div class="padtxt" id="padTxt">nog niets ontvangen</div>
+      </section>
+      <section class="blok tools">
+        <h2 class="kop">Verbinding<span class="spacer"></span><span class="dot" id="chatDot"></span></h2>
+        <div class="trow"><span>Tegenstation</span><b id="chatPeer">—</b></div>
+        <div class="trow"><span>Afstand</span><b id="chatAfstand" title="vanaf jouw locator naar die van het tegenstation">—</b></div>
+        <div class="trow"><span>Op</span><b id="chatFreqTag">1000 Hz</b></div>
+        <div class="trow"><span>Bandbreedte</span><b id="chatBw">480 Hz</b></div>
+        <div class="trow"><span>Snelheid</span><b id="chatLvl">niveau —</b></div>
+        <div class="trow"><span>Jouw rapport daar</span><b id="peerSnrTxt">—</b></div>
+        <div class="trow"><span>Hier ontvangen</span><b id="mySnrTxt">—</b></div>
+        <div class="trow"><span>Blokken</span><b id="blkTxt">—</b></div>
+        <div class="trow hidden" id="chatWait"><span>Kanaal</span><b class="warn">bezet — wacht op een gat</b></div>
+        <div class="chatprog hidden" id="chatProg"><div class="bar"><div id="chatProgFill"></div></div><span id="chatProgTxt"></span></div>
+        <div class="trow2"><button class="sbtn wide" id="btnTune">Tune</button><button class="sbtn wide danger" id="btnHalt">Stop TX</button></div>
+      </section>
+      <section class="blok meterpanel">
+        <h2 class="kop">Zender<span class="spacer"></span><span id="meterTijd"></span></h2>
+        <div class="bars" id="meterBars">
+          <div class="brow"><span>PO</span><div class="bbar"><i id="barPO"></i></div><b id="valPO">--</b></div>
+          <div class="brow"><span>SWR</span><div class="bbar zswr"><i id="barSWR"></i></div><b id="valSWR">--</b></div>
+          <div class="brow"><span>ALC</span><div class="bbar zalc" title="streep: doel van Auto-ALC (10%)"><i id="barALC"></i></div><b id="valALC">--</b></div>
+          <div class="brow"><span>Id</span><div class="bbar"><i id="barId"></i></div><b id="valId">--</b></div>
+        </div>
+        <div class="metervoet"><span>oranje streep = doel van de Auto-ALC</span><span class="vd" id="vdTxt">Vd --</span></div>
+        <div class="meterwaarschuwing hidden" id="meterWaarschuwing"></div>
+      </section>
+    </div>
+
+    <section class="kolom midden">
+      <h2 class="kop"><span id="gesprekKop">Ontvangen</span><span class="hint">klik een roepnaam om er verbinding mee te maken</span>
+        <span class="spacer"></span><button class="sbtn" id="btnClearRx">Wissen</button></h2>
+      <div id="chatLog" class="rxtext" data-noi18n></div>
+      <div class="verbindrij">
+        <input id="chatCall" spellcheck="false" placeholder="PA3TEST" maxlength="11" aria-label="Roepnaam">
+        <button class="bbtn" id="chatConnect">Verbinden</button>
+        <button class="bbtn danger" id="chatDisconnect">Verbreken</button>
+        <span class="spacer"></span>
+        <div class="qsorow">
+          <input id="qCall" readonly class="hidden">
+          <span class="lbl">Loc</span><input id="qGrid" readonly class="w70">
+          <span class="lbl">snt</span><input id="qSnt" readonly class="w60">
+          <span class="lbl">rcv</span><input id="qRcv" readonly class="w60">
+          <button class="bbtn" id="btnLogNow">LOG QSO</button>
+        </div>
+      </div>
+      <div class="fkeys" id="macroBar"></div>
+      <div class="sendrow">
+        <textarea id="chatText" rows="1" placeholder="Typ je bericht — Enter verstuurt, Shift+Enter nieuwe regel" maxlength="400"></textarea>
+        <button class="bbtn" id="chatPost" title="Bericht achterlaten voor een station dat nu niet in de lucht is">Postbus…<span id="postTel" class="telbal hidden">0</span></button>
+        <button class="bbtn" id="chatProef" title="Proefuitzending zonder tegenstation">Proef…</button>
+        <button class="bbtn amber" id="chatSend">Zend</button>
+      </div>
+    </section>
+
+    <div class="kolom rechts">
+      <section class="blok sigpanel">
+        <h2 class="kop">Gehoord<span class="hint">klik om te verbinden</span><span class="spacer"></span><button class="sbtn" id="chatCQ">CQ</button></h2>
+        <div class="gehoord" id="chatHeard" data-noi18n></div>
+        <div class="empty" id="sigEmpty">Nog geen stations gehoord.<br>Druk op CQ of wacht af.</div>
+      </section>
+      <section class="blok audio sliders">
+        <h2 class="kop">Audio</h2>
+        <div class="arij"><span>Ontvangst</span><span class="spacer"></span><b class="sval" id="sUnit">S0</b><b id="lvlTxt">-- dB</b></div>
+        <div class="meterbar"><div id="lvl"></div></div>
+        <div class="lvlschaal"><span>−60</span><span style="left:70%">−18</span><span style="left:85%">−9</span><span style="left:100%">0</span></div>
+        <div class="srow rfrij hidden" id="rfRij" title="De RF PWR-knop van de transceiver, via CAT. Draai je aan de knop op de set, dan volgt deze schuif.">
+          <span>Vermogen</span><input type="range" id="rfPwr" min="0" max="100" step="1"><b id="rfPwrTxt">--</b></div>
+        <div class="srow" title="Hoe hard het KOGGE-geluid de set in gaat (drive), geen vermogen. Met Auto-ALC regelt het programma dit zelf."><span>Audio</span><input type="range" id="txLevel" min="0" max="100"><b id="txLevelTxt">--</b></div>
+        <div class="rfuitleg" id="rfUitleg">Vermogen regel je op de set (RF PWR). Audio is het niveau van het KOGGE-geluid naar de set; Auto-ALC houdt dat goed.</div>
+        <div class="srow autoalc">
+          <label><input type="checkbox" id="autoALC"> Auto-ALC</label>
+          <span class="alcdoel">doel 10 % ALC</span>
+          <button class="sbtn" id="btnAlcInstellen" title="Zendt een draaggolf en zoekt zelf het goede niveau">Instellen</button>
+        </div>
+        <div class="alcinfo hidden" id="alcInfo"></div>
+      </section>
+      <section class="blok wachtpanel">
+        <h2 class="kop">Staat klaar<span class="spacer"></span><button class="sbtn" id="btnPostOpen">Postbus…</button></h2>
+        <div id="wachtLijst" class="wachtlijst" data-noi18n></div>
+        <div class="wachthint" id="wachtHint">Niets klaargezet. Met de postbus laat je een bericht
+          achter voor een station dat nu niet in de lucht is; het programma levert het zelf af
+          zodra het die roepnaam hoort.</div>
+      </section>
+    </div>
+  </div>
+
+  <!-- niet zichtbaar: de oude afstemknop en wijzer. Afstemmen gaat nu met
+       scrollen of slepen op de frequentie in de kopbalk. -->
+  <div class="hidden" aria-hidden="true">
+    <div class="knob" id="vfoKnob"><svg viewBox="0 0 120 120"><g id="kticks"></g><line id="kmark"/></svg></div>
+    <svg id="smeterSvg"><g id="sticks"></g><line id="needle"/></svg>
+  </div>
+</main>
+
+<div id="updatebalk" class="updatebalk hidden">
+  <b>Nieuwe versie</b><span id="updateTekst"></span>
+  <button class="small" id="btnBijwerken" type="button" title="Installer ophalen, controleren en starten; je instellingen blijven staan">Nu bijwerken</button>
+  <span id="bijStand" class="bijstand"></span>
+  <a id="updateLink" class="ghost small" href="#" target="_blank" rel="noopener">Ophalen</a>
+  <button class="ghost small" id="updateWeg" type="button">Later</button>
+</div>
+<div id="statusbar"><span id="demoBadge" class="demobadge hidden">DEMO-MODUS — geen transceiver, gesimuleerde band</span><span id="statusMsg"></span><span class="spacer"></span><span class="muted">Gemaakt door Richard Hendriksen, <b class="maker">PD3RAH</b> · <span id="verTxt">KOGGE Chat</span> · <a class="gpl" href="/licentie" target="_blank" title="Vrije software onder de MIT-licentie, zonder enige garantie">MIT</a></span></div>
+<div id="toasts"></div>
+
+<div id="postDlg" class="modal hidden">
+  <div class="dialog breed">
+    <div class="dhead"><h2>Postbus</h2><button class="iconbtn" id="postClose">✕</button></div>
+    <div class="sbody">
+      <p class="wintro">Een bericht achterlaten voor een station dat nu niet in de lucht is. Vul
+        hieronder zijn roepnaam en je bericht in en leg het in de postbus. KOGGE Chat luistert
+        daarna gewoon verder; hoort het die roepnaam, dan maakt het zelf verbinding, stuurt het
+        bericht en verbreekt weer.</p>
+      <div class="note">Daarvoor moet het programma hem wél zélf horen. Laat KOGGE Chat dus
+        aanstaan op de band waar je hem verwacht — zonder dat gebeurt er niets, hoe lang het
+        bericht er ook ligt. Het is geen relaisnetwerk: er is geen tussenstation dat het voor je
+        doorgeeft. Een bericht blijft een week staan en wordt hooguit twintig keer geprobeerd, met
+        drie minuten tussen twee pogingen.</div>
+      <div class="grid2">
+        <label>Voor<input id="postAan" maxlength="12" placeholder="PA3TEST"></label>
+        <label>Bericht<input id="postTekst" maxlength="300" placeholder="Hoi Jan, ben er vanavond weer. 73"></label>
+      </div>
+      <div class="row"><button class="primary" id="postZet">In de postbus leggen</button>
+        <span id="postRes" class="muted"></span></div>
+      <div id="postLijst" class="proglijst"></div>
+    </div>
+    <div class="dfoot"><button class="primary" id="postKlaar">Klaar</button></div>
+  </div>
+</div>
+
+<div id="proefDlg" class="modal hidden">
+  <div class="dialog">
+    <div class="dhead"><h2>Proefuitzending</h2><button class="iconbtn" id="proefClose">✕</button></div>
+    <div class="sbody">
+      <p class="wintro">Hiermee gaat een regel tekst de lucht in zonder tegenstation. Handig om met
+        een online ontvanger ver weg te horen of je doorkomt: zet daar een KOGGE Monitor achter en
+        kijk wat hij ervan maakt. Er wordt niets bevestigd en niets op verzoek herhaald.</p>
+      <label>Tekst<input id="proefTekst" maxlength="120" placeholder="PROEF PD3RAH JO22ns"></label>
+      <div class="grid3">
+        <label>Zendwijze<select id="proefNiveau">
+          <option value="0" selected>niveau 0 — gevoeligst</option>
+          <option value="1">niveau 1</option>
+          <option value="2">niveau 2</option>
+          <option value="3">niveau 3</option>
+          <option value="4">niveau 4 — kortst</option>
+        </select></label>
+        <label>Elke ronde herhalen<select id="proefHerhaal">
+          <option value="1">1× — zo kort mogelijk</option>
+          <option value="2" selected>2× — aanbevolen</option>
+          <option value="3">3× — bij slechte condities</option>
+        </select></label>
+        <label>Roepnaam vooraf<select id="proefID">
+          <option value="1" selected>ja — begin met een CQ-blok</option>
+          <option value="0">nee</option>
+        </select></label>
+      </div>
+      <div class="note" id="proefEta">—</div>
+    </div>
+    <div class="dfoot"><button class="ghost" id="proefCancel">Annuleren</button><button class="primary" id="proefSend">Uitzenden</button></div>
+  </div>
+</div>
+
+
+
+
+<div id="logDlg" class="modal hidden">
+  <div class="dialog" style="width:620px">
+    <div class="dhead"><h2>Logboek</h2><button class="iconbtn" id="logClose">✕</button></div>
+    <div class="sbody">
+      <table class="logtbl"><thead><tr><th>UTC</th><th>Call</th><th>Loc</th><th>S</th><th>R</th><th>Band</th></tr></thead><tbody id="logBody" data-noi18n></tbody></table>
+      <div class="muted small" id="logPath"></div>
+    </div>
+    <div class="dfoot"><button class="primary" id="logOk">Sluiten</button></div>
+  </div>
+</div>
+
+<div id="poortDlg" class="modal hidden">
+  <div class="dialog">
+    <div class="dhead"><h2>Poort vrijmaken</h2><button class="x" id="poortClose">×</button></div>
+    <div class="sbody">
+      <div class="row"><button class="ghost" id="poortTest">Poort proberen</button>
+        <button class="ghost" id="poortLos">KOGGE Chat laat de poort los</button>
+        <button class="ghost" id="poortPak">Poort weer oppakken</button></div>
+      <div class="note" id="poortStatus">—</div>
+      <p class="wintro">Draaiende programma's die een CAT-poort kunnen vasthouden. Afsluiten gaat
+        netjes: het programma krijgt eerst zelf de kans te stoppen.</p>
+      <div id="poortLijst" class="proglijst"></div>
+    </div>
+    <div class="dfoot"><button class="primary" id="poortKlaar">Klaar</button></div>
+  </div>
+</div>
+
+<div id="radioCheck" class="modal hidden">
+  <div class="dialog smal">
+    <div class="dhead"><h2 id="rcTitel">Welke set gebruik je?</h2></div>
+    <div class="sbody">
+      <p class="wintro">Even bevestigen voordat je de lucht in gaat. Zo zend je nooit met de
+        instellingen van gisteren of van een andere set.</p>
+      <div class="wsamen" id="rcSamen"></div>
+      <div class="note" id="rcStatus"></div>
+    </div>
+    <div class="dfoot">
+      <button class="ghost" id="rcAnders">Andere set kiezen</button>
+      <button class="primary" id="rcOk">Ja, deze gebruik ik</button>
+    </div>
+  </div>
+</div>
+
+<div id="wizard" class="modal hidden">
+  <div class="dialog wiz">
+    <div class="dhead"><h2>KOGGE Chat instellen</h2><span class="muted" id="wizStap">stap 1 van 3</span></div>
+    <div class="sbody">
+      <section class="wstep" data-w="1">
+        <p class="wintro">Welkom bij KOGGE Chat. Voordat je de lucht in gaat, drie korte stappen:
+          je station, je transceiver en je geluidskaart. Je kunt alles later wijzigen onder <b>Instellingen</b>.</p>
+        <div class="grid3">
+          <label>Roepnaam<input id="wzCall" maxlength="11" placeholder="PD3RAH" autocomplete="off"></label>
+          <label>Locator<input id="wzGrid" maxlength="6" placeholder="JO22ns" autocomplete="off"></label>
+        </div>
+        <div class="note">De roepnaam staat in elke uitzending; zonder roepnaam mag je niet zenden.</div>
+      </section>
+
+      <section class="wstep hidden" data-w="2">
+        <p class="wintro">Kies je set. Merk en model vullen het protocol, de snelheid en het CI-V-adres vanzelf in.</p>
+        <div class="grid3">
+          <label>Merk<select id="wzBrand"></select></label>
+          <label>Model<select id="wzModel"></select></label>
+          <label>COM-poort<div class="inrow"><select id="wzPort"></select><button class="ghost small" id="wzPorts" title="Vernieuwen">↻</button></div></label>
+          <label>Baudrate<select id="wzBaud"><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
+          <label class="w-civ">CI-V-adres (hex)<input id="wzCiv" maxlength="2"></label>
+          <label>PTT<select id="wzPtt">
+            <option value="cat">via CAT</option><option value="rts">RTS</option>
+            <option value="dtr">DTR</option><option value="vox">VOX</option></select></label>
+          <label class="w-rigctld">rigctld-adres<input id="wzRigHost" placeholder="127.0.0.1"></label>
+          <label class="w-rigctld">rigctld-poort<input id="wzRigPort" placeholder="4532"></label>
+        </div>
+        <div class="note" id="wzNote"></div>
+        <div class="row">
+          <button class="primary" id="wzTest">Test de verbinding</button><span id="wzTestRes" class="muted"></span>
+        </div>
+        <label class="chk"><input type="checkbox" id="wzDemo"> Ik heb nu geen set bij de hand — begin in demo-modus</label>
+      </section>
+
+      <section class="wstep hidden" data-w="3">
+        <p class="wintro">Tot slot het geluid. Kies de kaart waarmee je set verbonden is; bij de meeste sets heet die
+          <i>USB Audio CODEC</i>.</p>
+        <div class="grid3">
+          <label>Audio in (van de set)<select id="wzIn"></select></label>
+          <label>Audio uit (naar de set)<select id="wzOut"></select></label>
+        </div>
+        <div class="note">Klopt er iets niet? Onder <b>Instellingen</b> staat alles bij elkaar, inclusief banden en meters.</div>
+        <div class="wsamen" id="wzSamen"></div>
+      </section>
+    </div>
+    <div class="dfoot"><button class="ghost" id="wzTerug">Terug</button><button class="primary" id="wzVerder">Verder</button></div>
+  </div>
+</div>
+
+<div id="settings" class="modal hidden">
+  <div class="dialog">
+    <div class="dhead"><h2>Instellingen</h2><button class="iconbtn" id="setClose">✕</button></div>
+    <div class="welcome hidden" id="welcome">Welkom bij KOGGE! Vul je roepnaam en locator in. Zonder transceiver kun je eerst in <b>demo-modus</b> rondkijken.</div>
+    <div class="tabs stabs">
+      <button class="stab active" data-s="station">Station</button>
+      <button class="stab" data-s="rig">Transceiver</button>
+      <button class="stab" data-s="audio">Audio</button>
+      <button class="stab" data-s="bands">Banden</button>
+      <button class="stab" data-s="melden">Melden</button>
+      <button class="stab" data-s="logboek">Logboek</button>
+      <button class="stab" data-s="weergave">Weergave</button>
+      <button class="stab" data-s="toetsen">Toetsen</button>
+      <button class="stab" data-s="misc">Overig</button>
+      <button class="stab" data-s="uitleg">Uitleg</button>
+      <button class="stab" data-s="zeg">Feedback</button>
+    </div>
+    <div class="sbody" id="s-station">
+      <div class="grid2">
+        <label>Roepnaam<input id="cfgCall" spellcheck="false" placeholder="PD3RAH" maxlength="11"></label>
+        <label>Locator<input id="cfgGrid" spellcheck="false" placeholder="JO22xx" maxlength="6"></label>
+      </div>
+      <p class="muted small">Roepnamen tot 11 tekens, zoals PD3RAH/P, werken zonder beperking: de roepnaam gaat als korte sleutel over de lucht en wordt bij het verbinden voluit uitgewisseld.</p>
+    </div>
+    <div class="sbody hidden" id="s-rig">
+      <div class="grid2">
+        <label>Merk<select id="cfgBrand"></select></label>
+        <label>Model<select id="cfgModel"></select></label>
+      </div>
+      <div class="note" id="rigNote"></div>
+      <div class="grid3">
+        <label>Bron<select id="cfgSource">
+          <option value="civ">Rechtstreeks CI-V (Icom)</option>
+          <option value="rigctld">Hamlib (rigctld) — elke set</option></select></label>
+        <label class="p-civ">Protocol<select id="cfgProto">
+          <option value="icom">Icom CI-V</option>
+          <option value="kenwood">Kenwood / Elecraft / Flex</option>
+          <option value="yaesu">Yaesu (nieuw)</option>
+          <option value="yaesu-legacy">Yaesu (FT-817/857/897)</option>
+          <option value="none">Geen CAT</option></select></label>
+        <label>COM-poort<div class="inrow"><select id="cfgPort"></select><button class="ghost small" id="refreshPorts" title="Vernieuwen">↻</button></div></label>
+        <label>Baudrate<select id="cfgBaud"><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
+        <label>Stopbits<select id="cfgStop"><option value="1">1</option><option value="2">2</option></select></label>
+        <label class="p-icom p-civ">CI-V-adres (hex)<input id="cfgCiv" maxlength="2"></label>
+        <label class="p-rigctld">rigctld-adres<input id="cfgRigHost" placeholder="127.0.0.1"></label>
+        <label class="p-rigctld">rigctld-poort<input id="cfgRigPort" placeholder="4532"></label>
+        <label title="Het vermogen bij RF PWR op 100 %. Leeg laten = volgens het gekozen model.">Max. vermogen (W)<input id="cfgMaxW" inputmode="numeric" maxlength="4" placeholder="volgens model"></label>
+      </div>
+      <div class="note p-rigctld">Hamlib praat met vrijwel elke transceiver. Start
+        <code>rigctld</code> met het model en de poort van jouw set, bijvoorbeeld
+        <code>rigctld -m 1035 -r COM4 -s 38400</code> (<code>rigctld -l</code> toont alle
+        modelnummers). Draait je logprogramma al een rigctld, dan kun je die gewoon gebruiken;
+        meerdere programma's tegelijk kunnen er doorheen. Welke meters je ziet hangt af van
+        wat jouw set via Hamlib aanbiedt.</div>
+      <div class="grid3">
+        <label>PTT-methode<select id="cfgPtt"><option value="cat">CAT-commando</option><option value="rts">RTS</option><option value="dtr">DTR</option><option value="vox">VOX</option></select></label>
+        <label>PTT-poort (RTS/DTR)<select id="cfgPttPort"></select></label>
+        <div class="chkcol">
+          <label class="chk"><input type="checkbox" id="cfgSetMode"> Mode instellen bij bandwissel</label>
+          <label class="chk"><input type="checkbox" id="cfgData"> Data-mode (USB-D / DATA-U)</label>
+        </div>
+      </div>
+      <div class="row"><button class="primary" id="testCat">Test CAT-verbinding</button>
+        <button class="ghost" id="btnPoort">Poort vrijmaken…</button>
+        <span id="testRes" class="muted"></span></div>
+      <div class="note proef">Van de sets in deze lijst zijn hier alleen de <b>IC-7300</b> en de
+        <b>IC-9700</b> werkelijk beproefd. De rest is ingevuld aan de hand van de handleidingen en
+        de CAT-handboeken van de fabrikant. Werkt jouw set niet of staat hij er niet bij, meld het
+        dan onder <b>Feedback</b> — met merk, model en wat er misging. Kent Hamlib je set, dan
+        is <b>Hamlib (rigctld)</b> intussen de veiligste weg.</div>
+      <div class="note">Een COM-poort kan maar door één programma tegelijk open staan. Houdt een
+        ander programma hem vast, dan helpt <b>Poort vrijmaken…</b>: daar staat wat er draait, kun je
+        dat afsluiten, en kun je KOGGE Chat de poort zelf laten loslaten zodat bijvoorbeeld WSJT-X
+        erbij kan.</div>
+    </div>
+    <div class="sbody hidden" id="s-audio">
+      <div class="grid2">
+        <label>Audio-ingang (van transceiver)<select id="cfgIn"></select></label>
+        <label>Audio-uitgang (naar transceiver)<select id="cfgOut"></select></label>
+      </div>
+      <label class="chk big"><input type="checkbox" id="cfgDemo"> Demo-modus (geen transceiver; gesimuleerde band met stations die reageren)</label>
+      <p class="muted small">Tip: stel de USB-audio van je transceiver in Windows in op 48 kHz. Houd het ingangsniveau rond −30 … −15 dB (groen). Zet het TX-niveau zo dat de ALC niet uitslaat.</p>
+    </div>
+    <div class="sbody hidden" id="s-bands">
+      <p class="muted small">Dialfrequenties (USB). Dit zijn <b>proefwaarden</b>, gekozen naast de FT8/FT4/JS8-vensters: stem ze af op het IARU-bandplan en spreek ze af met tegenstations.</p>
+      <table class="bandtbl"><thead><tr><th>Band</th><th>Dial (kHz)</th></tr></thead><tbody id="bandBody"></tbody></table>
+    </div>
+    <div class="sbody hidden" id="s-melden">
+      <p class="wintro">KOGGE Chat kan doorgeven dat je in de lucht bent en welke stations je hoort.
+        Op de kaartserver komt daar een wereldkaart uit: wie zendt er nu, en wie hoort wie.
+        Dit staat standaard uit.</p>
+      <label class="chk big"><input type="checkbox" id="cfgMelden"> Mijn uitzendingen en wat ik hoor doorgeven</label>
+      <div class="grid2">
+        <label>Adres van de kaartserver<input id="cfgMeldURL" placeholder="https://koggemode.org/spot/spot.php"></label>
+        <label>Sleutel (alleen als de server erom vraagt)<input id="cfgMeldSleutel" autocomplete="off"></label>
+      </div>
+      <div class="note">Wat er verstuurd wordt: je roepnaam, je locator, de frequentie, de modus,
+        en van elk station dat je hoort de roepnaam, locator en signaalsterkte. Verder niets —
+        geen berichten, geen adresgegevens. Het gaat hoogstens eens per dertig
+        seconden weg en nooit tijdens het zenden.</div>
+      <div class="row">
+        <button class="primary" id="btnMeldTest">Proefmelding versturen</button>
+        <span id="meldStand" class="muted"></span>
+      </div>
+
+      <hr class="scheid">
+      <label class="chk big"><input type="checkbox" id="cfgBaken"> Bakenronde — om de zoveel tijd één korte burst</label>
+      <p class="wintro">Een baken is één burst met je roepnaam en locator, verder niets. Daartussen
+        luistert het programma gewoon. Wie jou hoort meldt dat aan de kaart en jij meldt wat je
+        hoort; zo laat de kaart zien welke paden open zijn, ook als er niemand in de shack is.</p>
+      <div class="grid2">
+        <label>Elke<select id="cfgBakenMin">
+          <option value="5">5 minuten</option>
+          <option value="10" selected>10 minuten</option>
+          <option value="15">15 minuten</option>
+          <option value="30">30 minuten</option>
+          <option value="60">60 minuten</option>
+        </select></label>
+        <div class="note" id="bakenStand">—</div>
+      </div>
+      <div class="note">Vink banden aan om een rondje te maken: na elk baken gaat het programma naar
+        de volgende band. Dat vraagt wel een set aan CAT. Vink je niets aan, dan blijft het baken op
+        de band staan waar je zelf staat.</div>
+      <div id="bakenBanden" class="bandkeuze"></div>
+    </div>
+
+    <div class="sbody hidden" id="s-logboek">
+      <p class="wintro">Elk contact komt altijd in je eigen ADIF-logboek. Hieronder kun je het
+        daarnaast laten doorsturen. Wat uit staat, gaat nergens heen.</p>
+
+      <label class="chk big"><input type="checkbox" id="cfgEqsl"> eQSL.cc — elk contact meteen opsturen</label>
+      <div class="grid3">
+        <label>Roepnaam bij eQSL<input id="cfgEqslCall" placeholder="PD3RAH"></label>
+        <label>Wachtwoord<input id="cfgEqslPass" type="password"></label>
+        <label>QTH-nickname<input id="cfgEqslNick" placeholder="zoals in je eQSL-profiel"></label>
+      </div>
+      <div class="row"><button class="ghost small" data-logtest="eqsl">Nakijken</button>
+        <button class="ghost small" data-logup="eqsl">Hele logboek opsturen</button></div>
+
+      <label class="chk big"><input type="checkbox" id="cfgQrz"> QRZ.com-logboek — elk contact meteen opsturen</label>
+      <div class="grid2">
+        <label>API-sleutel van je logboek<input id="cfgQrzKey" placeholder="ABCD-0A0B-1C1D-2E2F"></label>
+        <div class="note">De sleutel staat op qrz.com bij je logboek onder Settings. Opsturen via de
+          API kan alleen met een XML- of hoger abonnement bij QRZ.</div>
+      </div>
+      <div class="row"><button class="ghost small" data-logtest="qrz">Sleutel nakijken</button>
+        <button class="ghost small" data-logup="qrz">Hele logboek opsturen</button></div>
+
+      <label class="chk big"><input type="checkbox" id="cfgLotw"> Logbook of the World — via TQSL ondertekenen en opsturen</label>
+      <div class="grid2">
+        <label>Pad naar tqsl.exe<input id="cfgTqslPad" placeholder="C:\Program Files (x86)\TrustedQSL\tqsl.exe"></label>
+        <label>Stationslocatie in TQSL<input id="cfgTqslLoc" placeholder="zoals je die in TQSL noemde"></label>
+      </div>
+      <div class="note">LoTW neemt alleen ondertekende bestanden aan, en ondertekenen kan alleen TQSL
+        met jouw certificaat. KOGGE Chat roept daarom TQSL aan; je certificaat blijft waar het hoort.</div>
+      <div class="row"><button class="ghost small" data-logtest="lotw">TQSL zoeken</button>
+        <button class="ghost small" data-logup="lotw">Hele logboek opsturen</button></div>
+
+      <label class="chk big"><input type="checkbox" id="cfgGt"> GridTracker en andere programma's meeluisteren laten (WSJT-X-berichten over UDP)</label>
+      <div class="grid3">
+        <label>Adres<input id="cfgGtHost" placeholder="127.0.0.1"></label>
+        <label>Poort<input type="number" id="cfgGtPoort" placeholder="2237"></label>
+        <label>Modusnaam in de berichten<input id="cfgGtMode" placeholder="KOGGE"></label>
+      </div>
+      <div class="note">Dit is dezelfde UDP-taal die WSJT-X spreekt. Alles wat KOGGE Chat hoort gaat
+        als "decode" de deur uit, en een afgerond contact als "QSO logged". Hoort GridTracker niets,
+        probeer dan eens FT8 als modusnaam; sommige programma's kennen alleen hun eigen lijstje.</div>
+      <div class="row"><button class="ghost small" id="btnGtProef">Proefbericht sturen</button>
+        <span id="logRes" class="muted"></span></div>
+      <p class="muted small">Wachtwoorden en sleutels staan leesbaar in het instellingenbestand op
+        deze computer, net als bij de meeste logprogramma's. Zet ze niet op een gedeelde pc.</p>
+    </div>
+    <div class="sbody hidden" id="s-weergave">
+      <div class="grid2">
+        <label>Thema<select id="cfgThema">
+          <option value="dag">Dag (standaard)</option>
+          <option value="nacht">Nacht</option>
+        </select></label>
+        <label>Taal<select id="cfgTaal">
+          <option value="nl">Nederlands</option>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select></label>
+        <label>Afstanden in<select id="cfgEenheid">
+          <option value="km">kilometers</option>
+          <option value="mi">mijlen</option>
+        </select></label>
+      </div>
+      <div class="note">Het thema verandert meteen; de taal ook. Beide worden bewaard. De knop met de maan of de zon rechtsboven wisselt ook tussen dag en nacht, zonder een verbinding te onderbreken.</div>
+    </div>
+
+    <div class="sbody hidden" id="s-toetsen">
+      <p class="note">De rij onder het invoerveld. F1 roept CQ en F2 verbindt; die twee doen iets
+        en hebben geen zin. De rest zet een zin in het invoerveld, die je nog kunt aanpassen
+        voordat je op SEND drukt.<br>
+        In een zin mag: <code>%C%</code> roepnaam van het tegenstation ·
+        <code>%M%</code> je eigen roepnaam · <code>%L%</code> je eigen locator ·
+        <code>%R%</code> het rapport dat je hem gaf.</p>
+      <p class="note">Elke knop heeft twee toetsen: F1 tot en met F8, en <b>Alt+1 tot en met
+        Alt+8</b> in dezelfde volgorde. Dat tweede paar is er omdat dit venster een Edge- of
+        Chrome-venster is en een browser een paar functietoetsen voor zichzelf houdt — F1 opent
+        daar hulp en F6 verspringt de focus. Werkt een F-toets niet, neem dan Alt met het cijfer.
+        <b>Alt+9</b> verstuurt (net als F9) en <b>Alt+0</b> stopt het zenden (net als F10).</p>
+      <div id="macroRijen"></div>
+      <button class="ghost" id="btnMacroStandaard" type="button">Terug naar de standaardzinnen</button>
+    </div>
+
+    <div class="sbody hidden" id="s-misc">
+      <label class="chk big"><input type="checkbox" id="cfgBlanker"> Stoorpulsblanker — drukt korte, harde pulsen weg (onweer, schrikdraad, schakelstoring)</label>
+      <label class="chk big"><input type="checkbox" id="cfgNotch"> Automatisch notchfilter — verwijdert constante draaggolven en fluittonen vóór het decoderen</label>
+      <label class="chk big"><input type="checkbox" id="cfgAutoProfile"> Modus volgt de band — smal op HF (ruim 4 dB gevoeliger), breed op VHF en hoger (sneller)</label>
+      <label class="chk big"><input type="checkbox" id="cfgVolgBand"> Band volgt de set — draai je de set naar een andere band, dan springt de bandknop mee</label>
+      <label class="chk big"><input type="checkbox" id="cfgBeacon"> Automatisch CQ uitzenden zolang je niet verbonden bent (elke paar minuten)</label>
+      <div class="grid2">
+        <label>Snelheid<select id="cfgLevel">
+          <option value="-1">automatisch (aanbevolen)</option>
+          <option value="0">vast niveau 0 — traagst, gevoeligst</option>
+          <option value="1">vast niveau 1</option>
+          <option value="2">vast niveau 2</option>
+          <option value="3">vast niveau 3</option>
+          <option value="4">vast niveau 4 — snelst</option>
+        </select></label>
+        <label>Chatfrequentie (Hz)<input type="number" id="cfgChatFreq" min="300" max="2400" step="10"></label>
+      </div>
+      <p class="muted small">De chatfrequentie is de laagste toon van je signaal; het volledige venster is 480 Hz (breed) of 187,5 Hz (smal) breed. Kies met de waterval een plek waar niemand zit.</p>
+      <p class="muted small">Logboek (ADIF): <span id="logPath2"></span></p>
+
+      <label class="chk big"><input type="checkbox" id="cfgUpdate"> Melden wanneer er een nieuwe
+        versie klaarstaat</label>
+      <div class="grid2">
+        <label>Waar het versiebestand staat<input id="cfgUpdateURL"
+          placeholder="https://koggemode.org/versie.json"></label>
+        <label>&nbsp;<button class="ghost" id="btnUpdateNu" type="button">Nu kijken</button></label>
+      </div>
+      <div class="note">Hiervoor haalt het programma eens per dag één klein bestandje van de
+        website. Er gaat niets heen: geen roepnaam, geen logboek, geen telling.
+        <span id="updateStand" class="muted"></span></div>
+    </div>
+    <!-- data-noi18n: deze uitleg staat (nog) niet in talen.js. Zonder deze
+         vlag zou een los stukje als "Postbus" wél vertaald worden en de rest
+         niet, en dan krijg je een mengelmoes. Komt de Engelse en Duitse tekst
+         erbij, dan gaat de vlag eraf. -->
+    <div class="sbody hidden" id="s-uitleg" data-noi18n>
+      <p class="wintro">Het korte verhaal, voor naast de set. De uitgebreide uitleg, de
+        specificatie en de veelgestelde vragen staan op
+        <b>koggemode.org</b>.</p>
+
+      <h3 class="uith">In vijf stappen in de lucht</h3>
+      <ol class="uitleg">
+        <li><b>Station</b> — vul je roepnaam en je locator in. Zonder die twee gaat er niets weg.</li>
+        <li><b>Transceiver</b> — kies je set uit de lijst, of laat het veld op "geen" staan en stem
+          met de hand af. Staat je set er niet bij, neem dan de Hamlib-ingang.</li>
+        <li><b>Audio</b> — kies de geluidskaart van je set, aan beide kanten. Druk daarna op
+          <b>Instellen</b> bij ALC: het programma zendt een draaggolf en zoekt zelf het goede
+          zendniveau op.</li>
+        <li><b>Band</b> — kies een band onderin. Het programma stemt af op de afgesproken
+          frequentie; de lijst is aan te passen onder Banden.</li>
+        <li><b>Roepen</b> — druk op <b>CQ</b>, of klik in de lijst Stations op een station dat je
+          hoort om er verbinding mee te maken.</li>
+      </ol>
+
+      <h3 class="uith">Een gesprek voeren</h3>
+      <p class="note">Klik in de waterval op een rustige plek: daar roep jij CQ. Hoor je iemand,
+        dan verschijnt hij rechts in de lijst met zijn rapport; één klik op die regel en het
+        programma verbindt. Typ daarna gewoon, Enter verstuurt. De knoppenrij onder het invoerveld
+        zet een vaste zin klaar die je nog kunt aanpassen.</p>
+      <p class="note">Je hoeft niet op de klok te letten: KOGGE kent geen tijdvakken. Je zendt
+        wanneer je iets te zeggen hebt. Het programma luistert eerst of het kanaal vrij is.</p>
+
+      <h3 class="uith">Toetsen</h3>
+      <table class="uittbl">
+        <tr><td>F1 · Alt+1</td><td>CQ roepen</td></tr>
+        <tr><td>F2 · Alt+2</td><td>Verbinden met het ingevulde station</td></tr>
+        <tr><td>F3 tot F8 · Alt+3 tot Alt+8</td><td>Je eigen zinnen (in te vullen onder Toetsen)</td></tr>
+        <tr><td>F9 · Alt+9</td><td>Versturen</td></tr>
+        <tr><td>F10 · Alt+0</td><td>Zenden stoppen</td></tr>
+        <tr><td>Enter</td><td>Versturen · Shift+Enter is een nieuwe regel</td></tr>
+      </table>
+      <p class="note">Dit venster is een Edge- of Chrome-venster, en een browser houdt een paar
+        functietoetsen voor zichzelf: F1 opent daar hulp, F6 verspringt de focus. Werkt een F-toets
+        niet, gebruik dan Alt met het cijfer ernaast. Klikken op de knop werkt altijd.</p>
+
+      <h3 class="uith">Als het niet lukt</h3>
+      <table class="uittbl">
+        <tr><td>Geen stations te zien</td><td>Waarschijnlijk is er niemand in de lucht; KOGGE is
+          nieuw. Kijk op de kaart op koggemode.org wie er recent was, en probeer het afgesproken
+          activiteitsuur. Wil je eerst het programma zelf uitproberen: zet de demo-modus aan.</td></tr>
+        <tr><td>De set gaat niet in zenden</td><td>Controleer de CAT-poort en de snelheid onder
+          Transceiver. Met <b>Poort vrijmaken</b> sluit je een ander programma af dat de poort nog
+          vasthoudt.</td></tr>
+        <tr><td>Rapporten blijven laag</td><td>Kijk of de ALC niet knijpt. Het vermogen hoort met
+          RF PWR geregeld te worden, niet met het audioniveau — meer audio maakt je signaal breder
+          en juist slechter leesbaar.</td></tr>
+        <tr><td>Blokken komen niet aan</td><td>Dat regelt het programma zelf: het zakt terug naar
+          een trager niveau. Blijft het misgaan, kies dan onder Overig een smaller profiel.</td></tr>
+      </table>
+
+      <h3 class="uith">Een bericht achterlaten: de postbus</h3>
+      <ol class="uitleg">
+        <li>Druk op <b>Postbus…</b> — de knop staat rechtsonder in het vak <i>Staat klaar</i>, en
+          ook naast het invoerveld.</li>
+        <li>Vul bij <b>Voor</b> de roepnaam in en bij <b>Bericht</b> wat je kwijt wilt.</li>
+        <li>Druk op <b>In de postbus leggen</b>. Hij verschijnt in de lijst eronder met de
+          stand erbij.</li>
+        <li>Laat het programma aanstaan. Zodra het die roepnaam hoort, verbindt het zelf, stuurt
+          het bericht en verbreekt weer — ook als jij er niet bij zit.</li>
+      </ol>
+      <p class="note">Let op het woord <b>hoort</b>: het programma moet hem zélf uit de lucht
+        plukken. Blijf dus staan op de band waar je hem verwacht. Komt hij er nooit langs, dan
+        gebeurt er niets — er is geen tussenstation dat het bericht voor je doorgeeft. Een bericht
+        blijft een week staan en wordt hooguit twintig keer geprobeerd.</p>
+
+      <h3 class="uith">Verder zonder dat je erbij zit</h3>
+      <p class="note"><b>Baken</b> — om de zoveel minuten één korte CQ over een rijtje banden, zodat
+        anderen weten dat je er bent. <br><b>Proef…</b> — een uitzending zonder tegenstation, om je
+        eigen zendkant via een online ontvanger te controleren.</p>
+
+      <h3 class="uith">Waar je spullen staan</h3>
+      <p class="note">Instellingen, logboek en postbus staan in je eigen gebruikersmap, in
+        <code>%APPDATA%\KOGGEChat</code>. Het programma heeft geen beheerdersrechten nodig en
+        schrijft nergens anders. Verhuis je naar een andere pc, neem die map dan mee.</p>
+
+      <h3 class="uith">Een bijdrage</h3>
+      <p class="note">KOGGE is en blijft vrij: geen licentiesleutel, geen proefperiode, niets achter
+        een betaalmuur. Er lopen wel kosten mee — het domein, de hosting, en straks een
+        ondertekeningscertificaat om de waarschuwing van Windows bij het downloaden weg te krijgen.
+        Wil je daaraan meebetalen, dan kan dat via
+        <a href="https://www.paypal.com/paypalme/dutchdiver" target="_blank" rel="noopener">PayPal</a>.
+        Een kop koffie is genoeg, en niets is net zo goed: er zit geen enkele functie achter.</p>
+    </div>
+    <div class="sbody hidden" id="s-zeg">
+      <p class="wintro">Werkt er iets niet, mis je iets, of heb je een idee? Schrijf het hier op.
+        Het gaat rechtstreeks naar de maker van het programma. Je hoeft niets in te vullen wat je
+        niet kwijt wilt; zonder e-mailadres kan er alleen geen antwoord komen.</p>
+      <div class="grid3">
+        <label>Waar gaat het over<select id="enqSoort">
+          <option value="idee">Idee of wens</option>
+          <option value="fout">Er gaat iets mis</option>
+          <option value="vraag">Vraag</option>
+          <option value="ervaring">Ervaring op de band</option>
+          <option value="compliment">Compliment</option>
+        </select></label>
+        <label>Roepnaam<input id="enqCall" maxlength="16" placeholder="PD3RAH"></label>
+        <label>E-mail (mag leeg)<input id="enqMail" maxlength="120" placeholder="voor een antwoord"></label>
+      </div>
+      <label>Je bericht<textarea id="enqTekst" rows="8" maxlength="4000"
+        placeholder="Schrijf hier wat je kwijt wilt…"></textarea></label>
+      <label class="chk"><input type="checkbox" id="enqSysteem" checked> Versie en besturingssysteem meesturen (helpt bij het zoeken naar fouten)</label>
+      <div class="row"><button class="primary" id="enqSend">Versturen</button>
+        <button class="ghost" id="enqKopie">Tekst kopiëren</button>
+        <span id="enqRes" class="muted"></span></div>
+      <p class="muted small">Er gaat niets anders mee dan wat hierboven staat. Geen logboek en
+        geen instellingen.</p>
+    </div>
+    <div class="dfoot"><button class="ghost" id="setCancel">Annuleren</button><button class="primary" id="setSave">Opslaan</button></div>
+  </div>
+</div>
+<script src="talen.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

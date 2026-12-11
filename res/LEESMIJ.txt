@@ -1,0 +1,207 @@
+KOGGE Chat — tekst en foto's op HF, VHF en UHF
+==============================================
+Ontwerp en software: Richard A. Hendriksen, PD3RAH
+Ingebouwde CAT voor de Icom IC-7300 en IC-9700; voor bijna elke andere set
+via Hamlib. Beproefd op de IC-7300 en de IC-9700.
+
+Website: https://koggemode.org
+Het versienummer staat in het programma zelf, onderin het venster.
+
+WAT IS HET
+KOGGE Chat is een smalbandige digimode waarmee je met één station een gesprek
+voert: je typt een bericht, dat wordt samengeperst tot een klein pakketje,
+uitgezonden, bij het tegenstation uitgepakt en als bericht getoond. Het
+antwoord gaat dezelfde weg terug. Je kunt ook foto's sturen.
+
+Er wordt niet op de UTC-klok gewerkt zoals bij FT8: je zendt wanneer je iets
+te zeggen hebt. Het programma luistert eerst of het kanaal vrij is, zodat twee
+stations niet door elkaar heen praten. Een nauwkeurige pc-klok is dus niet
+nodig.
+
+Twee breedtes, allebei binnen de 500 Hz die het IARU-bandplan toestaat voor
+smalbandige digimodes:
+   breed (CHAT-W)   480 Hz     normaal; het snelst; werkt tot ongeveer -10 dB
+   smal  (CHAT-N)   187,5 Hz   zwakke signalen en drukke band; tot ca. -14 dB
+
+EERSTE START
+1. Start KOGGE Chat (bureaublad of Startmenu). Het programma opent in een
+   eigen venster (Microsoft Edge app-venster; Edge zit in Windows 10/11).
+2. Vul roepnaam en locator in. Zonder transceiver: laat "Demo-modus" aan en
+   kijk rond — een gesimuleerd station roept CQ en praat met je terug.
+3. Transceiver: Instellingen > Transceiver, kies IC-7300 of IC-9700. De
+   protocolinstellingen worden ingevuld. Kies de COM-poort en klik op
+   "Test CAT-verbinding".
+4. Instellingen > Audio: kies de USB-audio van de transceiver (ingang en
+   uitgang) en zet Demo-modus UIT.
+
+INSTELLEN VAN DE TRANSCEIVER
+IC-7300 en IC-9700, menu SET > Connectors > CI-V:
+   CI-V USB Port       = Unlink from [REMOTE]
+   CI-V USB Baud Rate  = 19200
+   CI-V Transceive     = OFF
+   CI-V USB Echo Back  = OFF
+Verder: DATA MOD = USB, en werk in mode USB-D (data). Zet de MIC-versterking
+voor data op nul en regel het zendniveau met de TX-niveauschuif in het
+programma, zo dat de ALC net niet uitslaat.
+De IC-7300 en IC-9700 melden zich in Windows met twee USB-poorten: kies de
+poort "Silicon Labs CP210x USB to UART Bridge" (de CI-V-poort).
+
+HET SCHERM
+De indeling volgt die van een gewoon digimode-programma:
+
+  bovenbalk    links de naam en de actieve instelling; rechts de COM-poort,
+               baudrate en het CI-V-adres met het verbindingslampje, en
+               daaronder de audio-apparaten en de knoppen Audio aan,
+               Logboek, Thema en Instellingen
+  linkerkolom  de set: grote frequentieaanduiding, afstemknop (slepen of
+               scrollen) met instelbare stap, de RX/ZENDEN-lamp, de
+               signaalmeter met PO, SWR, ALC, Id en Vd, de schuiven voor
+               TX-niveau en waterval, en daaronder alle gegevens van de
+               lopende verbinding
+  waterval     over de volle breedte, met frequentieschaal en daarboven de
+               spectrumcurve. Groen = waar jij CQ roept, rood = waar je nu
+               zendt, geel met roepnaam = waar een station gehoord is
+  ontvangen    het grote venster: alles wat binnenkomt met tijd en roepnaam
+               ervoor. Jouw tekst blauw, die van de tegenpartij amber,
+               meldingen van het programma grijs cursief. Klik een
+               onderstreepte roepnaam om er verbinding mee te maken
+  beeld        rechts: de laatst ontvangen of verzonden foto, groot
+  stations     daaronder: wie er gehoord is, met frequentie, locator, SNR
+               en hoe lang geleden. Klik een regel om te verbinden
+  onderbalk    de banden, de verbindingsknoppen, de QSO-velden met LOG QSO,
+               de acht F-toetsen en het zendvenster met SEND
+
+Met de knop Thema schakel je tussen donker en licht.
+
+DE METERS
+Als er een CAT-verbinding is, leest het programma de meters rechtstreeks uit
+de IC-7300 of IC-9700: S-meter, uitgangsvermogen, SWR, ALC, stroom en
+voedingsspanning. Zonder CAT (of in demo-modus) blijven ze leeg; er wordt
+niets verzonnen.
+
+DE MACROKNOPPEN
+F1 roept CQ en F2 verbindt. F3 tot en met F8 zetten een vaste tekst in het
+zendvenster, die je nog kunt aanpassen voordat je op Enter drukt. De
+functietoetsen op het toetsenbord werken ook; F9 verstuurt en F10 stopt
+onmiddellijk met zenden. In die teksten worden automatisch
+ingevuld: de roepnaam van het tegenstation, je eigen roepnaam, je locator
+en het ontvangen rapport.
+
+AFSTEMMEN HOEFT NIET
+Dit werkt anders dan SSTV of RTTY. Daar moet je het signaal in de waterval
+opzoeken en er precies op afstemmen. KOGGE Chat doet dat zelf: het programma
+doorzoekt voortdurend de hele doorlaatband (250-2500 Hz). Hoort het ergens een
+KOGGE-uitzending, dan decodeert het die meteen, waar die ook zit.
+
+Wat je ziet:
+- In de waterval komt een geel kader om het signaal te staan, met de roepnaam
+  en het rapport erin (bijvoorbeeld "PA3TEST +10"). Dat kader blijft staan en
+  vervaagt langzaam, zodat je ziet waar stations actief zijn.
+- Links verschijnt het station in de lijst, met rapport, locator en de
+  frequentie waarop het gehoord is.
+- De groene band laat zien waar jij zelf CQ roept. Klik in de waterval om die
+  te verplaatsen naar een vrije plek.
+- Zodra je verbinding maakt, gaat het programma vanzelf op de frequentie van
+  het tegenstation zenden; die band kleurt dan rood. Het hele QSO staat dus op
+  één plek in de band. Boven het gesprek staat "verbonden op ... Hz".
+- Andersom hetzelfde: roept iemand jou op, dan antwoordt het programma op de
+  frequentie waarop die binnenkwam.
+
+Je hoeft dus niets te verschuiven of bij te regelen. De enige keer dat je de
+waterval nodig hebt, is om je eigen CQ-plek te kiezen.
+
+WERKEN MET HET PROGRAMMA
+- Druk op CQ, of wacht tot er links een station in de lijst verschijnt.
+- Klik op een station in de lijst om te verbinden, of typ de roepnaam in het
+  vak "Verbinden met" en druk op Verbinden.
+- Typ je bericht in het zendvenster onderaan en druk op Enter.
+- Een foto stuur je met de knop "Foto..." rechtsonder, naast SEND. Dat kan
+  pas als je verbonden bent met een station. Je kiest een bestand, en in het
+  venster daarna het formaat (klein, middel of groot) en de kwaliteit in
+  bytes. Onderin staat hoeveel pakketjes dat wordt en hoe lang het zenden
+  ongeveer duurt. Houd er rekening mee dat een foto van 600 bytes op 40 meter
+  al gauw een minuut in de lucht is. In het fotovenster kies je formaat en
+  kwaliteit; daar staat ook hoe lang het zenden ongeveer duurt.
+- Achter je eigen regels staat [verzenden... %] en daarna [afgeleverd]
+  zodra het tegenstation alles goed heeft ontvangen.
+- Wat niet goed overkomt wordt automatisch per blok herhaald. De snelheid past
+  zich vanzelf aan het signaal aan (niveau 0 t/m 4, rechtsboven te zien).
+- Foto's komen progressief binnen: het beeld verschijnt al na de eerste
+  blokken in het beeldvenster en wordt met elke ronde scherper. In het
+  ontvangstvenster staat een miniatuur. Klik op het beeld om het op ware
+  grootte te openen en op te slaan.
+- Waterval: klik op een vrije plek om daar je eigen CQ-frequentie te
+  zetten. De gekleurde band laat zien hoe breed je signaal is.
+- Esc = onmiddellijk stoppen met zenden.
+
+BESTANDEN
+- Logboek (ADIF): Documenten\KOGGE Chat\koggechat_log.adi
+                  (MODE=MFSK, SUBMODE=KOGGECHAT)
+- Instellingen:   %APPDATA%\KOGGEChat\config.json
+
+BANDEN EN DE IC-9700
+Het programma werkt met de IC-7300 (HF en 6 m) en de IC-9700 (2 m, 70 cm en
+23 cm). Kies je toestel in Instellingen > Transceiver; de CI-V-instellingen
+worden dan goed gezet (adres 94 voor de 7300, A2 voor de 9700).
+
+De bandknoppen onderin zetten band en dialfrequentie in een keer. De
+meegeleverde dialfrequenties brengen je signaal in het smalbandige
+digimodegedeelte van het bandplan:
+
+   2 m    144.180  -> signaal rond 144.181, in 144,150-144,400 (CW/SSB/MGM),
+                      ruim boven FT8 op 144,174
+   70 cm  432.070  -> signaal rond 432.071, in 432,000-432,100 (500 Hz, MGM),
+                      vrij van het CW-punt 432,050 en PSK31 op 432,088
+   23 cm 1296.600  -> bij het activiteitspunt voor smalbandige data
+
+Zend NIET in 432,400-432,500: dat deel is alleen voor bakens.
+
+Je kunt alle dialfrequenties zelf aanpassen in Instellingen > Banden.
+Controleer je nationale bandplan en je machtiging; bovenstaande waarden zijn
+een vertrekpunt, geen voorschrift.
+
+Bij de IC-9700 geldt per band een eigen instelling voor DATA MOD en voor het
+USB-ingangsniveau. Zet je dus 2 m goed, dan is 70 cm daarmee nog niet klaar.
+
+BANDPLAN
+De standaard-dialfrequenties zijn proefwaarden. KOGGE Chat hoort thuis in de
+segmenten voor smalbandige digimodes (o.a. 3580-3590, 10140-10150 en
+14070-14089 kHz), waar 500 Hz is toegestaan. Niet in de 200 Hz-segmenten:
+die zijn alleen voor CW. Controleer het bandplan en je machtiging, en spreek
+een frequentie af met je tegenstation.
+
+KOGGE Chat spreekt alleen met KOGGE Chat (en met de chatmodus van het grote
+KOGGE-programma vanaf versie 4.0). Het is geen FT8, PSK31 of VARA.
+
+
+ANDERE TRANSCEIVERS DAN ICOM (nieuw in 1.7)
+   Bij Instellingen > Transceiver staat bovenaan "Bron":
+
+   - Rechtstreeks CI-V (Icom) - zoals het altijd werkte. Kies COM-poort,
+     baudrate en CI-V-adres. Niets te installeren.
+
+   - Hamlib (rigctld) - voor elk ander merk. Hamlib kent een paar honderd
+     transceivers. Je draait het programmaatje rigctld, en KOGGE Chat praat
+     daarmee over een netwerkpoort.
+
+   Zo start je rigctld (eenmalig uitzoeken welk modelnummer jouw set heeft):
+
+      rigctld -l                      toont alle modellen met hun nummer
+      rigctld -m 1035 -r COM4 -s 38400 -T 127.0.0.1 -t 4532
+
+   Laat dat venster openstaan. Vul in KOGGE Chat adres 127.0.0.1 en poort
+   4532 in en druk op "Test CAT-verbinding".
+
+   Draait je logprogramma al een rigctld (Log4OM, N1MM, WSJT-X), dan kun je
+   die gewoon gebruiken: meerdere programma's tegelijk kunnen er doorheen.
+   Dat is meteen de eenvoudigste manier om KOGGE Chat naast je logboek te
+   draaien zonder om de COM-poort te vechten.
+
+   Let op: welke meters je ziet hangt af van wat jouw set via Hamlib
+   aanbiedt. Een Icom geeft alles; een eenvoudiger set misschien alleen de
+   S-meter. Wat ontbreekt blijft leeg en blokkeert de rest niet.
+
+   PTT gaat bij Hamlib via het CAT-commando. Wil je RTS of DTR, kies dan een
+   aparte PTT-poort in hetzelfde scherm.
+
+Technische specificatie: zie SPEC.md in de installatiemap.

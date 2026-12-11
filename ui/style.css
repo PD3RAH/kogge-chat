@@ -1,0 +1,887 @@
+/* KOGGE Chat 3.3 — huisstijl D+: zeekaartblauw met signaaloranje.
+   Twee standen: dag (licht, standaard) en nacht (donker). De oude
+   donkerblauw-met-amber blijft als basis staan voor de nachtstand. */
+:root{
+  --bg:#071320; --bg2:#0a1a2b; --panel:#0c1f33; --panel2:#102640; --head:#0e2439;
+  --line:#17334f; --line2:#1f4166; --sunk:#04101c;
+  --text:#dbe6f2; --dim:#8aa2bd; --dim2:#5f7a99;
+  --amber:#f0a62a; --amber2:#ffc043; --green:#2ee07a; --red:#ef4444; --blue:#39a0ff;
+  --accf:#2f6fbd; --oranje:#f07a2e; --kopbalk:#163a66;
+  --mono:"Martian Mono","Cascadia Mono",Consolas,"DejaVu Sans Mono",monospace;
+  --sans:"Instrument Sans","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --kop:"Bricolage Grotesque","Instrument Sans","Segoe UI",system-ui,sans-serif;
+}
+body.light{
+  --bg:#e9ecef; --bg2:#f2f4f6; --panel:#ffffff; --panel2:#f4f6f8; --head:#e4e8ed;
+  --line:#c3ccd6; --line2:#aab6c4; --sunk:#f8fafb;
+  --text:#101822; --dim:#4a5a6d; --dim2:#6e8097;
+  --amber:#b4700a; --amber2:#8a5600; --green:#0d8a45; --red:#c42b1c; --blue:#0a66c2;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.35 var(--sans);
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 3px minmax(0,1fr) auto 22px;overflow:hidden;user-select:none}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:none}
+input,select,textarea{font:inherit;color:var(--text);background:var(--sunk);
+  border:1px solid var(--line2);border-radius:5px;padding:4px 8px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--amber)}
+input[type=range]{padding:0;accent-color:var(--amber);background:none;border:none}
+input[type=checkbox]{accent-color:var(--amber)}
+select{cursor:pointer}
+.hidden{display:none!important}
+.spacer{flex:1}
+.muted{color:var(--dim2)} .small{font-size:11.5px} .lbl{color:var(--dim);font-size:11.5px}
+.hint{color:var(--dim2);font-size:11.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ============================================================ bovenbalk */
+header{display:flex;align-items:center;gap:20px;padding:10px 16px;background:var(--bg2);
+  border-bottom:1px solid var(--line)}
+.brandbox{display:flex;align-items:center;gap:13px;min-width:0}
+.ring{width:56px;height:56px;border-radius:50%;border:2px solid var(--amber);
+  display:grid;place-items:center;background:var(--panel);flex:none}
+.ring img{width:36px;height:36px}
+.brandtxt{min-width:0}
+.brandtxt h1{margin:0;font-size:27px;font-weight:700;letter-spacing:-.01em;line-height:1.05}
+.brandtxt h1 span{color:var(--amber)}
+.brandtxt .sub{font-size:12px;color:var(--dim);margin-top:2px}
+.brandtxt .sub b{color:var(--text)}
+.brandtxt .ident{font-size:11.5px;color:var(--green);margin-top:1px}
+.hdrright{display:flex;flex-direction:column;gap:7px;align-items:flex-end;min-width:0}
+.hrow{display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0}
+.hrow label{display:flex;align-items:center;gap:5px;color:var(--dim);font-size:11.5px}
+.hrow select{max-width:220px;min-width:92px;padding:3px 6px;font-size:12px}
+#hdrPort,#hdrCiv{max-width:140px}
+#hdrIn,#hdrOut{min-width:150px}
+#hdrBaud{max-width:100px}
+.pill{display:flex;align-items:center;gap:7px;padding:5px 13px;border-radius:6px;
+  background:#123a28;border:1px solid #1d6e46;color:var(--green);font-size:12px;font-weight:600}
+.pill.off{background:var(--panel);border-color:var(--line2);color:var(--dim)}
+body.light .pill{background:#dff3e6;border-color:#9fd6b4}
+body.light .pill.off{background:var(--panel2)}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+.hbtn{padding:6px 13px;border-radius:6px;border:1px solid var(--line2);background:var(--panel);
+  font-size:12px;font-weight:600;color:var(--text)}
+.hbtn:hover{border-color:var(--amber)}
+.hbtn.amber{background:var(--accf);border-color:var(--accf);color:#fff}
+.hbtn.amber.off{background:var(--panel);border-color:var(--line2);color:var(--dim)}
+#progress{background:var(--sunk)}
+#progFill{height:100%;width:0;background:var(--accf);transition:width .15s}
+#progFill.tx{background:var(--red)}
+
+/* ============================================================== werkblad */
+main{display:grid;grid-template-columns:286px minmax(0,1fr);gap:9px;padding:9px;min-height:0}
+.rigcol{display:flex;flex-direction:column;gap:9px;min-height:0;overflow-y:auto}
+.rigcol::-webkit-scrollbar,.rxtext::-webkit-scrollbar,.sigwrap::-webkit-scrollbar,.sbody::-webkit-scrollbar{width:10px}
+.rigcol::-webkit-scrollbar-thumb,.rxtext::-webkit-scrollbar-thumb,.sigwrap::-webkit-scrollbar-thumb,
+.sbody::-webkit-scrollbar-thumb{background:var(--line2);border-radius:5px;border:2px solid transparent;background-clip:padding-box}
+.midcol{display:grid;grid-template-rows:minmax(190px,.9fr) minmax(0,1.1fr);gap:9px;min-height:0;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:9px;
+  display:flex;flex-direction:column;min-height:0;min-width:0;padding:8px;flex:none}
+.phead{display:flex;align-items:center;gap:9px;min-width:0;font-size:11.5px;font-weight:700;letter-spacing:.07em;
+  color:var(--dim);padding-bottom:7px;white-space:nowrap}
+.phead i{width:3px;height:13px;background:var(--amber);border-radius:2px;flex:none}
+.phead .sval{color:var(--amber);font:700 15px var(--mono);letter-spacing:0}
+.tag{font:11px var(--mono);padding:2px 7px;border-radius:5px;background:color-mix(in srgb,var(--amber) 11%,transparent);
+  color:var(--amber);border:1px solid color-mix(in srgb,var(--amber) 27%,transparent);letter-spacing:0}
+
+/* --------------------------------------------------- frequentie en knop */
+.freq{font:600 33px/1 var(--mono);letter-spacing:.01em;color:#fff;padding:1px 0 7px}
+.freq.long{font-size:26px}
+body.light .freq{color:#0d1620}
+.freqsub{display:flex;align-items:center;gap:5px;font-size:11.5px}
+.chip{padding:2px 6px;border-radius:5px;border:1px solid var(--line2);color:var(--dim);
+  font:600 11.5px var(--mono);white-space:nowrap}
+.chip.on{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,transparent);background:color-mix(in srgb,var(--amber) 8%,transparent)}
+.bandtxt{color:var(--dim);white-space:nowrap}
+#qsyKHz{width:52px;padding:2px 5px;font:11.5px var(--mono);min-width:0}
+.sbtn{padding:3px 10px;border-radius:5px;border:1px solid var(--line2);background:var(--panel2);
+  font-size:11.5px;font-weight:600}
+.sbtn:hover{border-color:var(--amber)}
+.sbtn.amber{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 40%,transparent)}
+.sbtn.danger{color:var(--red);border-color:#ef444455}
+.sbtn.wide{flex:1;padding:5px 8px}
+.sbtn.on{background:var(--accf);border-color:var(--accf);color:#fff}
+.knobrow{flex-direction:row;align-items:center;gap:12px}
+.knob{width:104px;height:104px;flex:none;cursor:ns-resize}
+.knob svg{width:100%;height:100%;display:block}
+.kring{fill:none;stroke:var(--amber);stroke-width:2;opacity:.75}
+.kface{fill:var(--panel2);stroke:var(--line2)}
+.kface2{fill:var(--sunk);stroke:var(--line2)}
+.kmark{stroke:var(--amber);stroke-width:3;stroke-linecap:round}
+.kdot{fill:var(--line2)}
+#kticks line{stroke:var(--dim2);stroke-width:1.4}
+.knobside{flex:1;display:flex;flex-direction:column;gap:5px;align-items:center;text-align:center}
+.rxlamp{min-width:84px;padding:6px 12px;border-radius:6px;background:#12331f;border:1px solid #1d6e46;
+  color:var(--green);font:700 15px var(--mono);letter-spacing:.06em;text-align:center}
+.rxlamp.on{background:#3a1010;border-color:var(--red);color:#fff;background:var(--red)}
+body.light .rxlamp{background:#dff3e6;border-color:#9fd6b4}
+.steprow{display:flex;align-items:center;gap:7px;font:600 17px var(--mono)}
+.steprow .sbtn{padding:1px 9px;font-size:14px}
+
+/* ------------------------------------------------------------- meters */
+.smeter svg{width:100%;height:auto;display:block;margin:-4px 0 -6px}
+.arc{fill:none;stroke-width:3.5;stroke-linecap:round}
+.arc.lo{stroke:var(--dim)} .arc.hi{stroke:var(--red)}
+#sticks line{stroke:var(--dim2);stroke-width:1.3}
+#sticks text{fill:var(--dim2);font:9px var(--sans)}
+#sticks text.red{fill:var(--red)}
+.needle{stroke:var(--text);stroke-width:1.6;transform-origin:130px 104px;transition:transform .2s}
+.pivot{fill:var(--dim)}
+.bars{display:flex;flex-direction:column;gap:3px;margin-top:2px}
+.brow{display:grid;grid-template-columns:30px 1fr 46px;align-items:center;gap:6px;
+  font:10.5px var(--mono);color:var(--dim)}
+.bbar{height:8px;border:1px solid var(--line2);border-radius:2px;background:var(--sunk);overflow:hidden;
+  background-image:repeating-linear-gradient(90deg,transparent 0 24%,var(--line2) 24% calc(24% + 1px))}
+.bbar i{display:block;height:100%;width:0;background:var(--accf);transition:width .2s}
+.bbar i.hot{background:var(--red)}
+.brow b{color:var(--text);text-align:right;font-weight:600}
+.vd{text-align:right;color:var(--dim2);font:10.5px var(--mono);margin-top:5px}
+
+/* ------------------------------------------------------------ schuiven */
+.sliders{gap:5px}
+.srow{display:grid;grid-template-columns:52px 1fr 48px;align-items:center;gap:8px;
+  font:11.5px var(--mono);color:var(--dim)}
+.srow b{color:var(--text);text-align:right;font-weight:600}
+.srow input[type=range]{width:100%}
+.meterbar{height:10px;border:1px solid var(--line2);border-radius:2px;background:var(--sunk);
+  overflow:hidden;position:relative}
+.meterbar::before{content:"";position:absolute;left:40%;right:25%;top:0;bottom:0;background:#2ee07a18}
+#lvl{height:100%;width:0;background:linear-gradient(90deg,#16a34a,#a3e635 70%,var(--amber) 85%,var(--red));transition:width .15s}
+
+/* ------------------------------------------------------- verbindinginfo */
+.tools{gap:1px}
+.trow{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);padding:1px 0}
+.trow b{margin-left:auto;color:var(--text);font:600 12px var(--mono)}
+.trow2{display:flex;gap:6px;margin-top:8px}
+.chatprog{display:flex;align-items:center;gap:7px;font:10.5px var(--mono);color:var(--dim);margin-top:6px}
+.chatprog .bar{flex:1;height:7px;border:1px solid var(--line2);background:var(--sunk);overflow:hidden;border-radius:2px}
+#chatProgFill{height:100%;width:0;background:var(--accf);transition:width .2s}
+
+/* -------------------------------------------------------------- waterval */
+.wfpanel .seg{display:flex;border:1px solid var(--line2);border-radius:5px;overflow:hidden}
+.wfpanel .seg button{padding:3px 11px;font-size:11.5px;font-weight:600;color:var(--dim);
+  border-right:1px solid var(--line2)}
+.wfpanel .seg button:last-child{border-right:none}
+.wfpanel .seg button.on{background:var(--accf);color:#fff}
+.wfwrap{flex:1;display:flex;flex-direction:column;min-height:0;border:1px solid var(--line2);
+  border-radius:5px;overflow:hidden;background:var(--sunk)}
+#wfScale{width:100%;height:20px;display:block}
+#spec{width:100%;height:58px;display:block;border-bottom:1px solid var(--line2)}
+.wfstack{position:relative;flex:1;min-height:0;cursor:crosshair}
+.wfstack canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+/* ------------------------------------------------ ontvangst / beeld / lijst */
+.midrow{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:9px;min-height:0;min-width:0}
+.rightstack{display:grid;grid-template-rows:minmax(130px,1fr) minmax(130px,1.1fr);gap:9px;min-height:0;min-width:0}
+.rxtext{flex:1;overflow-y:auto;background:var(--sunk);border:1px solid var(--line2);border-radius:5px;
+  font:14px/1.55 var(--mono);padding:7px 10px;user-select:text;cursor:text}
+.rxline{white-space:pre-wrap;word-break:break-word}
+.rxline .t{color:var(--dim2)}
+.rxline .c{font-weight:700;text-decoration:underline;cursor:pointer}
+.rxline.them .c{color:var(--amber2)} .rxline.them .m{color:var(--text)}
+.rxline.me .c{color:var(--blue)} .rxline.me .m{color:var(--blue)}
+.rxline.sys{color:var(--dim2);font-style:italic}
+.rxline .st{font-style:normal;font-size:11.5px;color:var(--dim2)}
+.rxline .st.ok{color:var(--green)}
+.rxthumb{height:38px;vertical-align:middle;margin-left:6px;border:1px solid var(--line2);cursor:pointer}
+.imgview{flex:1;display:grid;place-items:center;overflow:hidden;background:var(--sunk);
+  border:1px solid var(--line2);border-radius:5px;padding:5px;cursor:zoom-in}
+.imgview img{width:100%;height:auto;max-height:100%;object-fit:contain;image-rendering:pixelated}
+.imgempty{color:var(--dim2);font-size:11.5px}
+.sigwrap{flex:1;overflow-y:auto;background:var(--sunk);border:1px solid var(--line2);border-radius:5px;min-height:0}
+.sigtbl{width:100%;border-collapse:collapse;font:12px var(--mono)}
+.sigtbl th{position:sticky;top:0;background:var(--head);color:var(--dim);font:600 10.5px var(--sans);
+  letter-spacing:.04em;text-align:left;padding:4px 7px;border-bottom:1px solid var(--line2)}
+.sigtbl td{padding:3px 7px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);white-space:nowrap}
+body.light .sigtbl td{border-bottom-color:#00000010}
+.sigtbl tr{cursor:pointer}
+.sigtbl tr:hover td{background:color-mix(in srgb,var(--amber) 8%,transparent)}
+.sigtbl .call{color:var(--amber2);font-weight:700}
+.sigtbl .snr{color:var(--green)}
+.empty{padding:16px 10px;color:var(--dim2);text-align:center;font-size:11.5px;font-family:var(--sans)}
+.sighint{font-size:10.5px;color:var(--dim2);padding-top:5px;text-align:center}
+
+/* =========================================================== onderbalk */
+footer#bottom{display:grid;grid-template-columns:286px minmax(0,1fr);gap:9px;padding:0 9px 9px}
+.fleft,.fright{display:flex;flex-direction:column;gap:6px}
+.btnrow{display:flex;gap:4px}
+.btnrow.small2{align-items:center}
+.bbtn{padding:6px 12px;border-radius:6px;border:1px solid var(--line2);background:var(--panel);
+  font-size:12px;font-weight:600;color:var(--text);white-space:nowrap}
+.bbtn:hover{border-color:var(--amber)}
+.bbtn.amber{background:var(--accf);border-color:var(--accf);color:#fff}
+.bbtn.danger{color:var(--red);border-color:#ef444455}
+.bbtn:disabled{opacity:.42;cursor:default}
+#bandRow{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+#bandRow button{padding:6px 2px;border-radius:6px;border:1px solid var(--line2);
+  background:var(--panel);font:600 11.5px var(--mono);white-space:nowrap}
+#bandRow button.on{background:var(--accf);border-color:var(--accf);color:#fff}
+#chatCall{flex:1;min-width:0;font:700 13px var(--mono);text-transform:uppercase}
+.frow{display:flex;align-items:center;gap:6px}
+.qsorow input{background:var(--sunk);font:600 12px var(--mono);width:110px}
+.qsorow input.w70{width:72px} .qsorow input.w60{width:58px}
+.fkeys{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.fkeys button{padding:6px 2px;border-radius:6px;border:1px solid var(--line2);background:var(--panel);
+  font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fkeys button:hover{border-color:var(--amber)}
+.fkeys button b{color:var(--amber);font-weight:700;margin-right:4px}
+.sendrow textarea{flex:1;min-height:34px;max-height:34px;resize:none;font:13px var(--mono);
+  padding:7px 10px;user-select:text}
+
+/* =========================================================== statusbalk */
+#statusbar{display:flex;align-items:center;gap:10px;padding:0 12px;font-size:11.5px;
+  background:var(--bg2);border-top:1px solid var(--line);color:var(--dim2)}
+#statusbar .clock{font:600 12px var(--mono);color:var(--text)}
+.demobadge{color:var(--amber);font-weight:700}
+
+/* ============================================================= dialogen */
+.modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:50}
+.dialog{width:880px;max-width:95vw;max-height:92vh;background:var(--panel);border:1px solid var(--line2);
+  border-radius:11px;display:flex;flex-direction:column;box-shadow:0 18px 54px #000a;overflow:hidden}
+.dhead{display:flex;align-items:center;padding:11px 15px;border-bottom:1px solid var(--line);background:var(--head)}
+.dhead h2{font-size:15px;margin:0;flex:1;font-weight:700}
+.iconbtn{padding:5px 9px;border-radius:6px;color:var(--dim)}
+.iconbtn:hover{background:color-mix(in srgb,var(--text) 8%,transparent);color:var(--text)}
+/* Elf tabbladen passen niet altijd op één regel; laat ze dan omlopen in
+   plaats van buiten beeld te verdwijnen. */
+.tabs{display:flex;flex-wrap:wrap;gap:4px 3px;padding:9px 13px 0;
+  border-bottom:1px solid var(--line);background:var(--head)}
+.stab{background:var(--panel2);border:1px solid var(--line2);border-bottom:none;border-radius:7px 7px 0 0;
+  padding:6px 12px;font-size:12px;color:var(--dim);position:relative;top:1px;white-space:nowrap}
+.stab.active{background:var(--panel);color:var(--amber);font-weight:700}
+.sbody{padding:16px;overflow-y:auto;display:flex;flex-direction:column;gap:13px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:13px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:13px}
+.sbody label{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--dim)}
+.chkcol{display:flex;flex-direction:column;gap:7px;justify-content:center}
+label.chk{flex-direction:row;align-items:center;gap:8px;color:var(--text);cursor:pointer}
+label.chk.big{padding:9px 11px;border:1px solid var(--line2);border-radius:7px;background:var(--panel2)}
+.inrow{display:flex;gap:6px}
+.inrow select{flex:1;min-width:0}
+.note{font-size:11.5px;color:var(--dim);background:var(--panel2);border:1px solid var(--line2);
+  border-left:3px solid var(--amber);padding:9px 12px;border-radius:0 7px 7px 0}
+/* De melding staat rechtsboven, net onder de kop: in het zicht, maar niet
+   over de functietoetsen of het invoerveld. */
+.macrorij{display:grid;grid-template-columns:42px 120px 1fr;gap:8px;align-items:center;
+  margin-bottom:7px}
+.macrorij .fnaam{color:var(--amber);font-weight:600;font-size:12.5px;text-align:right}
+.macrorij input{width:100%}
+.macrorij input[disabled]{opacity:.45}
+.updatebalk{position:fixed;right:14px;top:96px;z-index:60;max-width:min(520px,calc(100vw - 28px));
+  display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--amber);
+  border-radius:10px;padding:10px 13px;font-size:12.5px;box-shadow:0 10px 30px #000a}
+.updatebalk.hidden{display:none}
+.updatebalk b{color:var(--amber);white-space:nowrap}
+.updatebalk span{flex:1;min-width:0}
+.updatebalk a.ghost,.updatebalk button.ghost{flex:0 0 auto;background:var(--panel2);
+  border:1px solid var(--line2);color:var(--text);border-radius:7px;padding:5px 10px;
+  font-size:12px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.updatebalk a.ghost{border-color:var(--amber);color:var(--amber)}
+.updatebalk a.ghost:hover,.updatebalk button.ghost:hover{background:var(--head)}
+.note.proef{border-left-color:var(--warn,#ff8c42);margin-bottom:7px}
+.welcome{margin:12px 16px 0;padding:11px 13px;border:1px solid var(--amber);border-radius:7px;
+  background:color-mix(in srgb,var(--amber) 8%,transparent);font-size:12.5px}
+.dfoot{display:flex;justify-content:flex-end;gap:8px;padding:11px 15px;border-top:1px solid var(--line);background:var(--head)}
+.row{display:flex;gap:7px;align-items:center}
+button.primary{background:var(--accf);border:1px solid var(--accf);border-radius:7px;
+  padding:7px 17px;font-weight:700;color:#fff}
+button.ghost{background:var(--panel2);border:1px solid var(--line2);border-radius:7px;padding:6px 13px}
+button.ghost:hover{border-color:var(--amber)}
+button.small{padding:3px 9px;font-size:11.5px}
+.logtbl,.bandtbl{width:100%;border-collapse:collapse;font:12px var(--mono)}
+.logtbl th,.bandtbl th{text-align:left;color:var(--dim);font:600 11px var(--sans);
+  padding:5px 8px;border-bottom:1px solid var(--line2)}
+.logtbl td,.bandtbl td{padding:4px 8px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+.bandtbl input{width:120px}
+.photoprev{display:grid;place-items:center;background:var(--sunk);border:1px solid var(--line2);
+  border-radius:7px;padding:11px}
+.photoprev img{max-height:210px;max-width:100%}
+
+/* ================================================================ toast */
+#toasts{position:fixed;right:16px;bottom:36px;display:flex;flex-direction:column;gap:8px;z-index:60}
+.toast{background:var(--panel);border:1px solid var(--line2);border-left:3px solid var(--amber);
+  border-radius:7px;padding:9px 15px;font-size:12.5px;box-shadow:0 7px 22px #0007;animation:sl .2s}
+.toast.ok{border-left-color:var(--green)} .toast.err{border-left-color:var(--red)}
+@keyframes sl{from{opacity:0;transform:translateX(16px)}}
+
+.trow b.warn{color:var(--amber)}
+.bbtn.dim,.sendbtn.dim{opacity:.5}
+
+/* waarschuwing onder de meters: ALC te hoog of SWR te slecht */
+.meterwaarschuwing{margin-top:8px;padding:7px 9px;border-radius:5px;
+  border:1px solid color-mix(in srgb,var(--oranje) 45%,transparent);background:color-mix(in srgb,var(--oranje) 9%,transparent);color:var(--amber2);
+  font:600 11px/1.45 var(--sans)}
+
+/* CAT-pil: oranje zolang de poort wel open is maar de set niet antwoordt */
+.pill.wacht{background:#3a2a10;border-color:#8a6520;color:var(--amber2)}
+.pill.wacht .dot{background:var(--oranje)}
+body.light .pill.wacht{background:#fdf0d8;border-color:#e0b35e;color:#8a6520}
+
+/* regel met het Auto-ALC-vinkje onder de TX-schuif */
+.srow.autoalc{display:flex;align-items:center;gap:8px;justify-content:space-between}
+.srow.autoalc label{display:flex;align-items:center;gap:6px;cursor:pointer;
+  font:600 11px var(--sans);color:var(--dim)}
+.srow.autoalc input{width:auto;margin:0}
+.srow.autoalc .sbtn{padding:3px 10px;font-size:11px}
+
+/* licentievermelding in de voettekst */
+.gpl{color:inherit;text-decoration:none;opacity:.85}
+.gpl:hover{text-decoration:underline;opacity:1}
+
+/* regeltje onder Auto-ALC: wat de regeling als laatste gedaan heeft */
+.alcinfo{margin:2px 0 4px 2px;font-size:11px;color:var(--dim);letter-spacing:.2px}
+
+/* instelronde bij de eerste start */
+.dialog.wiz{width:760px}
+.wstep{display:flex;flex-direction:column;gap:13px}
+.wintro{margin:0;font-size:12.5px;color:var(--text);line-height:1.55}
+.wsamen{font-size:12px;color:var(--dim);background:var(--panel2);border:1px solid var(--line2);
+  border-radius:7px;padding:10px 12px;line-height:1.7}
+.wsamen b{color:var(--text)}
+.dfoot #wzTerug{margin-right:auto}
+.hdrrig{font-size:11.5px;color:var(--amber);background:var(--panel2);border:1px solid var(--line2);
+  border-radius:5px;padding:3px 8px;white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+
+.dialog.smal{width:520px}
+.dfoot #rcAnders{margin-right:auto}
+/* het fotovenster voordat er een foto gekozen is */
+.photoprev{position:relative}
+.geenfoto{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:var(--dim2);font-size:12px}
+.dfoot .primary[disabled]{opacity:.45;cursor:default}
+
+/* lijst met draaiende programma's in het venster "Poort vrijmaken" */
+.proglijst { display: flex; flex-direction: column; gap: 6px; max-height: 320px; overflow: auto; }
+.proglijst .pr { display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+.proglijst .pr .nm { font-weight: 600; }
+.proglijst .pr .ti { color: var(--dim2); font-size: 12px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.proglijst .pr button { margin-left: auto; }
+.proglijst .leeg { color: var(--dim2); }
+
+/* twee voorbeelden naast elkaar in het fotovenster: links wat je koos,
+   rechts wat er werkelijk over de band gaat */
+.photorij { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.photorij .photoprev.uit img { image-rendering: pixelated; }
+.chk.mid { display: flex; align-items: center; gap: 7px; }
+
+/* bandkeuze voor de bakenronde */
+.bandkeuze { display: flex; flex-wrap: wrap; gap: 6px; }
+.bandkeuze label { display: flex; align-items: center; gap: 5px; padding: 4px 9px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--panel2); cursor: pointer; }
+.bandkeuze input { margin: 0; }
+hr.scheid { border: 0; border-top: 1px solid var(--line); margin: 16px 0 10px; }
+
+/* postbus */
+.telbal { display: inline-block; min-width: 17px; margin-left: 6px; padding: 0 5px;
+  border-radius: 999px; background: var(--oranje); color: #1a0d03; font-size: 11px;
+  font-weight: 700; text-align: center; }
+.postrij { display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); }
+.postrij .aan { font-weight: 600; min-width: 74px; }
+.postrij .tk { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.postrij .st { font-size: 12px; color: var(--dim2); white-space: nowrap; }
+.postrij.af { opacity: .6; }
+.dialog.breed { max-width: 760px; }
+
+/* paneel rechtsonder: wat er klaarstaat (postbus en baken) */
+.wachtpanel { display: flex; flex-direction: column; min-height: 0; }
+.wachtlijst { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px;
+  overflow: auto; min-height: 0; }
+.wachtlijst .wr { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.wachtlijst .wr .aan { font-weight: 600; min-width: 68px; color: var(--amber); }
+.wachtlijst .wr .tk { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wachtlijst .wr .st { font-size: 11px; color: var(--dim2); white-space: nowrap; }
+.wachtlijst .bk { display: flex; gap: 8px; font-size: 13px; color: var(--dim); }
+.wachthint { padding: 0 10px 10px; font-size: 11px; color: var(--dim2); }
+
+
+/* --- tabblad Uitleg -------------------------------------------------------
+   Het korte verhaal naast de set: koppen, een genummerde opstart en twee
+   tabellen met toetsen en storingen. Alles in dezelfde maat als de rest van
+   de instellingen, zodat het niet als een los document aanvoelt. */
+.uith{margin:4px 0 -4px;font-size:12.5px;color:var(--amber2);font-weight:650;
+  letter-spacing:.2px}
+.uitleg{margin:0;padding-left:20px;font-size:11.5px;color:var(--dim);line-height:1.6}
+.uitleg li{margin-bottom:5px}
+.uitleg li b,.note b{color:var(--text)}
+.uittbl{width:100%;border-collapse:collapse;font-size:11.5px;color:var(--dim)}
+.uittbl td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);
+  vertical-align:top;line-height:1.55}
+.uittbl tr:last-child td{border-bottom:0}
+.uittbl td:first-child{color:var(--text);white-space:nowrap;width:1%;
+  font-family:ui-monospace,Menlo,Consolas,monospace;padding-right:16px}
+.uittbl td:first-child:has(+ td){overflow-wrap:normal}
+@media(max-width:620px){
+  .uittbl td:first-child{white-space:normal;font-family:inherit}
+}
+
+
+/* =====================================================================
+   D+ — huisstijl vanaf 3.3
+   Kleuren uit het PACC-log en het Elfsteden-log: zeekaartblauw voor de
+   bediening, signaaloranje voor wat aandacht vraagt. Alle tekst-op-grond
+   paren halen minstens 4,5:1. Lettertypen staan in ui/fonts (OFL).
+   ===================================================================== */
+@font-face{font-family:"Bricolage Grotesque";src:url("fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight:200 800;font-stretch:75% 100%;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url("fonts/instrument-sans.woff2") format("woff2");
+  font-weight:400 700;font-display:swap}
+@font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");
+  font-weight:100 800;font-stretch:75% 112.5%;font-display:swap}
+
+body.dag{
+  --bg:#f4f6f8; --bg2:#eaeef2; --panel:#ffffff; --panel2:#f4f6f8; --head:#eef2f6;
+  --line:#d5dce4; --line2:#b9c4d0; --sunk:#fbfcfd;
+  --text:#1c2430; --dim:#5d6876; --dim2:#5d6876;
+  --amber:#1d5fa8; --amber2:#a34407; --accf:#1d5fa8; --oranje:#e8610c; --kopbalk:#1d5fa8;
+  --green:#1f7a3d; --red:#b3261e; --blue:#1d5fa8;
+}
+body.nacht{
+  --bg:#0d141d; --bg2:#101924; --panel:#141f2c; --panel2:#1a2736; --head:#172333;
+  --line:#24364a; --line2:#2f4660; --sunk:#0a1018;
+  --text:#e6edf5; --dim:#a3b2c4; --dim2:#8b9bb0;
+  --amber:#8dbbf0; --amber2:#f39a5c; --accf:#2f6fbd; --oranje:#f07a2e; --kopbalk:#163a66;
+  --green:#4cc27a; --red:#f0645a; --blue:#8dbbf0;
+}
+body{font-family:var(--sans);font-stretch:87.5%;font-size:13px}
+input,select,textarea{font-family:inherit}
+input:focus,select:focus,textarea:focus{border-color:var(--accf);box-shadow:0 0 0 2px color-mix(in srgb,var(--accf) 22%,transparent)}
+input[type=range],input[type=checkbox]{accent-color:var(--accf)}
+
+/* ---------- kopbalk: blauwe band met een oranje zoom eronder */
+header#top{background:var(--kopbalk);border-bottom:5px solid var(--oranje);color:#fff;padding:9px 16px;gap:18px}
+header#top .ring{border-color:var(--oranje);background:#fff;width:52px;height:52px}
+header#top .brandtxt h1{font:800 28px/1 var(--kop);font-stretch:87.5%;letter-spacing:-.015em;color:#fff}
+header#top .brandtxt h1 span{color:#ffd9a8;font-weight:600}
+header#top .brandtxt .sub{color:#dbe7f5}
+header#top .brandtxt .sub b{color:#fff;font-family:var(--mono);font-weight:600}
+header#top .brandtxt .ident{color:#bff0cf}
+.hdrfreq{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.hdrfreq .freq{font:600 40px/1 var(--mono);font-stretch:87.5%;color:#fff;padding:0;letter-spacing:-.01em;white-space:nowrap}
+.hdrfreq .freq.long{font-size:32px}
+.hdrfreq .flbl{font-size:11px;color:#dbe7f5;letter-spacing:.02em;margin-top:3px}
+header#top .hrow label{color:#dbe7f5}
+header#top .hdrrig{color:#fff;background:transparent;border-color:#ffffff80}
+header#top .pill{background:#fff;border:none;color:var(--kopbalk);border-radius:0;padding:6px 22px 6px 12px;
+  clip-path:polygon(0 0,100% 0,calc(100% - 10px) 50%,100% 100%,0 100%)}
+header#top .pill .dot{background:#1f7a3d}
+header#top .pill.off{background:transparent;color:#fff;box-shadow:inset 0 0 0 1px #ffffff80}
+header#top .pill.off .dot{background:#ffffff99}
+header#top .pill.wacht{background:#fde3cf;color:#8a3a06}
+header#top .pill.wacht .dot{background:var(--oranje)}
+header#top .hbtn{background:transparent;border-color:#ffffff80;color:#fff}
+header#top .hbtn:hover{background:#ffffff1f;border-color:#fff}
+header#top .hbtn.amber{background:var(--oranje);border-color:var(--oranje);color:#1a0d03}
+header#top .hbtn.amber.off{background:transparent;border-color:#ffffff80;color:#fff}
+.hbtn.icoon{padding:5px 8px;display:grid;place-items:center}
+.hbtn.icoon svg{width:17px;height:17px;display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.hbtn.icoon .zon{display:none}
+body.nacht .hbtn.icoon .zon{display:block} body.nacht .hbtn.icoon .maan{display:none}
+#progress{background:var(--bg)}
+#progFill.tx{background:var(--oranje)}
+
+/* ---------- panelen: koppen in Bricolage, gewone hoofdletters */
+.panel{border-radius:7px}
+body.dag .panel{box-shadow:0 1px 2px #1c24300f}
+.phead{font:700 14.5px/1.1 var(--kop);font-stretch:87.5%;letter-spacing:0;color:var(--amber);padding-bottom:8px}
+.phead i{display:none}
+.phead .hint{font-family:var(--sans);font-stretch:100%}
+.phead .sval{color:var(--text);font:600 20px/1 var(--mono);font-stretch:87.5%}
+.tag{font-stretch:87.5%}
+.freq{font-stretch:87.5%}
+.chip,.trow b,.brow,.srow,.steprow,.sigtbl,.logtbl,.bandtbl,#statusbar .clock,.vd,.chatprog{font-stretch:87.5%}
+
+/* ---------- zender: geen wijzer meer, maar het getal groot en balken met zones */
+.meterpanel .smeter{display:none}
+.meterpanel .meterkop{display:flex;align-items:baseline;gap:8px;margin:-2px 0 6px}
+#meterTijd{font-size:11px;color:var(--dim)}
+.bars{gap:5px}
+.brow{grid-template-columns:34px 1fr 50px;font-size:10.5px}
+.bbar{position:relative;height:10px;border-radius:3px;background-color:var(--sunk);
+  background-image:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),color-mix(in srgb,var(--line2) 70%,transparent) calc(10% - 1px) 10%)}
+.bbar.zswr{background-image:linear-gradient(90deg,transparent 50%,color-mix(in srgb,var(--oranje) 16%,transparent) 50%),
+  repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),color-mix(in srgb,var(--line2) 70%,transparent) calc(10% - 1px) 10%)}
+.bbar.zalc{background-image:linear-gradient(90deg,transparent 85%,color-mix(in srgb,var(--oranje) 16%,transparent) 85%),
+  repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),color-mix(in srgb,var(--line2) 70%,transparent) calc(10% - 1px) 10%)}
+.bbar.zalc::after{content:"";position:absolute;left:10%;top:-2px;bottom:-2px;width:2px;background:var(--text);opacity:.55}
+.bbar i{border-radius:2px}
+.bbar i.hot{background:var(--oranje)}
+.bars.oud .bbar i{opacity:.4}
+.bars.oud .brow b{color:var(--dim)}
+.meterwaarschuwing{border-radius:6px}
+
+/* RX-niveau: blauwe vulling over een spoor met de goede zone en de te-hoog-zone */
+.meterbar{height:10px;border-radius:3px}
+.meterbar::before{left:40%;right:25%;background:color-mix(in srgb,var(--green) 16%,transparent)}
+.meterbar::after{content:"";position:absolute;left:85%;right:0;top:0;bottom:0;background:color-mix(in srgb,var(--oranje) 18%,transparent)}
+#lvl{position:relative;z-index:1;background:var(--accf)}
+#lvl.hoog{background:var(--oranje)}
+
+/* afstemknop in de huiskleuren */
+.kring{stroke:var(--oranje)}
+.kmark{stroke:var(--accf)}
+.rxlamp{font-stretch:87.5%}
+body.dag .rxlamp{background:#e3f1e8;border-color:#9fcdb0;color:#1f7a3d}
+.rxlamp.on,body.dag .rxlamp.on{background:var(--red);border-color:var(--red);color:#fff}
+
+/* ---------- het pad: rapport per ontvangen bericht van het tegenstation */
+.padrij{display:flex;align-items:flex-end;gap:2px;height:28px;margin:6px 0 2px;padding:0 1px;
+  border-bottom:1px solid var(--line2)}
+.padrij span{flex:1;min-width:4px;border-radius:2px 2px 0 0}
+.padrij .leeg{background:var(--line);height:3px}
+.padtxt{font-size:10.5px;color:var(--dim);display:flex;justify-content:space-between;font-stretch:87.5%}
+
+/* ---------- ontvangen: een tijdlijn met punten */
+.rxtext{font:13px/1.6 var(--mono);font-stretch:87.5%;padding:7px 10px 7px 8px;
+  background:linear-gradient(var(--line),var(--line)) 14px 0/1px 100% no-repeat local,var(--sunk)}
+.rxline{position:relative;padding-left:18px}
+.rxline::before{content:"";position:absolute;left:3px;top:.62em;width:7px;height:7px;border-radius:50%;
+  background:var(--sunk);box-shadow:0 0 0 1.5px var(--line2)}
+.rxline.me::before{background:var(--blue);box-shadow:none}
+.rxline.them::before{background:var(--oranje);box-shadow:none}
+.rxline.sys::before{width:5px;height:5px;left:4px;top:.72em}
+
+/* ---------- stations en wimpels */
+.sigtbl th{font-family:var(--sans);font-stretch:100%}
+.sigtbl tr.peer td{background:color-mix(in srgb,var(--accf) 10%,transparent)}
+.sigtbl tr.peer td:first-child{box-shadow:inset 3px 0 0 var(--accf)}
+.wimpel{display:inline-block;min-width:44px;padding:1px 13px 1px 6px;font:600 11px/1.45 var(--mono);font-stretch:87.5%;
+  clip-path:polygon(0 0,100% 0,calc(100% - 7px) 50%,100% 100%,0 100%)}
+
+/* ---------- onderbalk */
+#bandRow button{font-stretch:87.5%}
+#bandRow button.on{box-shadow:inset 0 0 0 2px var(--oranje)}
+.fkeys button b{display:inline-block;color:var(--text);background:var(--panel2);border:1px solid var(--line2);
+  border-bottom-width:2px;border-radius:3px;padding:0 4px;font:600 10px/1.5 var(--mono);font-stretch:87.5%}
+#chatSend{box-shadow:inset 0 -3px 0 var(--oranje)}
+.sendrow textarea,#chatCall,.qsorow input{font-stretch:87.5%}
+#statusbar{background:var(--bg2)}
+.demobadge{color:var(--amber2)}
+
+/* ---------- vensters */
+.dhead{background:var(--kopbalk);color:#fff;border-bottom:3px solid var(--oranje)}
+.dhead h2{font:700 17px var(--kop);font-stretch:87.5%}
+.dhead .iconbtn{color:#fff}
+.dhead .iconbtn:hover{background:#ffffff26;color:#fff}
+.stab{border-top:3px solid transparent}
+.stab.active{border-top-color:var(--oranje);color:var(--amber)}
+.note{border-left:1px solid var(--line2);border-radius:7px}
+.note.proef{border-left:3px solid var(--oranje)}
+.toast{border-left-color:var(--accf)}
+.updatebalk{border-color:var(--oranje)}
+.updatebalk b{color:var(--amber2)}
+.welcome{border-color:var(--accf)}
+.uith{color:var(--amber);font-family:var(--kop);font-stretch:87.5%;font-size:14px}
+
+
+/* =====================================================================
+   D+ indeling (3.3.1): band en waterval over de volle breedte, daaronder
+   drie kolommen zonder kaders — links het pad, de verbinding en de zender,
+   in het midden het gesprek, rechts wie er gehoord wordt, de audio en de
+   postbus. Zoals het ontwerp op het canvas.
+   ===================================================================== */
+body{grid-template-rows:auto 3px minmax(0,1fr) 28px}
+.rxline.sys{font-style:normal}
+.dhead .muted{color:#dbe7f5}
+.spacer{flex:1}
+
+/* ---------- kopbalk */
+header#top{padding:14px 26px;gap:22px}
+header#top .ring{width:50px;height:50px}
+header#top .brandtxt h1{font-size:36px;line-height:.95}
+.callkaart{display:flex;flex-direction:column;line-height:1.2;border:1.5px solid #ffffff8c;border-radius:10px;
+  padding:6px 13px;color:#fff;white-space:nowrap}
+.callkaart b{font:600 15px var(--mono);font-stretch:87.5%;letter-spacing:.02em}
+.callkaart span{font-size:12px;color:#dbe7f5}
+header#top .hdrfreq{flex:1;align-items:center;text-align:center;cursor:ns-resize;user-select:none}
+header#top .hdrfreq .freq{font-size:46px;font-weight:500;letter-spacing:-.03em}
+header#top .hdrfreq .freq.long{font-size:38px}
+header#top .hdrfreq .flbl{font-size:12.5px;margin-top:7px;white-space:nowrap}
+header#top .hdrright{gap:8px}
+header#top .hrow{gap:9px;flex-wrap:nowrap}
+.hklok{font:400 14px var(--mono);font-stretch:87.5%;color:#dbe7f5;white-space:nowrap}
+.hklok b{color:#fff;font-weight:600}
+header#top .rxlamp{min-width:0;padding:4px 10px;font-size:12px;background:#ffffff1f;border:1px solid #ffffff59;color:#fff}
+header#top .rxlamp.on{background:var(--red);border-color:#fff}
+header#top .hbtn{border-radius:8px;padding:7px 13px;font-size:13px;border-width:1.5px}
+header#top .hbtn.icoon{padding:6px 8px}
+header#top .pill{white-space:nowrap;flex:none;font-size:12px}
+.verbwimpel{background:#fff;color:var(--kopbalk);font-weight:700;font-size:13px;padding:5px 26px 5px 12px;white-space:nowrap;
+  clip-path:polygon(0 0,100% 0,calc(100% - 12px) 50%,100% 100%,0 100%)}
+
+/* ---------- werkblad */
+main{display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto clamp(130px,27vh,270px) auto minmax(0,1fr);
+  gap:7px;padding:12px 26px 10px;min-height:0;overflow:hidden}
+h2.kop{display:flex;align-items:baseline;gap:10px;margin:0;font:700 19px/1.15 var(--kop);font-stretch:87.5%;
+  color:var(--amber);white-space:nowrap;min-width:0}
+h2.kop .hint{font:400 12px var(--sans);color:var(--dim)}
+h2.kop .sbtn,h2.kop .dot{align-self:center}
+h2.kop #meterTijd{font:400 12px var(--sans);color:var(--dim)}
+
+/* band als tabbladen */
+.bandkop{display:flex;align-items:flex-end;gap:2px;min-width:0}
+.bandkop h2.kop{font-size:17px;margin-right:12px;padding-bottom:6px}
+.bandtabs{display:flex;flex-wrap:wrap;gap:0}
+#bandRow.bandtabs button{border:none;border-radius:0;background:transparent;color:var(--dim);
+  padding:6px 9px;border-bottom:3px solid transparent;font:500 12.5px var(--mono);font-stretch:87.5%;box-shadow:none}
+#bandRow.bandtabs button:hover{color:var(--text);border-bottom-color:var(--line2)}
+#bandRow.bandtabs button.on{background:transparent;color:var(--text);font-weight:700;border-bottom-color:var(--oranje);box-shadow:none}
+.schuif{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--dim);padding-bottom:6px;margin-left:14px}
+.schuif input{width:96px}
+
+/* balk met afstemmen en breedte */
+.wfbalk{display:flex;align-items:center;gap:7px;font-size:12px;min-width:0;flex-wrap:wrap}
+.wfbalk .scheid{width:1px;height:18px;background:var(--line2);margin:0 4px}
+.wfbalk #qsyKHz{width:64px}
+.wfbalk .steprow{font-size:12.5px;gap:5px}
+.wfbalk .steprow .sbtn{padding:1px 8px;font-size:13px}
+.wfbalk .seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.wfbalk .seg button{padding:3px 11px;font-size:11.5px;font-weight:600;color:var(--dim);border-right:1px solid var(--line2)}
+.wfbalk .seg button:last-child{border-right:none}
+.wfbalk .seg button.on{background:var(--accf);color:#fff}
+
+/* de waterval: altijd donker, met afgeronde hoeken */
+#wfWrap{border:none;border-radius:12px;background:#0b1a33;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#wfWrap #spec{border-bottom:1px solid #1d3558;height:46px}
+.wflegenda{display:flex;align-items:center;gap:11px;font-size:12px;color:var(--dim);white-space:nowrap;min-width:0;overflow:hidden}
+.schaalbalk{width:300px;flex:none;height:8px;border-radius:4px;
+  background:linear-gradient(90deg,#0b1a33,#1d5fa8 17%,#6a54b8 34%,#b9478e 50%,#e8610c 67%,#f6a531 84%,#fdf0b8)}
+body.nacht .schaalbalk{box-shadow:0 0 0 1px var(--line2)}
+.wflegenda .uitleg1{color:var(--text)}
+
+/* drie kolommen */
+.werk{display:grid;grid-template-columns:280px minmax(0,1fr) 310px;gap:26px;min-height:0;padding-top:8px}
+.kolom{display:flex;flex-direction:column;gap:16px;min-height:0;min-width:0;overflow-y:auto;overflow-x:hidden;padding-right:2px}
+.kolom.midden{overflow:hidden;gap:10px;padding-right:0}
+.blok{display:flex;flex-direction:column;gap:7px;min-width:0}
+
+/* het pad */
+.padrij{height:56px;gap:5px;margin:2px 0 0;padding:0 2px;border-bottom:1.5px solid var(--line2)}
+.padrij span{border-radius:3px 3px 0 0}
+.padrij span.nu{box-shadow:0 0 0 2px var(--accf)}
+.padtxt{display:block;font-size:12px;color:var(--dim);font-stretch:100%}
+
+/* verbinding */
+.tools .trow{font-size:13px;padding:1px 0}
+.tools .trow span{color:var(--dim)}
+.tools .trow b{font:500 13px var(--mono);font-stretch:87.5%;color:var(--text)}
+.tools .trow2{margin-top:6px}
+.tools .sbtn{border-radius:8px;padding:6px 10px;font-size:12.5px}
+
+/* zender */
+.meterpanel .bars{gap:9px}
+.meterpanel .brow{grid-template-columns:38px minmax(0,1fr) 52px;gap:10px;font:13px var(--sans);color:var(--dim)}
+.meterpanel .brow b{font:600 12.5px var(--mono);font-stretch:87.5%;color:var(--text)}
+.meterpanel .bbar{height:8px;border:none;border-radius:4px;overflow:visible;background:color-mix(in srgb,var(--line) 70%,var(--panel));background-image:none}
+body.nacht .meterpanel .bbar{background:var(--panel2)}
+.meterpanel .bbar i{border-radius:4px}
+.meterpanel .bbar.zswr{background-image:linear-gradient(90deg,transparent 50%,color-mix(in srgb,var(--oranje) 22%,transparent) 50%)}
+.meterpanel .bbar.zalc{background-image:linear-gradient(90deg,transparent 85%,color-mix(in srgb,var(--oranje) 22%,transparent) 85%)}
+.meterpanel .bbar.zalc::after{background:var(--oranje);opacity:1;top:-3px;bottom:-3px}
+.metervoet{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--dim)}
+.metervoet .vd{margin:0;font-size:12px}
+
+/* het gesprek: een tijdlijn, naam en tijd boven, de tekst eronder */
+.kolom.midden #chatLog.rxtext{flex:1;min-height:60px;border:none;border-radius:0;padding:4px 4px 4px 26px;
+  font:15.5px/1.45 var(--sans);font-stretch:100%;cursor:text;
+  background:linear-gradient(var(--line),var(--line)) 6px 0/2px 100% no-repeat local,transparent}
+#chatLog .rxline{padding:0 0 13px 0;position:relative}
+#chatLog .rxline::before{left:-25px;top:4px;width:12px;height:12px;box-shadow:0 0 0 2px var(--bg)}
+#chatLog .rxline.me::before{background:var(--accf)}
+#chatLog .rxline.them::before{background:#f6a531}
+#chatLog .rk{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+#chatLog .rk .c{font:700 12.5px var(--mono);font-stretch:87.5%;text-decoration:none}
+#chatLog .rk .c:hover{text-decoration:underline}
+#chatLog .rxline.me .c{color:var(--amber)}
+#chatLog .rxline.them .c{color:var(--amber2)}
+#chatLog .rk .t,#chatLog .rk .st{font:400 11.5px var(--mono);font-stretch:87.5%;color:var(--dim)}
+#chatLog .rk .st.ok{color:var(--green)}
+#chatLog .m{color:var(--text);margin-top:2px}
+#chatLog .rxline.me .m{color:var(--text)}
+#chatLog .rxline.sys{font-size:12.5px;color:var(--dim);padding-bottom:8px}
+#chatLog .rxline.sys::before{left:-22px;top:6px;width:6px;height:6px;background:var(--line2);box-shadow:0 0 0 2px var(--bg)}
+#chatLog .rxline.sys .t{font:11.5px var(--mono);font-stretch:87.5%;color:var(--dim);margin-right:6px}
+#chatLog .rxthumb{margin-top:4px}
+
+.verbindrij{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.verbindrij #chatCall{width:118px;font:700 13px var(--mono);font-stretch:87.5%;text-transform:uppercase}
+.verbindrij .qsorow{display:flex;align-items:center;gap:6px}
+.verbindrij .qsorow input{background:var(--sunk);font:600 12px var(--mono);font-stretch:87.5%;width:72px}
+.verbindrij .qsorow input.w60{width:56px}
+.verbindrij .lbl{font-size:12px}
+
+/* functietoetsen: twee regels, als een toets */
+.kolom.midden .fkeys{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:7px}
+.kolom.midden .fkeys button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;
+  background:var(--panel);border:1px solid var(--line2);border-bottom-width:3px;border-radius:8px;padding:5px 8px;color:var(--text)}
+.kolom.midden .fkeys button:hover{border-color:var(--oranje)}
+.kolom.midden .fkeys button:active{transform:translateY(1px);border-bottom-width:2px}
+.fkeys .fk{font:600 10.5px var(--mono);font-stretch:87.5%;color:var(--dim);white-space:nowrap}
+.fkeys .fn{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+.kolom.midden .sendrow{display:flex;gap:9px}
+.kolom.midden .sendrow textarea{flex:1;min-height:46px;max-height:46px;font:15.5px var(--sans);font-stretch:100%;
+  border:2px solid var(--accf);border-radius:10px;padding:11px 14px;background:var(--panel)}
+.kolom.midden .sendrow .bbtn{border-radius:10px;padding:0 15px;border:1.5px solid var(--accf);color:var(--amber);background:var(--panel);font-weight:600}
+.kolom.midden .sendrow #chatSend{background:var(--accf);color:#fff;border:none;padding:0 26px;font-weight:700;font-size:15.5px}
+.kolom.midden .sendrow #chatProef{border-color:var(--line2);color:var(--dim)}
+
+/* gehoord: kaartjes met een wimpel */
+.gehoord{display:flex;flex-direction:column;gap:7px}
+.hrd{display:flex;align-items:center;gap:10px;background:var(--panel);border-radius:10px;padding:7px 12px;cursor:pointer;min-width:0}
+body.dag .hrd{box-shadow:0 1px 2px #1c24300d}
+.hrd:hover{box-shadow:0 0 0 1.5px var(--line2)}
+.hrd.peer{box-shadow:0 0 0 1.5px var(--accf)}
+.hrd .wimpel{min-width:0;font:700 12px/1.5 var(--mono);font-stretch:87.5%;padding:2px 17px 2px 8px;
+  clip-path:polygon(0 0,100% 0,calc(100% - 8px) 50%,100% 100%,0 100%)}
+.hrd .call{font:600 13px var(--mono);font-stretch:87.5%;color:var(--text)}
+.hrd .plek{font:12px var(--mono);font-stretch:87.5%;color:var(--dim);white-space:nowrap}
+.hrd .ago{font-size:11px;color:var(--dim);min-width:28px;text-align:right}
+.sigpanel .empty{padding:10px 0;text-align:left}
+
+/* audio */
+.audio .arij{display:flex;align-items:baseline;gap:10px;font-size:13px;color:var(--dim)}
+.audio .arij b{font:600 13px var(--mono);font-stretch:87.5%;color:var(--text)}
+.audio .arij .sval{color:var(--amber)}
+.audio .meterbar{height:10px;border:none;border-radius:5px;
+  background:linear-gradient(90deg,color-mix(in srgb,var(--line) 70%,var(--panel)) 0 70%,color-mix(in srgb,var(--oranje) 20%,transparent) 70% 85%,color-mix(in srgb,var(--oranje) 45%,transparent) 85%)}
+body.nacht .audio .meterbar{background:linear-gradient(90deg,var(--panel2) 0 70%,#f07a2e33 70% 85%,#f07a2e66 85%)}
+.audio .meterbar::before,.audio .meterbar::after{display:none}
+.audio #lvl{border-radius:5px}
+.lvlschaal{position:relative;height:14px;font:10.5px var(--mono);font-stretch:87.5%;color:var(--dim)}
+.lvlschaal span{position:absolute;left:0;transform:translateX(-50%)}
+.lvlschaal span:first-child{transform:none}
+.lvlschaal span:last-child{transform:translateX(-100%)}
+.audio .srow{grid-template-columns:56px 1fr 46px;font:13px var(--sans);color:var(--dim)}
+.audio .srow b{font:600 13px var(--mono);font-stretch:87.5%}
+.audio .srow.autoalc{display:flex;gap:10px}
+.audio .srow.autoalc label{font:600 13.5px var(--sans);color:var(--text)}
+.audio .alcdoel{flex:1;font-size:12px;color:var(--dim)}
+.audio .srow.autoalc .sbtn{border:1.5px solid var(--accf);color:var(--amber);background:var(--panel);border-radius:8px;padding:5px 12px;font-size:13px}
+
+/* staat klaar */
+.wachtpanel .wachthint{padding:0;font-size:13px;line-height:1.5;color:var(--dim)}
+.wachtpanel .sbtn,.sigpanel .sbtn,h2.kop #btnClearRx{border-radius:7px;font-family:var(--sans)}
+
+/* statusbalk */
+#statusbar{padding:0 26px;font-size:12px;border-top:1px solid var(--line)}
+#statusbar .maker{color:var(--amber)}
+
+/* ---------- smallere vensters */
+@media (max-width:1320px){
+  .werk{grid-template-columns:250px minmax(0,1fr) 280px;gap:20px}
+  header#top .hdrfreq .freq{font-size:38px}
+  .callkaart{display:none}
+  .wflegenda .uitleg1{display:none}
+}
+@media (max-width:1180px){
+  #hdrRig,.hklok{display:none}
+  header#top .brandtxt h1{font-size:28px}
+  .kolom.midden .fkeys{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .schuif input{width:70px}
+}
+@media (min-width:1051px) and (max-height:820px){
+  header#top{padding:8px 22px}
+  header#top .hdrfreq .freq{font-size:34px}
+  header#top .hdrfreq .flbl{margin-top:3px}
+  main{grid-template-rows:auto auto clamp(110px,22vh,200px) auto minmax(0,1fr);padding-top:8px}
+  .wflegenda{display:none}
+  main{grid-template-rows:auto auto clamp(110px,22vh,200px) minmax(0,1fr)}
+  .fkeys .fk{display:none}
+}
+/* Tot 1050 px: één kolom, en het blad mag schuiven. Eerst het gesprek,
+   dan wie er gehoord wordt en de audio, en onderaan de verbinding en de zender. */
+@media (max-width:1050px){
+  html,body{height:auto;min-height:100%}
+  body{grid-template-rows:auto 3px auto auto;overflow-y:auto;overflow-x:hidden}
+  main{grid-template-rows:auto auto 220px auto auto;overflow:visible;padding:10px 14px}
+  .werk{grid-template-columns:minmax(0,1fr);gap:18px}
+  .kolom{overflow:visible}
+  .kolom.midden{order:1}
+  .kolom.rechts{order:2}
+  .kolom.links{order:3}
+  .kolom.midden #chatLog.rxtext{min-height:280px;max-height:60vh}
+  .kolom.midden .sendrow{position:sticky;bottom:0;background:var(--bg);padding:6px 0;z-index:6}
+  header#top{flex-wrap:wrap;gap:10px 16px;padding:10px 14px}
+  header#top .hdrright{align-items:flex-start}
+  .wflegenda .schaalbalk{width:160px}
+}
+@media (max-width:620px){
+  header#top .ring{width:34px;height:34px}
+  header#top .brandtxt h1{font-size:21px}
+  header#top .hdrfreq{order:2;flex:1 1 auto;align-items:flex-end;text-align:right}
+  header#top .hdrfreq .freq{font-size:24px}
+  header#top .hdrfreq .flbl{display:none}
+  header#top .hdrright{order:3;width:100%}
+  header#top .hrow{overflow-x:auto;scrollbar-width:none;max-width:100%}
+  header#top .hrow::-webkit-scrollbar{display:none}
+  .schuif{margin-left:6px}
+  .schuif input{width:56px}
+  .bandkop{flex-wrap:wrap}
+  .bandkop h2.kop{display:none}
+  main{grid-template-rows:auto auto 170px auto auto}
+  .wflegenda{display:none}
+  .verbindrij .qsorow{flex-wrap:wrap}
+  .kolom.midden .sendrow{flex-wrap:wrap}
+  .kolom.midden .sendrow textarea{flex:1 1 100%}
+  .kolom.midden .sendrow .bbtn{padding:9px 14px}
+  #statusbar .muted{display:none}
+  .dialog{width:calc(100vw - 14px);max-width:none;max-height:calc(100vh - 14px)}
+  .tabs{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .stab{white-space:nowrap;padding:6px 11px}
+  .sbody{padding:13px}
+  .grid2,.grid3{grid-template-columns:minmax(0,1fr)}
+  .macrorij{grid-template-columns:34px 92px minmax(0,1fr);gap:5px}
+}
+/* bijgesteld na de eerste proef */
+#bandRow.bandtabs button.on::after{content:" m"}
+#bandRow.bandtabs button[data-b$="cm"].on::after{content:""}
+.kolom{scrollbar-width:thin;scrollbar-color:var(--line2) transparent;gap:13px}
+.blok{gap:5px}
+.padrij{height:46px}
+.tools .trow{font-size:12.5px;padding:0}
+.tools .trow b{font-size:12.5px}
+.meterpanel .bars{gap:7px}
+@media (min-width:1051px) and (max-height:960px){
+  .tools .trow:has(#chatBw),.tools .trow:has(#mySnrTxt){display:none}
+  .wachtpanel .wachthint{font-size:12px}
+}
+#bandRow.bandtabs{display:flex;grid-template-columns:none;flex-wrap:wrap}
+main{grid-template-rows:auto auto clamp(130px,24vh,270px) auto minmax(0,1fr)}
+.werk{padding-top:4px}
+/* de frequentie in de kopbalk is altijd wit; body.light .freq (van het oude
+   lichte thema) maakte hem in de dagstand donker */
+header#top .hdrfreq .freq{color:#fff}
+/* Een uitgeschakelde of grijze status (demo, geen CAT) is een gewone knop met
+   een rand rondom. De zwaluwstaart blijft voor de gevulde wimpels: dan is er
+   echt iets verbonden. */
+header#top .pill.off{clip-path:none;border-radius:8px;padding:6px 12px;background:transparent;
+  box-shadow:none;border:1.5px solid #ffffff80;color:#fff}
+.hrd .plek{overflow:hidden;text-overflow:ellipsis}
+/* kaartje bij Gehoord: roepnaam boven, locator, afstand en toon eronder */
+.hrd .hwie{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.hrd .hwie .plek{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hrd .ago{align-self:flex-start;margin-top:2px}
+
+/* een band die de transceiver weigerde (NG op de frequentie) */
+#bandRow.bandtabs button.niet{opacity:.45;text-decoration:line-through;text-decoration-color:var(--oranje)}
+
+/* vermogen van de set en uitleg onder de schuiven */
+.rfuitleg{font-size:11.5px;color:var(--dim2);line-height:1.4;margin:2px 0 6px}
+.rfrij input[type=range]{accent-color:var(--oranje)}
+
+/* knop beeldvullend: vergroten of verkleinen */
+.hbtn.icoon .klein{display:none}
+body.vol .hbtn.icoon .groot{display:none} body.vol .hbtn.icoon .klein{display:block}
+
+/* bijwerken vanuit de updatebalk */
+.updatebalk .bijstand{font-size:12.5px;opacity:.9}
+.updatebalk .bijstand:empty{display:none}
+.updatebalk{max-width:min(640px,calc(100vw - 28px))}
+.updatebalk #btnBijwerken{flex:0 0 auto;background:var(--accf);color:#fff;border:0;border-radius:7px;
+  padding:6px 12px;font-weight:700;font-size:12px;white-space:nowrap;cursor:pointer}
+.updatebalk #btnBijwerken:hover{filter:brightness(1.1)}
+.updatebalk #btnBijwerken.hidden{display:none}

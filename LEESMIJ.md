@@ -1,0 +1,85 @@
+# KOGGE Chat — bèta
+
+> **⚠ BÈTA.** KOGGE Chat werkt en wordt in de lucht gebruikt, maar is nog in de testfase.
+> Meld wat je tegenkomt (zie [Terugmelden](#terugmelden)). Alleen de Icom IC-7300 en IC-9700
+> zijn met een echte set beproefd.
+
+**KOGGE Chat** is een nieuwe smalbandige digimode waarmee twee stations vrije tekst uitwisselen,
+zoals een berichtendienst op je telefoon — op HF en even goed op VHF en UHF. Het is een
+**volledig eigen ontwerp en geen vork** van een bestaand programma.
+
+![KOGGE Chat in de dagstand, verbonden met een (gesimuleerd) station](docs/images/main.png)
+
+English: [README.md](README.md) · Website: [koggemode.org](https://koggemode.org)
+
+## Installeren
+
+**Nodig:** Windows 10 of 11 (64-bit), Edge of Chrome, de USB-audio van je set of een geluidskaart,
+eventueel een CAT-verbinding.
+
+1. Download `KOGGE-Chat-Setup-3.4.3.exe` bij **[Releases](../../releases)**.
+2. *(Optioneel)* controleer het bestand in PowerShell met
+   `Get-FileHash .\KOGGE-Chat-Setup-3.4.3.exe -Algorithm SHA256` en vergelijk met de SHA-256 bij de release.
+3. Dubbelklik op het installatiebestand.
+4. Toont Windows **"Uw pc is beveiligd"** (SmartScreen)? Het installatieprogramma is nog niet
+   digitaal ondertekend; dat wordt geregeld. Klik op **Meer info** en daarna **Toch uitvoeren**.
+   <!-- ![SmartScreen: Meer info](docs/images/install-1-smartscreen.png) -->
+   <!-- ![SmartScreen: Toch uitvoeren](docs/images/install-2-runanyway.png) -->
+5. Sta wijzigingen toe (UAC). Het programma komt in `C:\Program Files\KOGGE Chat`.
+6. Volg de stappen: *Welkom → Licentie (MIT) → Map → Installeren → Voltooien*.
+   <!-- ![Welkomstscherm](docs/images/install-3-welcome.png) -->
+   <!-- ![Installatie voltooid](docs/images/install-4-finish.png) -->
+7. Start **KOGGE Chat** via het Startmenu of het bureaublad.
+
+Verwijderen: *Instellingen → Apps → KOGGE Chat → Verwijderen*. Instellingen en logboek blijven in
+`%APPDATA%\KOGGEChat` staan.
+
+## Eerste start
+
+Een korte wizard vraagt om **roepnaam en locator**, de **set** (model en COM-poort, of geen CAT met
+PTT via VOX, RTS of DTR) en de **audio** (in- en uitgang van de set).
+
+Op de set: **USB-D / DATA**, filter minstens 2,4 kHz, spraakprocessor en equalizer uit. Het
+vermogen stel je in met PWR op de set; *Auto-ALC* houdt het audioniveau goed.
+
+Kies **demo-modus** om zonder set te oefenen: er gaat niets de lucht in, en een gesimuleerd
+station roept CQ. Bovenin staat altijd **LIVE** of **DEMO**.
+
+**Waar in de band:** de smalbandige digisegmenten met 500 Hz, o.a. 3580–3590, 10140–10150 en
+14070–14089 kHz; op 2 m 144,150–144,400 en op 70 cm 432,000–432,100 MHz. Niet in de 200 Hz-segmenten
+voor CW. Controleer altijd het bandplan en je vergunningsvoorwaarden.
+
+## Plaatjes
+
+| Dag | Nacht |
+|---|---|
+| ![Dag](docs/images/main.png) | ![Nacht](docs/images/night.png) |
+
+![Instellingen](docs/images/settings.png)
+
+## Een nieuwe mode, geen vork
+
+KOGGE Chat is vanaf nul ontworpen en geschreven door Richard A. Hendriksen, PD3RAH. **Er is geen
+code, tabel of protocol gebruikt uit WSJT-X (FT8/FT4/JS8), VARA, VarAC, Fldigi of een ander
+bestaand programma.** Het hele modem staat in `modem/`, in Go met alleen de standaardbibliotheek.
+
+- **Modulatie:** 4-FSK, drie profielen: CHAT-W 480 Hz, CHAT-M 300 Hz, CHAT-N 187,5 Hz.
+- **Synchronisatie:** eigen preamble van 48 symbolen, zoeken over de hele doorlaat, geen klok.
+- **Foutcorrectie:** polar codes met CRC-ondersteunde lijstdecodering op symboolniveau (Q=4).
+- **Protocol:** CQ, verbinden, bevestiging mee in elke burst, alleen ontbrekende blokken herhalen,
+  adaptieve snelheid in zeven niveaus.
+- **Tekst:** eigen compressie (LZ77 met amateurwoordenboek + rekencoder), ±3,1 bit per teken.
+- **Gevoeligheid:** tot ongeveer −10 dB (CHAT-W) en −14 dB (CHAT-N) in 2500 Hz.
+
+De volledige specificatie: [docs/SPEC.md](docs/SPEC.md) · [docs/SPEC-EN.md](docs/SPEC-EN.md).
+
+## Terugmelden
+
+- **Fouten en ideeën:** open een [issue](../../issues) met versie, set, Windows-versie en zo
+  mogelijk `kogge.log` uit `%APPDATA%\KOGGEChat`.
+- **E-mail:** feedback@koggemode.org
+- **In het programma:** *Instellingen → Feedback*.
+
+## Licentie
+
+MIT — © 2026 Richard A. Hendriksen, PD3RAH.
