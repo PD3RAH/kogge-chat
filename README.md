@@ -49,10 +49,12 @@ as an app window), a sound card or the radio's USB audio, and optionally a CAT c
    ```
    The result must match the SHA-256 published with the release.
 3. Double-click the installer.
-4. **Windows SmartScreen** may show (screenshots from a Dutch Windows) *"Windows protected your PC"*. The installer is not yet
+4. **Windows SmartScreen** may show *"Windows protected your PC"*. The installer is not yet
    code-signed (signing is being arranged). Click **More info**, then **Run anyway**.
-   ![SmartScreen: More info](docs/images/install-1-smartscreen.png)
-   ![SmartScreen: Run anyway](docs/images/install-2-runanyway.png)
+   ![SmartScreen: More info](docs/images/install-1-smartscreen-en.png)
+   ![SmartScreen: Run anyway](docs/images/install-2-runanyway-en.png)
+
+   <sub>The two SmartScreen pictures are drawn after the English Windows dialog; the installer pictures below are screenshots from a Dutch Windows.</sub>
 5. Allow the installer to make changes (UAC prompt) — it installs to `C:\Program Files\KOGGE Chat`.
 6. Follow the steps: *Welcome → Licence (MIT) → Folder → Install*. The installer asks for your language first
    (English, Nederlands, Deutsch, Français, Español); the screenshots below are from the Dutch version.
