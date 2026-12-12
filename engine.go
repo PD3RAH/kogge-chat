@@ -148,7 +148,7 @@ func (e *Engine) applyConfig() {
 	_ = e.cfg.normalise()
 	e.zetTaalKopie(e.cfg.Taal)
 	if e.melder != nil {
-		e.melder.Zet(e.cfg.Melden, e.cfg.MeldURL, e.cfg.MeldSleutel)
+		e.melder.Zet(e.cfg.Melden && !e.cfg.DemoMode, e.cfg.MeldURL, e.cfg.MeldSleutel) // in de demo gaat er niets naar de kaart
 	}
 	if e.gt != nil {
 		e.gt.Zet(e.cfg.GTAan, e.cfg.GTHost, e.cfg.GTPoort, e.cfg.GTMode)
