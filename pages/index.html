@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KOGGE Chat — a new narrowband chat mode for amateur radio</title>
+<meta name="description" content="KOGGE Chat (beta): free, open-source keyboard-to-keyboard digital mode for radio amateurs on HF, VHF and UHF. 480/300/187.5 Hz wide, down to −14 dB SNR. Original design, not a fork.">
+<meta property="og:title" content="KOGGE Chat — a new narrowband chat mode for amateur radio">
+<meta property="og:description" content="Free-text chat between two stations on HF, VHF and UHF. 4-FSK, polar codes, down to −14 dB SNR. Open source, beta.">
+<meta property="og:image" content="images/main.png">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url("fonts/bricolage-grotesque.woff2") format("woff2");font-weight:200 800;font-stretch:75% 100%;font-display:swap}
+@font-face{font-family:"Instrument Sans";src:url("fonts/instrument-sans.woff2") format("woff2");font-weight:400 700;font-display:swap}
+@font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");font-weight:100 800;font-stretch:75% 112.5%;font-display:swap}
+:root{--blauw:#1d5fa8;--oranje:#e8610c;--inkt:#16202c;--dim:#55606e;--lijn:#dfe5ec;--vlak:#f4f6f9;--wit:#fff;
+  --kop:"Bricolage Grotesque",system-ui,sans-serif;--tekst:"Instrument Sans",system-ui,sans-serif;--mono:"Martian Mono",ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.6 var(--tekst);color:var(--inkt);background:var(--wit)}
+a{color:var(--blauw)}
+.w{max-width:1080px;margin:0 auto;padding:0 22px}
+header{background:var(--blauw);color:#fff;border-bottom:4px solid var(--oranje)}
+.balk{display:flex;align-items:center;gap:12px;padding:14px 0}
+.balk img{width:40px;height:40px}
+.balk b{font:700 22px/1 var(--kop);letter-spacing:.2px}
+.balk b span{color:#ffb27a}
+.balk nav{margin-left:auto;display:flex;gap:18px;flex-wrap:wrap}
+.balk nav a{color:#fff;text-decoration:none;font-weight:600;font-size:15px;opacity:.9}
+.balk nav a:hover{opacity:1;text-decoration:underline}
+.held{padding:46px 0 34px;display:grid;grid-template-columns:1.05fr 1fr;gap:38px;align-items:center}
+.beta{display:inline-block;background:#fff3e8;color:#a34407;border:1px solid #f3c39b;border-radius:99px;padding:3px 12px;font:600 13px var(--tekst);letter-spacing:.3px}
+h1{font:800 clamp(34px,5vw,52px)/1.05 var(--kop);font-stretch:87.5%;margin:14px 0 14px;color:var(--inkt)}
+h1 em{font-style:normal;color:var(--blauw)}
+.lead{font-size:18.5px;color:#2f3a47;margin:0 0 22px}
+.knoppen{display:flex;gap:12px;flex-wrap:wrap}
+.knop{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:10px;font-weight:700;text-decoration:none;border:2px solid var(--blauw)}
+.knop.hoofd{background:var(--oranje);border-color:var(--oranje);color:#fff;box-shadow:0 3px 0 #a34407}
+.knop.hoofd:hover{background:#d4560a}
+.knop.twee{color:var(--blauw);background:#fff}
+.klein{font-size:13.5px;color:var(--dim);margin-top:12px}
+.schot{border-radius:12px;overflow:hidden;box-shadow:0 18px 50px rgba(20,40,70,.22),0 0 0 1px rgba(0,0,0,.06)}
+.schot img{display:block;width:100%;height:auto}
+section{padding:46px 0;border-top:1px solid var(--lijn)}
+section.grijs{background:var(--vlak)}
+h2{font:800 30px/1.15 var(--kop);font-stretch:87.5%;margin:0 0 8px}
+.sub{color:var(--dim);margin:0 0 26px;max-width:720px}
+.kaarten{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.kaart{background:#fff;border:1px solid var(--lijn);border-radius:12px;padding:18px 18px 14px}
+.kaart b{display:block;font:700 17px var(--kop);margin-bottom:4px}
+.kaart p{margin:0;color:#3a4552;font-size:15px}
+table{border-collapse:collapse;width:100%;font-size:15px;background:#fff;border:1px solid var(--lijn);border-radius:10px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--lijn)}
+th{background:#eef2f7;font-weight:700}
+td.m,code{font-family:var(--mono);font-stretch:87.5%;font-size:13.5px}
+pre{background:#16202c;color:#e8eef5;border-radius:10px;padding:14px 16px;overflow:auto;font:13px/1.55 var(--mono);font-stretch:87.5%}
+.twee{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+ol.stappen{padding-left:20px;margin:0}
+ol.stappen li{margin:0 0 10px}
+.galerij{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.galerij img{width:100%;height:auto;display:block}
+.galerij figure{margin:0}
+.galerij figcaption{font-size:13px;color:var(--dim);text-align:center;margin-top:4px}
+.let{background:#fff8ec;border:1.5px solid #e8a44d;border-radius:12px;padding:14px 18px;color:#3a2a10}
+.let b{color:#7a5600}
+footer{background:#16202c;color:#c4cdd8;padding:26px 0;font-size:14px}
+footer a{color:#fff}
+footer .w{display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between}
+@media (max-width:860px){.held,.twee{grid-template-columns:1fr}.kaarten,.galerij{grid-template-columns:1fr 1fr}.balk nav{display:none}}
+@media (max-width:540px){.kaarten,.galerij{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="w balk">
+    <img src="logo.svg" alt="">
+    <b>KOGGE <span>Chat</span></b>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#technical">Technical</a>
+      <a href="#manual">Manual</a>
+      <a href="https://github.com/PD3RAH/kogge-chat">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="w held">
+  <div>
+    <span class="beta">PUBLIC BETA · v3.4.7</span>
+    <h1>Keyboard-to-keyboard chat, <em>over the air</em>.</h1>
+    <p class="lead">KOGGE Chat is a new narrowband digital mode for radio amateurs: you type, the other
+      station reads, the reply comes back — on HF, VHF and UHF. Free, open source, and designed
+      from scratch.</p>
+    <div class="knoppen">
+      <a class="knop hoofd" href="https://github.com/PD3RAH/kogge-chat/releases">⬇ Download for Windows</a>
+      <a class="knop twee" href="https://github.com/PD3RAH/kogge-chat">View source</a>
+    </div>
+    <p class="klein">Windows 10/11 · MIT licence · installer and manual in English, Nederlands, Deutsch,
+      Français and Español</p>
+  </div>
+  <div class="schot"><img src="images/main.png" width="1600" height="940"
+    alt="KOGGE Chat main window: waterfall, conversation with a demo station, list of heard stations"></div>
+</div>
+
+<section id="features" class="grijs">
+  <div class="w">
+    <h2>What it does</h2>
+    <p class="sub">A real conversation instead of exchanging reports: KOGGE Chat delivers free text
+      reliably, also when the band is poor.</p>
+    <div class="kaarten">
+      <div class="kaart"><b>No clock, no time slots</b><p>Transmit when you have something to say. The program checks that the channel is free first.</p></div>
+      <div class="kaart"><b>Narrow</b><p>480, 300 or 187.5 Hz — inside the 500 Hz IARU limit for narrowband digital modes, and far below the FCC's 2.8 kHz.</p></div>
+      <div class="kaart"><b>Weak signals</b><p>Decodes down to about −14 dB SNR (narrow, 2500 Hz). When conditions drop, the link slows down instead of breaking.</p></div>
+      <div class="kaart"><b>Delivered ✓</b><p>Every message shows when the other station has all of it. Only missing blocks are repeated.</p></div>
+      <div class="kaart"><b>No tuning</b><p>The receiver searches the whole 250–2500 Hz passband and stays on the other station's audio frequency.</p></div>
+      <div class="kaart"><b>CAT for almost every radio</b><p>Icom CI-V, Yaesu, Kenwood, Elecraft, FlexRadio and Xiegu directly; practically any other radio through Hamlib.</p></div>
+      <div class="kaart"><b>Auto-ALC</b><p>Finds the right audio drive for you. Power stays on the radio's RF PWR knob.</p></div>
+      <div class="kaart"><b>Log and mailbox</b><p>ADIF log, optional eQSL/QRZ upload, and a mailbox that delivers a message as soon as a station appears.</p></div>
+      <div class="kaart"><b>Demo mode</b><p>A simulated station that really speaks KOGGE Chat — try everything without a radio.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="w twee">
+    <div>
+      <h2>Install</h2>
+      <ol class="stappen">
+        <li>Download <code>KOGGE-Chat-Setup-3.4.7.exe</code> from the
+          <a href="https://github.com/PD3RAH/kogge-chat/releases">releases page</a>.</li>
+        <li>Optional: check it in PowerShell with <code>Get-FileHash</code> and compare the SHA-256 with the release page.</li>
+        <li>The installer is not code-signed, so Windows SmartScreen will warn you: click
+          <b>More info</b>, then <b>Run anyway</b>.</li>
+        <li>Choose your language and follow the steps. Start KOGGE Chat from the Start menu.</li>
+        <li>A short wizard asks for your call sign, locator, radio and audio. No radio at hand? Choose
+          <b>demo mode</b>.</li>
+      </ol>
+      <p class="klein">On the radio: USB-D / DATA mode, filter at least 2.4 kHz, speech processor and
+        equaliser off.</p>
+    </div>
+    <div class="let">
+      <b>Beta — please read.</b> KOGGE Chat works and is used on the air, but it is still being
+      tested. So far only the Icom IC-7300 and IC-9700 have been tested on a real radio. Reports from
+      other rigs are exactly what is needed: please open an
+      <a href="https://github.com/PD3RAH/kogge-chat/issues">issue on GitHub</a> or write to
+      feedback@koggemode.org.
+    </div>
+  </div>
+</section>
+
+<section class="grijs">
+  <div class="w">
+    <h2>Screenshots</h2>
+    <p class="sub">Day and night themes, and the installer. Taken in demo mode with a simulated station.</p>
+    <div class="galerij">
+      <figure><img src="images/main.png" alt="Day theme" loading="lazy"><figcaption>Day</figcaption></figure>
+      <figure><img src="images/night.png" alt="Night theme" loading="lazy"><figcaption>Night</figcaption></figure>
+      <figure><img src="images/install-3-welcome-en.png" alt="Installer" loading="lazy"><figcaption>Installer (5 languages)</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="technical">
+  <div class="w">
+    <h2>A new mode, not a fork</h2>
+    <p class="sub">Designed and written from scratch. No code, tables or protocol from WSJT-X, JS8Call,
+      VARA, VarAC or Fldigi. The modem is in Go using only the standard library, and the full protocol
+      is public, so anyone can write a compatible implementation.</p>
+    <div class="twee">
+      <table>
+        <tr><th>Profile</th><th>Baud</th><th>Width</th><th>90 % decode</th></tr>
+        <tr><td>CHAT-W (wide)</td><td class="m">120</td><td class="m">480 Hz</td><td class="m">−10 dB</td></tr>
+        <tr><td>CHAT-M (medium)</td><td class="m">75</td><td class="m">300 Hz</td><td class="m">−12 dB</td></tr>
+        <tr><td>CHAT-N (narrow)</td><td class="m">46.875</td><td class="m">187.5 Hz</td><td class="m">−14 dB</td></tr>
+      </table>
+      <div>
+<pre>burst  = preamble 48 sym · header 256 sym
+         · 0..24 data blocks × 256 sym (+ pilots)
+header = 96 bits + CRC-16, polar N=512
+block  = 512 code bits, 80–384 info bits + CRC-16</pre>
+        <ul>
+          <li>4-FSK, tone spacing equal to the symbol rate</li>
+          <li>Polar codes with CRC-aided symbol-level list decoding (Q=4), 7 code rates</li>
+          <li>Selective repeat with an acknowledgement bitmap in every header</li>
+          <li>Own text compression: LZ77 with a ham dictionary + range coder, ≈3.1 bits/char</li>
+          <li>Impulse blanker, auto-notch, no encryption</li>
+        </ul>
+      </div>
+    </div>
+    <p class="klein">SNR in 2500 Hz, simulated. Full specification:
+      <a href="https://github.com/PD3RAH/kogge-chat/blob/main/docs/SPEC-EN.md">SPEC-EN.md</a>.</p>
+  </div>
+</section>
+
+<section id="manual" class="grijs">
+  <div class="w">
+    <h2>Manual</h2>
+    <p class="sub">Installing, setting up the radio, making a contact, keys, mailbox, Hamlib, band plan
+      and troubleshooting.</p>
+    <div class="knoppen">
+      <a class="knop twee" href="https://github.com/PD3RAH/kogge-chat/blob/main/docs/manual/MANUAL-en.md">English</a>
+      <a class="knop twee" href="https://github.com/PD3RAH/kogge-chat/blob/main/docs/manual/MANUAL-nl.md">Nederlands</a>
+      <a class="knop twee" href="https://github.com/PD3RAH/kogge-chat/blob/main/docs/manual/MANUAL-de.md">Deutsch</a>
+      <a class="knop twee" href="https://github.com/PD3RAH/kogge-chat/blob/main/docs/manual/MANUAL-fr.md">Français</a>
+      <a class="knop twee" href="https://github.com/PD3RAH/kogge-chat/blob/main/docs/manual/MANUAL-es.md">Español</a>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="w twee">
+    <div>
+      <h2>Privacy</h2>
+      <p>No telemetry, no account. The program only contacts other systems for the update check (once a
+        day, can be switched off), for reporting to the station map (off by default), when you send
+        feedback, and for eQSL/QRZ log upload (off by default). The interface listens on 127.0.0.1 only.
+        <a href="https://koggemode.org/privacy.html">Privacy policy</a>.</p>
+    </div>
+    <div>
+      <h2>Credits</h2>
+      <p>Designed and maintained by Richard A. Hendriksen, PD3RAH. Parts of the code and documentation
+        were written with the help of AI tools (Claude); every design decision, the testing on the air
+        and the responsibility for the program are his.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="w">
+    <span>KOGGE Chat · © 2026 Richard A. Hendriksen, PD3RAH · MIT licence</span>
+    <span><a href="https://github.com/PD3RAH/kogge-chat">GitHub</a> ·
+      <a href="https://koggemode.org">koggemode.org</a> ·
+      <a href="https://github.com/PD3RAH/kogge-chat/issues">Report a problem</a></span>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Call-sign hint in the settings translated.
+
 ## 3.4.7 — beta (2026-12)
 - The whole interface in English and German, including the messages in the conversation (calls CQ, connecting, speed level, delivered) and the TX lamp.
 - The demo station answers in the language of the interface.
