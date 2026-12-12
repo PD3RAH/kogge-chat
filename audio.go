@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"kogge/modem"
@@ -30,6 +31,7 @@ type AudioOut interface {
 // dat KOGGE-CHAT spreekt, zodat je het programma zonder transceiver kunt
 // uitproberen.
 type SimRadio struct {
+	taal    atomic.Value // taal van de bediening: de demo antwoordt in dezelfde taal
 	chat    *chatSimPeer
 	chatBuf []simAudio
 	mu      sync.Mutex
@@ -227,6 +229,22 @@ func (s *SimRadio) InjectChat(syms []int, f0 float64, prof modem.ChatProfile) {
 	}()
 }
 
+// simAntwoorden: wat het demostation terugschrijft (antenne, eerste, verder).
+var simAntwoorden = map[string][3]string{
+	"nl": {"Hier een delta loop voor 20 meter, op tien meter hoogte.",
+		"Hallo! Je bericht komt hier prima binnen met de nieuwe modus.",
+		"Begrepen, bedankt. Leuk dat dit zo werkt op de korte golf!"},
+	"en": {"Here a delta loop for 20 metres, ten metres up.",
+		"Hello! Your message comes through fine here with the new mode.",
+		"Copied, thanks. Nice to see this working on HF!"},
+	"de": {"Hier eine Delta-Loop für 20 Meter, in zehn Metern Höhe.",
+		"Hallo! Deine Nachricht kommt hier gut an mit der neuen Betriebsart.",
+		"Verstanden, danke. Schön, dass das auf Kurzwelle so klappt!"},
+}
+
+// SetTaal zet de taal waarin het demostation antwoordt.
+func (s *SimRadio) SetTaal(t string) { s.taal.Store(t) }
+
 // chatTick laat het gesimuleerde station zenden en levert de audio aan.
 func (s *SimRadio) chatTick(prof modem.ChatProfile, f0 float64, myBusy bool) []simAudio {
 	s.mu.Lock()
@@ -238,14 +256,19 @@ func (s *SimRadio) chatTick(prof modem.ChatProfile, f0 float64, myBusy bool) []s
 		msg := p.lastMsg
 		p.lastMsg = ""
 		p.replied++
+		taal, _ := s.taal.Load().(string)
+		antw := simAntwoorden["nl"]
+		if a, ok := simAntwoorden[taal]; ok {
+			antw = a
+		}
 		var reply string
 		switch {
-		case strings.Contains(strings.ToLower(msg), "antenne"):
-			reply = "Hier een delta loop voor 20 meter, op tien meter hoogte."
+		case strings.Contains(strings.ToLower(msg), "antenn"):
+			reply = antw[0]
 		case p.replied == 1:
-			reply = "Hallo! Je bericht komt hier prima binnen met de nieuwe modus."
+			reply = antw[1]
 		default:
-			reply = "Begrepen, bedankt. Leuk dat dit zo werkt op de korte golf!"
+			reply = antw[2]
 		}
 		p.link.SendText(reply)
 		p.link.Kick(now)

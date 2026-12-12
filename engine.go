@@ -172,6 +172,7 @@ func (e *Engine) applyConfig() {
 		if e.sim == nil {
 			e.sim = NewSimRadio()
 		}
+		e.sim.SetTaal(c.Taal)
 		si := &simIn{sim: e.sim, busyFn: func() bool {
 			e.mu.Lock()
 			defer e.mu.Unlock()

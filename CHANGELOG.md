@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 3.4.7 — beta (2026-12)
+- The whole interface in English and German, including the messages in the conversation (calls CQ, connecting, speed level, delivered) and the TX lamp.
+- The demo station answers in the language of the interface.
 - Installer always asks for the language, also when updating.
 - Installer welcome page states what the program sends over the network, with a link to the privacy policy.
 

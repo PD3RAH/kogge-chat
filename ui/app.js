@@ -256,7 +256,7 @@ function onState(s) {
   const tx = s.transmitting || s.tuning;
   const lamp = $("#txLamp");
   lamp.className = "rxlamp" + (tx ? " on" : "");
-  lamp.textContent = s.tuning ? "TUNE" : s.transmitting ? "ZENDEN" : "RX";
+  lamp.textContent = s.tuning ? "TUNE" : s.transmitting ? T("ZENDEN") : "RX";
   $("#progFill").style.width = tx ? "100%" : "0%";
   $("#progFill").classList.toggle("tx", tx);
   const dtxt = fmtDial(s.dialHz).replace(/^0/, "");
@@ -814,7 +814,29 @@ function bakenTekst(b) {
 }
 
 function utcNow() { return new Date().toISOString().slice(11, 19); }
-function chatSys(t) { rxLine("sys", `<span class="t">${utcNow().slice(0, 5)}</span> ${esc(t)}`); }
+// Regels die het programma zelf in het gesprek zet, in de taal van het scherm.
+const SYSREGELS = [
+  [/^(\S+) roept CQ \((.*)\)$/, "$1 calls CQ ($2)", "$1 ruft CQ ($2)"],
+  [/^verbinding opbouwen met (\S+)$/, "connecting to $1", "Verbindung zu $1 wird aufgebaut"],
+  [/^verbonden met (.*)$/, "connected to $1", "verbunden mit $1"],
+  [/^snelheid niveau (\d+) \((\d+) bytes per blok\)$/, "speed level $1 ($2 bytes per block)", "Geschwindigkeit Stufe $1 ($2 Bytes pro Block)"],
+  [/^geen antwoord, poging (\d+)$/, "no answer, attempt $1", "keine Antwort, Versuch $1"],
+  [/^verbinding verbroken$/, "disconnected", "Verbindung getrennt"],
+  [/^CQ wordt uitgezonden$/, "sending CQ", "CQ wird gesendet"],
+  [/^proefuitzending gestart…$/, "test transmission started…", "Probeaussendung gestartet…"],
+  [/^proefuitzending niet gestart: (.*)$/, "test transmission not started: $1", "Probeaussendung nicht gestartet: $1"],
+  [/^testuitzending: (.*) naar allen$/, "test transmission: $1 to all", "Probeaussendung: $1 an alle"],
+  [/^testuitzending gestopt$/, "test transmission stopped", "Probeaussendung gestoppt"],
+  [/^testuitzending klaar$/, "test transmission finished", "Probeaussendung fertig"],
+  [/^(.*) afgeleverd$/, "$1 delivered", "$1 zugestellt"],
+];
+function trSys(t) {
+  const k = TAALNU === "en" ? 1 : TAALNU === "de" ? 2 : 0;
+  if (!k || typeof t !== "string") return t;
+  for (const r of SYSREGELS) if (r[0].test(t)) return t.replace(r[0], r[k]);
+  return T(t);
+}
+function chatSys(t) { rxLine("sys", `<span class="t">${utcNow().slice(0, 5)}</span> ${esc(trSys(t))}`); }
 const kortUtc = u => (u || utcNow()).slice(0, 5);
 
 const myLines = {};        // id -> regel van een eigen bericht
@@ -877,10 +899,10 @@ function markMine(d) {
   if (d.done) {
     // een testuitzending wordt door niemand bevestigd; dan is "uitgezonden"
     // het juiste woord en niet "afgeleverd"
-    st.textContent = uit ? "uitgezonden" : "afgeleverd ✓";
+    st.textContent = uit ? T("uitgezonden") : T("afgeleverd") + " ✓";
     st.className = "st ok"; delete myLines[d.done];
   }
-  else if (d.pct >= 0) st.textContent = `${uit ? "uitzenden" : "verzenden"}… ${Math.round(d.pct)}%`;
+  else if (d.pct >= 0) st.textContent = `${uit ? T("uitzenden") : T("verzenden")}… ${Math.round(d.pct)}%`;
 }
 
 function renderHeard(list) {
@@ -932,7 +954,7 @@ async function pollChat() {
       : s.state === "uitzenden" ? T("testuitzending bezig") : "";
     vw.textContent = vt; vw.classList.toggle("hidden", !vt);
     $("#gesprekKop").textContent = s.state === "verbonden" && s.peer ? T("Gesprek met") + " " + s.peer : T("Ontvangen");
-    const lvlTxt = s.state === "verbonden" ? `niveau ${s.level}` : "niveau —";
+    const lvlTxt = s.state === "verbonden" ? `${T("niveau")} ${s.level}` : `${T("niveau")} —`;
     $("#chatLvl").textContent = lvlTxt;
     $("#chatWait").classList.toggle("hidden", !s.waiting);
     $("#chatBw").textContent = Math.round(s.bw) + " Hz";
