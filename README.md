@@ -32,7 +32,7 @@ Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEES
 5. [Technical summary](#technical-summary)
 6. [Building from source](#building-from-source)
 7. [Feedback](#feedback)
-8. [Code signing policy](#code-signing-policy) · [Privacy](#privacy) · [Credits](#credits)
+8. [Privacy](#privacy) · [Verifying a download](#verifying-a-download) · [Credits](#credits)
 9. [Licence](#licence)
 
 ---
@@ -49,8 +49,8 @@ as an app window), a sound card or the radio's USB audio, and optionally a CAT c
    ```
    The result must match the SHA-256 published with the release.
 3. Double-click the installer.
-4. **Windows SmartScreen** may show *"Windows protected your PC"*. The installer is not yet
-   code-signed (signing is being arranged). Click **More info**, then **Run anyway**.
+4. **Windows SmartScreen** may show *"Windows protected your PC"*. The installer is not
+   code-signed. Click **More info**, then **Run anyway**.
    ![SmartScreen: More info](docs/images/install-1-smartscreen-en.png)
    ![SmartScreen: Run anyway](docs/images/install-2-runanyway-en.png)
 
@@ -200,20 +200,25 @@ This is a beta, so reports are very welcome — especially from other radios tha
 - **E-mail:** feedback@koggemode.org
 - **In the program:** *Settings → Feedback*.
 
-## Code signing policy
-
-Windows releases will be signed through the SignPath Foundation open-source programme:
-free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org). See the **[Code signing policy](CODE_SIGNING_POLICY.md)**
-for what is signed, the team roles and how releases are approved.
-
 ## Privacy
 
-No telemetry, no account. The program only contacts other systems for the update check
-(once a day, can be switched off), for reporting to the station map (off by default), when you
-send feedback, and for eQSL/QRZ log upload (off by default). Details in the
-[code signing policy](CODE_SIGNING_POLICY.md#privacy) and the
-[privacy policy](https://koggemode.org/privacy.html).
+No telemetry, no account. The program only contacts other systems for these functions, each of
+which can be switched off under *Settings*:
+
+| Function | Default | What is sent | Where |
+|---|---|---|---|
+| Update check | on, once a day | only a request for one small file (`versie.json`), with the program version | koggemode.org |
+| Reporting to the station map | **off** | your call sign, locator, band and the stations you hear | koggemode.org |
+| Feedback form | only when you send it | what you type, and a screenshot if you add one | koggemode.org |
+| Log upload to eQSL / QRZ | **off** | the contacts you log | eqsl.cc / qrz.com |
+
+The web interface listens on 127.0.0.1 only. Full privacy policy: <https://koggemode.org/privacy.html>.
+
+## Verifying a download
+
+The installer is not code-signed. Every release is built from this repository by
+[GitHub Actions](../../actions), and each release lists the SHA-256 of the installer; check it with
+`Get-FileHash` as shown under [Download and install](#download-and-install).
 
 ## Credits
 

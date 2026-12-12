@@ -24,8 +24,8 @@ eventueel een CAT-verbinding.
 2. *(Optioneel)* controleer het bestand in PowerShell met
    `Get-FileHash .\KOGGE-Chat-Setup-3.4.6.exe -Algorithm SHA256` en vergelijk met de SHA-256 bij de release.
 3. Dubbelklik op het installatiebestand.
-4. Toont Windows **"Uw pc is beveiligd"** (SmartScreen)? Het installatieprogramma is nog niet
-   digitaal ondertekend; dat wordt geregeld. Klik op **Meer info** en daarna **Toch uitvoeren**.
+4. Toont Windows **"Uw pc wordt beschermd"** (SmartScreen)? Het installatieprogramma is niet
+   digitaal ondertekend. Klik op **Meer informatie** en daarna **Toch uitvoeren**.
    ![SmartScreen: Meer info](docs/images/install-1-smartscreen.png)
    ![SmartScreen: Toch uitvoeren](docs/images/install-2-runanyway.png)
 5. Sta wijzigingen toe (UAC). Het programma komt in `C:\Program Files\KOGGE Chat`.
