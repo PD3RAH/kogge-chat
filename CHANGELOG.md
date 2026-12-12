@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.4.8 — beta (2026-12)
 - Demo mode never reports to the station map (the simulated station PA3TEST appeared on the map).
 - Call-sign hint in the settings translated.
 

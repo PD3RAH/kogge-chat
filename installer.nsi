@@ -1,7 +1,7 @@
 Unicode true
 !include "MUI2.nsh"
 !define APPNAME "KOGGE Chat"
-!define VERSION "3.4.7"
+!define VERSION "3.4.8"
 !define PUBLISHER "Richard A. Hendriksen, PD3RAH"
 !define UNINSTKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\KOGGEChat"
 
@@ -12,7 +12,7 @@ InstallDirRegKey HKLM "Software\KOGGEChat" "InstallDir"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 BrandingText "KOGGE Chat ${VERSION} · PD3RAH"
-VIProductVersion "3.4.7.0"
+VIProductVersion "3.4.8.0"
 VIAddVersionKey /LANG=1033 "ProductName" "KOGGE Chat"
 VIAddVersionKey /LANG=1033 "CompanyName" "PD3RAH"
 VIAddVersionKey /LANG=1033 "FileDescription" "KOGGE Chat setup"
