@@ -43,8 +43,9 @@ Ein kurzer Assistent fragt nach:
    Liste? Nimm Hamlib (rigctld), siehe Abschnitt 9.
 3. **Audio** — die Soundkarte des Geräts, Ein- und Ausgang (oft *USB Audio CODEC*).
 
-Ohne Gerät wähle den **Demo-Modus**: Es wird nichts gesendet, und eine simulierte Station ruft CQ
-und antwortet. Unten steht dann *DEMO-MODUS*.
+Ohne Gerät klicke oben auf **Demo**: Es wird nichts gesendet, und eine simulierte Station ruft CQ
+und antwortet. Der Knopf wird orange und unten steht *DEMO-MODUS*. Klicke noch einmal auf **Demo**,
+um zum Gerät zurückzukehren. KOGGE Chat startet immer im normalen Modus, mit deinem Gerät.
 
 Bei jedem Start fragt das Programm **„IC-7300 — stimmt das?"** (mit dem Namen deines Geräts) und
 zeigt die Einstellungen. Klicke **Ja, das ist es** oder **Anderes Gerät wählen**. So sendest du
@@ -75,9 +76,9 @@ schlechter lesbar.
 
 | Bereich | Inhalt |
 |---|---|
-| Kopfzeile | Rufzeichen, Frequenz, aktives Profil; Uhr, RX/TX-Lampe, **Audio ein**, **Logbuch**, **Einstellungen**, Vollbild, Tag/Nacht. Darunter: Gerät, CAT-Status und Verbindung |
+| Kopfzeile | Rufzeichen, Frequenz, aktives Profil; Uhr, RX/TX-Lampe, **Demo**, **Logbuch**, **Einstellungen**, Vollbild, Tag/Nacht. Darunter: Gerät, CAT-Status und Verbindung |
 | Bandleiste | Bänder 160 m bis 23 cm, Betriebsart, kHz-Eingabe, Abstimmschritt; breit/mittel/schmal |
-| Wasserfall | das Audiospektrum mit der Spektrumkurve darüber. Orange Band = wo du CQ rufst; gelber Wimpel mit Rufzeichen und Rapport = eine gehörte Station |
+| Wasserfall | das Audiospektrum mit der Spektrumkurve darüber. Orange Band = wo du CQ rufst; gelber Wimpel mit Rufzeichen und Rapport = eine gehörte Station. Beim Senden zeichnet der Wasserfall eine dunkle Zeile mit einer roten Markierung, wo du sendest. **Löschen** (neben Kontrast) leert den Wasserfall |
 | Der Pfad | Rapport pro empfangener Nachricht, als Balken |
 | Verbindung | Gegenstation, Entfernung und Richtung, Audiofrequenz, Geschwindigkeitsstufe, Rapporte, Blöcke gut/fehlerhaft; **Tune** und **Stop TX** |
 | Sender | PO, SWR, ALC, Id und Vd aus dem Gerät (leer ohne CAT; es wird nichts erfunden) |
@@ -134,7 +135,7 @@ versucht.
 dass du da bist.
 
 **Probe…** Eine Aussendung ohne Gegenstation, um dein eigenes Signal mit einem Online-Empfänger
-(WebSDR, KiwiSDR) oder mit KOGGE Chat Monitor zu prüfen.
+(WebSDR, KiwiSDR) oder mit KOGGE Monitor zu prüfen.
 
 ## 9. Andere Geräte (Hamlib)
 

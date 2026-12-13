@@ -43,8 +43,9 @@ Un court assistant demande :
    Hamlib (rigctld), voir section 9.
 3. **Audio** — la carte son de la radio, entrée et sortie (souvent *USB Audio CODEC*).
 
-Sans radio, choisissez le **mode démo** : rien n'est émis, et une station simulée lance appel et
-répond. En bas s'affiche *DEMO MODE*.
+Sans radio, cliquez sur **Demo** en haut : rien n'est émis, et une station simulée lance appel et
+répond. Le bouton devient orange et en bas s'affiche *DEMO MODE*. Cliquez de nouveau sur **Demo**
+pour revenir à votre radio. KOGGE Chat démarre toujours en mode normal, avec votre radio.
 
 À chaque démarrage, le programme demande **« IC-7300 — is that right? »** (avec le nom de votre
 radio) et affiche les réglages. Cliquez **Yes, that's the one** ou **Choose another radio**. Ainsi,
@@ -74,9 +75,9 @@ audio. Plus d'audio ne donne pas plus de puissance ; cela élargit le signal et 
 
 | Zone | Contenu |
 |---|---|
-| En-tête | indicatif, fréquence, profil actif ; horloge, voyant RX/TX, **Audio on**, **Log**, **Settings**, plein écran, jour/nuit. Dessous : la radio, l'état CAT et la liaison |
+| En-tête | indicatif, fréquence, profil actif ; horloge, voyant RX/TX, **Demo**, **Log**, **Settings**, plein écran, jour/nuit. Dessous : la radio, l'état CAT et la liaison |
 | Barre des bandes | bandes 160 m à 23 cm, mode, saisie en kHz, pas d'accord ; large/moyen/étroit |
-| Cascade | le spectre audio avec la courbe au-dessus. Bande orange = où vous lancez appel ; fanion jaune avec indicatif et report = une station entendue |
+| Cascade | le spectre audio avec la courbe au-dessus. Bande orange = où vous lancez appel ; fanion jaune avec indicatif et report = une station entendue. Pendant l'émission, la cascade trace une ligne sombre avec une marque rouge là où vous émettez. **Clear** (à côté de Contrast) vide la cascade |
 | The path | report par message reçu, en barres |
 | Connection | correspondant, distance et direction, fréquence audio, niveau de vitesse, reports, blocs bons/mauvais ; **Tune** et **Stop TX** |
 | Transmitter | PO, SWR, ALC, Id et Vd lus dans la radio (vide sans CAT ; rien n'est inventé) |
@@ -131,7 +132,7 @@ est gardé une semaine et tenté au plus vingt fois.
 votre présence.
 
 **Test…** Une émission sans correspondant, pour contrôler votre propre signal avec un récepteur
-en ligne (WebSDR, KiwiSDR) ou avec KOGGE Chat Monitor.
+en ligne (WebSDR, KiwiSDR) ou avec KOGGE Monitor.
 
 ## 9. Autres radios (Hamlib)
 

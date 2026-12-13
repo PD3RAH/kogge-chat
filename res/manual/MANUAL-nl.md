@@ -42,8 +42,9 @@ Een korte wizard vraagt om:
    Gebruik Hamlib (rigctld), zie hoofdstuk 9.
 3. **Audio** — de geluidskaart van de set, ingang en uitgang (vaak *USB Audio CODEC*).
 
-Zonder set kies je **demo-modus**: er gaat niets de lucht in, en een gesimuleerd station roept CQ
-en praat terug. Onderin staat dan *DEMO-MODUS*.
+Zonder set klik je bovenin op **Demo**: er gaat niets de lucht in, en een gesimuleerd station roept CQ
+en praat terug. De knop wordt oranje en onderin staat *DEMO-MODUS*. Klik nog eens op **Demo** om
+terug te gaan naar je set. KOGGE Chat start altijd in de normale modus, met je set.
 
 Bij elke start vraagt het programma **"IC-7300 — klopt dat?"** (met de naam van jouw set) en
 toont het de instellingen. Klik op **Ja, deze gebruik ik** of **Andere set kiezen**. Zo zend je
@@ -73,9 +74,9 @@ audioniveau. Meer audio is niet meer vermogen; het maakt je signaal breder en sl
 
 | Deel | Wat je ziet |
 |---|---|
-| Bovenbalk | roepnaam, frequentie, actief profiel; klok, RX/ZENDEN-lamp, **Audio aan**, **Logboek**, **Instellingen**, volledig scherm, dag/nacht. Daaronder: de set, de CAT-status en de verbinding |
+| Bovenbalk | roepnaam, frequentie, actief profiel; klok, RX/ZENDEN-lamp, **Demo**, **Logboek**, **Instellingen**, volledig scherm, dag/nacht. Daaronder: de set, de CAT-status en de verbinding |
 | Bandbalk | banden 160 m tot 23 cm, mode, kHz-invoer, afstemstap; breed/midden/smal |
-| Waterval | het audiospectrum met de spectrumcurve erboven. Oranje band = waar jij CQ roept; gele wimpel met roepnaam en rapport = een gehoord station |
+| Waterval | het audiospectrum met de spectrumcurve erboven. Oranje band = waar jij CQ roept; gele wimpel met roepnaam en rapport = een gehoord station. Tijdens het zenden tekent de waterval een donkere regel met een rode markering waar jij in de lucht bent. **Wissen** (naast Contrast) maakt de waterval leeg |
 | Het pad | rapport per ontvangen bericht, als staafjes |
 | Verbinding | tegenstation, afstand en richting, audiofrequentie, snelheidsniveau, rapporten, blokken goed/fout; **Tune** en **Stop TX** |
 | Zender | PO, SWR, ALC, Id en Vd uit de set (leeg zonder CAT; er wordt niets verzonnen) |
@@ -131,7 +132,7 @@ Een bericht blijft een week staan en wordt hooguit twintig keer geprobeerd.
 er bent.
 
 **Proef…** Een uitzending zonder tegenstation, om je eigen signaal te controleren met een online
-ontvanger (WebSDR, KiwiSDR) of met KOGGE Chat Monitor.
+ontvanger (WebSDR, KiwiSDR) of met KOGGE Monitor.
 
 ## 9. Andere sets (Hamlib)
 

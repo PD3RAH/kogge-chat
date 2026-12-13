@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.4.9 — beta (2026-12)
+- The program always starts in normal mode, with your radio. A new **Demo** button in the header switches demo mode on and off (orange while on).
+- Waterfall while transmitting: instead of bright stripes (the radio mutes its receiver), a calm dark line with a red mark where you transmit.
+- Waterfall no longer turns silence into colourful stripes (for example with the radio switched off): a fixed lower limit keeps it dark.
+- **Clear** button next to Contrast empties the waterfall.
+- Manuals updated; the listening post program is called KOGGE Monitor.
+
 ## 3.4.8 — beta (2026-12)
 - Demo mode never reports to the station map (the simulated station PA3TEST appeared on the map).
 - Call-sign hint in the settings translated.

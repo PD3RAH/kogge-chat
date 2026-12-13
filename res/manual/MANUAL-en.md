@@ -41,8 +41,9 @@ A short wizard asks for:
    Hamlib (rigctld) option, see section 9.
 3. **Audio** — the radio's sound card, input and output (often *USB Audio CODEC*).
 
-Without a radio, choose **demo mode**: nothing goes on the air and a simulated station calls CQ
-and talks back. The bottom line shows *DEMO MODE* while it is on.
+Without a radio, click **Demo** at the top: nothing goes on the air and a simulated station calls CQ
+and talks back. The button turns orange and the bottom line shows *DEMO MODE*. Click **Demo** again
+to go back to your radio. KOGGE Chat always starts in normal mode, with your radio.
 
 Each time the program starts it shows **"IC-7300 — is that right?"** (with your radio's name)
 and the settings it will use. Click **Yes** to go on, or **Choose another radio**. This keeps you
@@ -72,9 +73,9 @@ not mean more power; it makes your signal wider and harder to read.
 
 | Area | What it shows |
 |---|---|
-| Header | call sign, frequency, active profile; clock, RX/TX lamp, **Audio on**, **Log**, **Settings**, full screen, day/night. Below: the radio, CAT status and connection status |
+| Header | call sign, frequency, active profile; clock, RX/TX lamp, **Demo**, **Log**, **Settings**, full screen, day/night. Below: the radio, CAT status and connection status |
 | Band bar | bands 160 m to 23 cm, mode, kHz entry, tuning step; wide/medium/narrow |
-| Waterfall | 0–3000 Hz with spectrum above. Orange band = where you call CQ; a yellow pennant with call sign and report = a station that was heard |
+| Waterfall | 0–3000 Hz with spectrum above. Orange band = where you call CQ; a yellow pennant with call sign and report = a station that was heard. While you transmit, the waterfall draws a dark line with a red mark where you are on the air. **Clear** (next to Contrast) empties the waterfall |
 | The path | report per received message, as small bars |
 | Connection | other station, distance and bearing, audio frequency, speed level, reports, blocks good/bad; **Tune** and **Stop TX** |
 | Transmitter | PO, SWR, ALC, Id and Vd from the radio (empty without CAT; nothing is made up) |
@@ -129,7 +130,7 @@ week and tried at most twenty times.
 **Beacon.** Every few minutes one short CQ over a list of bands, so others know you are there.
 
 **Test…** A transmission without another station, to check your own signal with an online receiver
-(WebSDR, KiwiSDR) or with KOGGE Chat Monitor.
+(WebSDR, KiwiSDR) or with KOGGE Monitor.
 
 ## 9. Other radios (Hamlib)
 

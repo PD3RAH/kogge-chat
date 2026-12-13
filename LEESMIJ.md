@@ -20,9 +20,9 @@ English: [README.md](README.md) · Website: [koggemode.org](https://koggemode.or
 **Nodig:** Windows 10 of 11 (64-bit), Edge of Chrome, de USB-audio van je set of een geluidskaart,
 eventueel een CAT-verbinding.
 
-1. Download `KOGGE-Chat-Setup-3.4.8.exe` bij **[Releases](../../releases)**.
+1. Download `KOGGE-Chat-Setup-3.4.9.exe` bij **[Releases](../../releases)**.
 2. *(Optioneel)* controleer het bestand in PowerShell met
-   `Get-FileHash .\KOGGE-Chat-Setup-3.4.8.exe -Algorithm SHA256` en vergelijk met de SHA-256 bij de release.
+   `Get-FileHash .\KOGGE-Chat-Setup-3.4.9.exe -Algorithm SHA256` en vergelijk met de SHA-256 bij de release.
 3. Dubbelklik op het installatiebestand.
 4. Toont Windows **"Uw pc wordt beschermd"** (SmartScreen)? Het installatieprogramma is niet
    digitaal ondertekend. Klik op **Meer informatie** en daarna **Toch uitvoeren**.
@@ -48,8 +48,9 @@ PTT via VOX, RTS of DTR) en de **audio** (in- en uitgang van de set).
 Op de set: **USB-D / DATA**, filter minstens 2,4 kHz, spraakprocessor en equalizer uit. Het
 vermogen stel je in met PWR op de set; *Auto-ALC* houdt het audioniveau goed.
 
-Kies **demo-modus** om zonder set te oefenen: er gaat niets de lucht in, en een gesimuleerd
-station roept CQ. Bovenin staat altijd **LIVE** of **DEMO**.
+Klik bovenin op **Demo** om zonder set te oefenen: er gaat niets de lucht in, en een gesimuleerd
+station roept CQ. De knop is oranje zolang de demo aanstaat; klik nog eens om terug te gaan naar
+je set. KOGGE Chat start altijd in de normale modus.
 
 **Waar in de band:** de smalbandige digisegmenten met 500 Hz, o.a. 3580–3590, 10140–10150 en
 14070–14089 kHz; op 2 m 144,150–144,400 en op 70 cm 432,000–432,100 MHz. Niet in de 200 Hz-segmenten

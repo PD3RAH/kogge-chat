@@ -42,8 +42,9 @@ Un breve asistente pide:
    vea la sección 9.
 3. **Audio** — la tarjeta de sonido de la radio, entrada y salida (a menudo *USB Audio CODEC*).
 
-Sin radio, elija el **modo demo**: no se transmite nada y una estación simulada llama CQ y
-responde. Abajo aparece *DEMO MODE*.
+Sin radio, pulse **Demo** arriba: no se transmite nada y una estación simulada llama CQ y
+responde. El botón se vuelve naranja y abajo aparece *DEMO MODE*. Pulse **Demo** otra vez para
+volver a su radio. KOGGE Chat siempre arranca en modo normal, con su radio.
 
 En cada inicio el programa pregunta **«IC-7300 — is that right?»** (con el nombre de su radio) y
 muestra los ajustes. Pulse **Yes, that's the one** o **Choose another radio**. Así nunca transmite
@@ -73,9 +74,9 @@ correcto. Más audio no es más potencia; ensancha la señal y la hace menos leg
 
 | Zona | Contenido |
 |---|---|
-| Cabecera | indicativo, frecuencia, perfil activo; reloj, luz RX/TX, **Audio on**, **Log**, **Settings**, pantalla completa, día/noche. Debajo: la radio, el estado CAT y el enlace |
+| Cabecera | indicativo, frecuencia, perfil activo; reloj, luz RX/TX, **Demo**, **Log**, **Settings**, pantalla completa, día/noche. Debajo: la radio, el estado CAT y el enlace |
 | Barra de bandas | bandas de 160 m a 23 cm, modo, entrada en kHz, paso de sintonía; ancho/medio/estrecho |
-| Cascada | el espectro de audio con la curva encima. Banda naranja = donde usted llama CQ; banderín amarillo con indicativo y reporte = una estación oída |
+| Cascada | el espectro de audio con la curva encima. Banda naranja = donde usted llama CQ; banderín amarillo con indicativo y reporte = una estación oída. Mientras transmite, la cascada dibuja una línea oscura con una marca roja donde usted está en el aire. **Clear** (junto a Contrast) vacía la cascada |
 | The path | reporte por mensaje recibido, en barras |
 | Connection | corresponsal, distancia y rumbo, frecuencia de audio, nivel de velocidad, reportes, bloques buenos/malos; **Tune** y **Stop TX** |
 | Transmitter | PO, SWR, ALC, Id y Vd leídos de la radio (vacío sin CAT; nada se inventa) |
@@ -129,7 +130,7 @@ intenta como máximo veinte veces.
 **Baliza.** Cada pocos minutos, un CQ corto en una lista de bandas, para que otros sepan que está.
 
 **Test…** Una emisión sin corresponsal, para comprobar su propia señal con un receptor en línea
-(WebSDR, KiwiSDR) o con KOGGE Chat Monitor.
+(WebSDR, KiwiSDR) o con KOGGE Monitor.
 
 ## 9. Otras radios (Hamlib)
 

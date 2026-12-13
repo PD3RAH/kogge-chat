@@ -265,8 +265,23 @@ func (e *Engine) onAudio(x []float64, rate int) {
 	}
 }
 
+// wfVloer is de ondergrens van de watervalschaal (dB, absolute FFT-schaal).
+// De waterval schaalt elke regel op zijn eigen mediaan; zonder ondergrens
+// worden bij stilte - set uit, of ontvanger gedempt tijdens zenden - brom en
+// tikjes van de geluidskaart opgeblazen tot felle strepen. -50 dB ligt ruim
+// onder de ruis die een set bij normale audio-instelling geeft (rond -40 tot
+// -20 dB per bin), maar boven de stilte van een geluidskaart (-60 en lager).
+const wfVloer = -50.0
+
 func (e *Engine) waterfallLine(end int64) {
 	if end < wfN {
+		return
+	}
+	// Tijdens het zenden hoort de ontvanger niets bruikbaars (de set dempt
+	// zijn audio). We sturen dan geen meting maar een TX-regel; de UI tekent
+	// een rustige donkere regel met een markering op de zendfrequentie.
+	if e.transmitting || e.tuning {
+		e.hub.Broadcast("wf", map[string]string{"tx": "1"})
 		return
 	}
 	in := make([]complex128, wfN)
@@ -283,6 +298,9 @@ func (e *Engine) waterfallLine(end int64) {
 	s := append([]float64{}, db[70:950]...)
 	sort.Float64s(s)
 	med := s[len(s)/2]
+	if med < wfVloer {
+		med = wfVloer
+	}
 	b := make([]byte, wfBins)
 	for i, v := range db {
 		u := (v - med + 8) * 7

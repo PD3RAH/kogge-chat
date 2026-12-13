@@ -23,7 +23,7 @@
     <div class="hrow">
       <span class="hklok"><b id="clock">--:--:--</b> UTC</span>
       <div class="rxlamp" id="txLamp">RX</div>
-      <button class="hbtn amber" id="btnAudio">Audio aan</button>
+      <button class="hbtn amber off" id="btnDemo" title="Demo-modus aan of uit: oefenen zonder transceiver, met een gesimuleerde band">Demo</button>
       <button class="hbtn" id="btnLogTab">Logboek</button>
       <button class="hbtn" id="btnSettings">Instellingen</button>
       <button class="hbtn icoon" id="btnFeedback" title="Feedback: een fout melden of een idee sturen" aria-label="Feedback">
@@ -58,6 +58,7 @@
     <span class="spacer"></span>
     <label class="schuif">Helder<input type="range" id="wfBright" min="-60" max="60" value="0"></label>
     <label class="schuif">Contrast<input type="range" id="wfContrast" min="50" max="250" value="120"></label>
+    <button class="sbtn" id="btnWfWis" title="Waterval leegmaken">Wissen</button>
   </div>
   <div class="wfbalk">
     <span class="chip on" id="modeChip">USB-D</span>

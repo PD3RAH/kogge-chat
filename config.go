@@ -187,7 +187,7 @@ func defaultConfig() *Config {
 		DataMode: true, SetMode: true,
 		Band: "20m", Bands: defaultBands(),
 		RxFreq: 1500, TxFreq: 1500, TxLevel: 0.5, TxEven: false, AutoSeq: true, AutoALC: true,
-		Watchdog: 6, DemoMode: true, HoldTx: true, Mode: "CHAT-W", Blanker: true, Notch: true, Averaging: true,
+		Watchdog: 6, DemoMode: false, HoldTx: true, Mode: "CHAT-W", Blanker: true, Notch: true, Averaging: true,
 		AutoProfile: true, VolgBand: true, Thema: "dag", Taal: "nl",
 		MeldURL:  standaardMeldURL,
 		ChatFreq: 1000, ChatLevel: -1, ChatImg: 1, ChatImgKB: 600,
@@ -222,6 +222,10 @@ func loadConfig() *Config {
 	if err == nil {
 		json.Unmarshal(b, c)
 	}
+	// Het programma start altijd in de normale modus, met de echte set. De
+	// demo zet je aan met de knop Demo bovenin; die keuze geldt alleen tot
+	// het programma weer sluit.
+	c.DemoMode = false
 	if len(c.Macros) == 0 {
 		c.Macros = StandaardMacros()
 	} else {

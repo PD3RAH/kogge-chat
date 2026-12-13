@@ -42,10 +42,10 @@ Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEES
 **Requirements:** Windows 10 or 11 (64-bit), Microsoft Edge or Google Chrome (the interface opens
 as an app window), a sound card or the radio's USB audio, and optionally a CAT connection.
 
-1. Go to **[Releases](../../releases)** and download `KOGGE-Chat-Setup-3.4.8.exe`.
+1. Go to **[Releases](../../releases)** and download `KOGGE-Chat-Setup-3.4.9.exe`.
 2. *(Optional)* check the download. In PowerShell:
    ```powershell
-   Get-FileHash .\KOGGE-Chat-Setup-3.4.8.exe -Algorithm SHA256
+   Get-FileHash .\KOGGE-Chat-Setup-3.4.9.exe -Algorithm SHA256
    ```
    The result must match the SHA-256 published with the release.
 3. Double-click the installer.
@@ -80,9 +80,9 @@ On first start a short wizard asks for:
 On the radio: **USB-D / DATA mode**, filter at least 2.4 kHz wide, speech processor and
 equaliser off. Set the RF power with the radio's PWR control; *Auto-ALC* keeps the audio level right.
 
-**Not sure yet?** Choose **demo mode**: nothing is transmitted, and a simulated station calls CQ
-so you can try connecting and chatting. The header shows **DEMO** or **LIVE** at all times;
-switching asks for confirmation.
+**Not sure yet?** Click **Demo** in the header: nothing is transmitted, and a simulated station
+calls CQ so you can try connecting and chatting. The button turns orange while demo mode is on;
+click it again to go back to your radio. KOGGE Chat always starts in normal mode.
 
 **Where on the band:** the narrowband digital segments where 500 Hz is allowed — among others
 3580–3590, 10140–10150 and 14070–14089 kHz; on VHF/UHF 144.150–144.400, 432.000–432.100 MHz.

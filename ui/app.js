@@ -141,6 +141,25 @@ function wfLine(b64) {
   wfx.imageSmoothingEnabled = true;
   wfx.drawImage(row, 0, 0, 1024, 1, 0, 0, w * 1024 / 1024 * (3000 / 3000), step);
 }
+// Tijdens het zenden stuurt het programma geen meting (de set dempt zijn
+// ontvanger, dat gaf vroeger felle strepen) maar een TX-regel: een rustige
+// donkere regel met een rode markering waar jij zendt.
+function wfTxLine() {
+  const w = wf.width, h = wf.height, dpr = window.devicePixelRatio || 1, step = Math.max(1, Math.round(dpr));
+  wfx.drawImage(wf, 0, 0, w, h - step, 0, step, w, h - step);
+  wfx.fillStyle = "#081325"; wfx.fillRect(0, 0, w, step);
+  const f = txFreq || chatFreq;
+  if (f) {
+    wfx.fillStyle = alfa(K.red, 0.85);
+    wfx.fillRect(f / WFMAX * w, 0, Math.max(2, BW / WFMAX * w), step);
+  }
+}
+// waterval wissen: beeld leeg, spectrum en ruisvloer opnieuw opbouwen
+function wfWissen() {
+  wfx.fillStyle = "#0b1a33"; wfx.fillRect(0, 0, wf.width, wf.height);
+  specAvg.fill(0); lastRow.fill(0); specFloor = null;
+  drawSpec();
+}
 // spectrumcurve boven de waterval, met de band waarin jij zendt eronder
 function drawSpec() {
   const w = spec.width, h = spec.height, dpr = window.devicePixelRatio || 1;
@@ -520,20 +539,28 @@ let hdrCfg = null;
 function fillHeader(c, d) {
   hdrCfg = c;
   $("#hdrRig").textContent = c.demoMode ? "demo" : (c.rigModel || "geen set");
-  $("#btnAudio").classList.toggle("off", !!c.demoMode);
-  $("#btnAudio").textContent = c.demoMode ? "Audio uit" : "Audio aan";
+  // Demo-knop: oranje als de demo aanstaat, anders een gewone knop. Het
+  // programma start altijd zonder demo; deze knop zet hem aan of uit.
+  $("#btnDemo").classList.toggle("off", !c.demoMode);
+  $("#btnDemo").textContent = c.demoMode ? T("Demo aan") : T("Demo");
 }
 function loadHeader() {
   Promise.all([fetch("/api/config").then(r => r.json()), fetch("/api/devices").then(r => r.json())])
     .then(([c, d]) => { devs = d; fillHeader(c, d); });
 }
-function pushHeader(patch) {
+function pushHeader(patch, melding) {
   if (!hdrCfg) return;
   Object.assign(hdrCfg, patch);
   fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(hdrCfg) })
-    .then(() => toast("Opgeslagen", "ok"));
+    .then(() => toast(melding || "Opgeslagen", "ok"));
 }
-$("#btnAudio").onclick = () => { if (hdrCfg) pushHeader({ demoMode: !hdrCfg.demoMode }); };
+$("#btnDemo").onclick = () => {
+  if (!hdrCfg) return;
+  const aan = !hdrCfg.demoMode;
+  pushHeader({ demoMode: aan }, aan ? T("Demo-modus aan: er gaat niets de lucht in") : T("Demo-modus uit: de set is weer actief"));
+  fillHeader(hdrCfg);
+};
+$("#btnWfWis").onclick = () => wfWissen();
 
 // ------------------------------------------------------------ instellingen
 function openSettings(first) {
@@ -726,7 +753,7 @@ function connect() {
   fetch("/api/state").then(r => r.json()).then(onState).catch(() => {});
   const es = new EventSource("/events");
   es.addEventListener("state", e => onState(JSON.parse(e.data)));
-  es.addEventListener("wf", e => wfLine(JSON.parse(e.data).b));
+  es.addEventListener("wf", e => { const m = JSON.parse(e.data); if (m.tx) wfTxLine(); else wfLine(m.b); });
   es.addEventListener("logged", e => { const q = JSON.parse(e.data); qsoLog.push(q); renderLog(); toast(`Contact met ${q.call} gelogd`, "ok"); });
   es.addEventListener("notice", e => toast(JSON.parse(e.data).text));
   es.addEventListener("chatmsg", e => onChatMsg(JSON.parse(e.data)));
