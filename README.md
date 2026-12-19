@@ -21,6 +21,8 @@ It is an **original design, not a fork** of any existing program (see
 
 Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEESMIJ.md](LEESMIJ.md)
 
+**New: [KOGGE Monitor](https://github.com/PD3RAH/kogge-monitor)** — listen to your own KOGGE Chat transmissions through an online SDR and see what really arrives (beta, Windows).
+
 ---
 
 ## Contents
@@ -42,10 +44,10 @@ Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEES
 **Requirements:** Windows 10 or 11 (64-bit), Microsoft Edge or Google Chrome (the interface opens
 as an app window), a sound card or the radio's USB audio, and optionally a CAT connection.
 
-1. Go to **[Releases](../../releases)** and download `KOGGE-Chat-Setup-3.4.9.exe`.
+1. Go to **[Releases](../../releases)** and download `KOGGE-Chat-Setup-3.5.0.exe`.
 2. *(Optional)* check the download. In PowerShell:
    ```powershell
-   Get-FileHash .\KOGGE-Chat-Setup-3.4.9.exe -Algorithm SHA256
+   Get-FileHash .\KOGGE-Chat-Setup-3.5.0.exe -Algorithm SHA256
    ```
    The result must match the SHA-256 published with the release.
 3. Double-click the installer.
@@ -107,7 +109,7 @@ The program itself is in English, Dutch and German (*Settings → Display → La
 
 ![Settings: station, radio, audio, bands, reporting, log, display](docs/images/settings.png)
 
-The screenshots are taken in demo mode; `PA3TEST` is a simulated station.
+The screenshots are taken in demo mode with test call signs; `PA3TEST` is a simulated station.
 
 ## A new mode, not a fork
 
@@ -208,6 +210,7 @@ which can be switched off under *Settings*:
 | Function | Default | What is sent | Where |
 |---|---|---|---|
 | Update check | on, once a day | only a request for one small file (`versie.json`), with the program version | koggemode.org |
+| On the air now | when the panel refreshes | only a request for the map data; nothing of yours | koggemode.org |
 | Reporting to the station map | **off** | your call sign, locator, band and the stations you hear | koggemode.org |
 | Feedback form | only when you send it | what you type, and a screenshot if you add one | koggemode.org |
 | Log upload to eQSL / QRZ | **off** | the contacts you log | eqsl.cc / qrz.com |

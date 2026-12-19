@@ -15,7 +15,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,12 +86,21 @@ func (p *Postbus) laad() {
 	}
 }
 
+// bewaarLocked schrijft de postbus weg, in één keer (tijdelijk bestand, dan
+// hernoemen). Lukt dat niet, dan een melding: de berichten staan nu wel klaar,
+// maar zijn na een herstart weg.
 func (p *Postbus) bewaarLocked() {
 	ruw, err := json.MarshalIndent(p.items, "", "  ")
-	if err != nil {
-		return
+	if err == nil {
+		err = schrijfVeilig(p.pad, ruw)
 	}
-	os.WriteFile(p.pad, ruw, 0600)
+	if err != nil {
+		log.Printf("postbus opslaan: %v", err)
+		if p.eng != nil {
+			// niet onder p.mu op de hub wachten
+			go p.eng.setNotice("De postbus kon niet worden opgeslagen: " + err.Error())
+		}
+	}
 }
 
 // ---------------------------------------------------------------- bediening
@@ -104,9 +115,8 @@ func (p *Postbus) Zet(aan, tekst string) (*PostItem, error) {
 	if tekst == "" {
 		return nil, errVriendelijk("er staat nog niets in het bericht")
 	}
-	if len(tekst) > 300 {
-		tekst = tekst[:300]
-	}
+	// 300 tekens, niet bytes: anders kan er een half teken (é, ü) achter blijven
+	tekst = kortGenoeg(tekst, 300)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if len(p.items) >= postMaxItems {
@@ -119,20 +129,40 @@ func (p *Postbus) Zet(aan, tekst string) (*PostItem, error) {
 	return it, nil
 }
 
-// Weg haalt een bericht uit de postbus.
-func (p *Postbus) Weg(id int) {
+// errPostOnderweg: het bericht staat al op de verbinding en gaat de lucht in;
+// weghalen uit de postbus zou dat niet meer tegenhouden.
+var errPostOnderweg = errors.New("Dit bericht wordt nu verstuurd en kan niet meer worden tegengehouden. Druk op Verbreken als je de verbinding wilt beëindigen.")
+
+// Weg haalt een bericht uit de postbus. Is de postbus voor dit bericht nog
+// een verbinding aan het opzetten, dan wordt die afgebroken. Staat het
+// bericht al op de verbinding, dan kan het niet meer weg.
+func (p *Postbus) Weg(id int) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
+	var afbreken string
 	for i, it := range p.items {
-		if it.ID == id {
-			if p.bezig == it {
-				p.bezig, p.gezet = nil, false
+		if it.ID != id {
+			continue
+		}
+		if p.bezig == it {
+			if p.gezet {
+				p.mu.Unlock()
+				return errPostOnderweg
 			}
-			p.items = append(p.items[:i], p.items[i+1:]...)
-			p.bewaarLocked()
-			return
+			p.bezig, p.gezet = nil, false
+			afbreken = it.Aan
+		}
+		p.items = append(p.items[:i], p.items[i+1:]...)
+		p.bewaarLocked()
+		break
+	}
+	p.mu.Unlock()
+	// de verbinding die de postbus voor dit bericht aan het opzetten was
+	if afbreken != "" && p.eng != nil && p.eng.chat != nil {
+		if _, peer := p.eng.chat.Toestand(); strings.EqualFold(peer, afbreken) {
+			p.eng.chat.Disconnect()
 		}
 	}
+	return nil
 }
 
 // Lijst geeft alles wat er in de postbus ligt, nieuwste eerst.
@@ -219,12 +249,25 @@ func (p *Postbus) beurt() {
 		staat, peer := e.chat.Toestand()
 		switch {
 		case staat == "verbonden" && strings.EqualFold(peer, bezig.Aan) && !gezet:
+			// eerst vastleggen dat het bericht de deur uitgaat, en alleen als
+			// het intussen niet is weggehaald; Weg ziet dan dat het te laat is
+			p.mu.Lock()
+			if p.bezig != bezig {
+				p.mu.Unlock()
+				return
+			}
+			p.gezet = true
+			p.mu.Unlock()
 			if err := e.chat.SendText(bezig.Tekst); err != nil {
+				p.mu.Lock()
+				if p.bezig == bezig {
+					p.gezet = false
+				}
+				p.mu.Unlock()
 				p.misluk(bezig, "versturen lukte niet: "+err.Error())
 				return
 			}
 			p.mu.Lock()
-			p.gezet = true
 			p.laatste = fmt.Sprintf("%s: bericht onderweg naar %s", time.Now().Format("15:04"), bezig.Aan)
 			p.mu.Unlock()
 		case staat == "vrij" && time.Since(sinds) > 20*time.Second:

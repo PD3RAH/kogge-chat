@@ -144,7 +144,7 @@ func (simOut) Rate() int { return 48000 }
 //
 // In demo-modus draait er een volledig gesimuleerd tegenstation met een eigen
 // KOGGE-CHAT-verbindingslaag. Het roept af en toe CQ, neemt verbindingen aan,
-// beantwoordt tekstberichten en stuurt desgevraagd een foto. Zo is de chatmodus
+// en beantwoordt tekstberichten (alleen tekst). Zo is de chatmodus
 // zonder transceiver en zonder tegenstation uit te proberen.
 
 type chatSimPeer struct {
@@ -185,9 +185,9 @@ func (s *SimRadio) ensureChat(prof modem.ChatProfile, myCall string) *chatSimPee
 	}
 	cfg := modem.DefaultChatConfig()
 	cfg.MyCall, cfg.MyGrid, cfg.Profile = "PA3TEST", "JO21", prof
-	cfg.Beacon, cfg.BeaconEv = true, 150
+	cfg.Beacon, cfg.BeaconEv = true, simCQElke
 	cfg.Tune()
-	p := &chatSimPeer{prof: prof, nextCQ: nowSec() + 8}
+	p := &chatSimPeer{prof: prof, nextCQ: nowSec() + simEersteCQ}
 	p.link = modem.NewChatLink(cfg)
 	p.link.Events = func(e modem.ChatEvent) {
 		if e.Kind == "message" && e.Message != nil && e.Message.Kind == modem.MsgText {
@@ -274,7 +274,7 @@ func (s *SimRadio) chatTick(prof modem.ChatProfile, f0 float64, myBusy bool) []s
 		p.link.Kick(now)
 	}
 	if p.nextCQ > 0 && now >= p.nextCQ && p.link.State() == modem.StIdle {
-		p.nextCQ = now + 150
+		p.nextCQ = now + simCQElke
 		p.link.ArmBeacon(now - 1)
 	}
 	syms := p.link.Tick(now, myBusy)
@@ -292,4 +292,20 @@ func (s *SimRadio) chatTick(prof modem.ChatProfile, f0 float64, myBusy bool) []s
 	}
 	sig := modem.ModulateChat(prof, syms, sf, modem.FS, 0.7)
 	return []simAudio{{at: 0, data: sig}}
+}
+
+// Het demostation PA3TEST roept snel na het aanzetten van de demo CQ, en
+// daarna eens per minuut; vroeger pas na 150 s opnieuw, en wie de eerste
+// miste moest lang wachten (19-12-2026).
+const (
+	simEersteCQ = 3  // s na het aanzetten van de demo
+	simCQElke   = 60 // s tussen twee CQ's
+)
+
+// Opnieuw laat het demostation van voren af aan beginnen, met een CQ binnen
+// enkele seconden. Aangeroepen telkens als de demo wordt aangezet.
+func (s *SimRadio) Opnieuw() {
+	s.mu.Lock()
+	s.chat = nil
+	s.mu.Unlock()
 }

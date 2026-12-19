@@ -77,12 +77,13 @@ not mean more power; it makes your signal wider and harder to read.
 | Band bar | bands 160 m to 23 cm, mode, kHz entry, tuning step; wide/medium/narrow |
 | Waterfall | 0–3000 Hz with spectrum above. Orange band = where you call CQ; a yellow pennant with call sign and report = a station that was heard. While you transmit, the waterfall draws a dark line with a red mark where you are on the air. **Clear** (next to Contrast) empties the waterfall |
 | The path | report per received message, as small bars |
-| Connection | other station, distance and bearing, audio frequency, speed level, reports, blocks good/bad; **Tune** and **Stop TX** |
+| Connection | other station, distance and bearing, audio frequency, speed level, reports, blocks good/bad; **Tune** (a carrier, 15 s by default, set under *Settings → Radio → Tune duration*; press again to stop at once) and **Stop TX** |
 | Transmitter | PO, SWR, ALC, Id and Vd from the radio (empty without CAT; nothing is made up) |
 | Conversation | everything received and sent, with time and call sign |
 | Heard | stations heard, with report, locator, distance and frequency. Click one to connect |
+| On the air now | KOGGE stations that the station map on koggemode.org saw in the last half hour, with band and frequency. Click one and the program sets band, mode and frequency for you (can be switched off under *Settings → Reporting*) |
 | Audio | receive level, output level, Auto-ALC |
-| Queued | messages waiting in the mailbox |
+| Queued | your skeds and the messages waiting in the mailbox; **Sked…** and **Mailbox…** |
 
 Colour in the waterfall and lists is signal strength: blue is weak, orange and yellow are strong.
 
@@ -132,6 +133,17 @@ week and tried at most twenty times.
 **Test…** A transmission without another station, to check your own signal with an online receiver
 (WebSDR, KiwiSDR) or with KOGGE Monitor.
 
+### Skeds
+A sked is an appointment with a station. Click **Sked…** under *Queued*, fill in date and time (UTC),
+call sign, band and, if you like, the frequency in kHz. Five minutes before, the program beeps and
+shows a reminder; at the agreed time it sets the band (and frequency) and fills in the call sign.
+Past skeds disappear by themselves after half an hour.
+
+### Report after a contact
+When a contact ends, KOGGE Chat shows a short report: duration, average and lowest/highest report
+received here, your average report there, the speed levels used, blocks good and bad, and how many
+blocks had to be repeated. **Copy** puts it on the clipboard: handy for a test report of your radio.
+
 ## 9. Other radios (Hamlib)
 
 Under *Settings → Radio*, **Source**:
@@ -172,6 +184,7 @@ a frequency with the other station.
 | No stations | KOGGE Chat is new; there may be nobody on the air. Check the map on koggemode.org. Try demo mode first. |
 | "COM4: cannot open" | Is the radio on and connected by USB? Is another program holding the port? *Settings → Radio → Free the port*. |
 | Waterfall shows vertical stripes, receive level "--" | No audio coming in: check the audio input under *Settings → Audio*. When the radio's USB is off, its sound card disappears too. |
+| Message *No audio coming in* over the waterfall | The program has received no audio, or only silence, for a while. Is the radio on and the USB cable in? Is the right input chosen under *Settings → Audio*? The message disappears as soon as sound comes in. |
 | Radio does not transmit | Check CAT port and baud rate, and the PTT method. |
 | Low reports | ALC too high. Regulate power with RF PWR, not with the audio level. |
 | Blocks do not arrive | The program steps down by itself; if it keeps failing, choose a narrower profile. |

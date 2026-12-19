@@ -4,6 +4,15 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const WFMAX = 3000; let BW = 49;
 let S = {}, cfg = null, devs = null;
 let qsoLog = [], chatFreq = 1000, txFreq = 0, heardMarks = [];
+// Na "Wissen" verdwijnen de wimpels van wie al gehoord was; een station dat
+// daarna opnieuw gehoord wordt, krijgt weer een wimpel.
+let wimpelsWeg = 0;
+try { wimpelsWeg = +(sessionStorage.getItem("koggeWimpelsWeg") || 0); } catch (e) { }
+function wisWimpels() {
+  wimpelsWeg = Date.now();
+  try { sessionStorage.setItem("koggeWimpelsWeg", String(wimpelsWeg)); } catch (e) { }
+  drawOverlay();
+}
 
 // ------------------------------------------------------------ helpers
 async function api(cmd, data = {}) {
@@ -217,7 +226,7 @@ function drawOverlay() {
   const wh = 19 * dpr, inkeping = 8 * dpr;
   // wimpels die elkaar zouden overlappen schuiven een rij omlaag
   const rijen = [];
-  for (const m of [...heardMarks].sort((a, b) => a.freq - b.freq)) {
+  for (const m of heardMarks.filter(m => m.t > wimpelsWeg).sort((a, b) => a.freq - b.freq)) {
     const x0 = m.freq / WFMAX * w, x1 = (m.freq + BW) / WFMAX * w;
     const fade = Math.max(0.3, 1 - m.ago / 900), k = snrKleur(m.snr);
     ox.globalAlpha = fade;
@@ -266,7 +275,34 @@ function renderLog() {
 
 // ------------------------------------------------------------ status
 let lastQsoDx = null;
+// Voortgang van de uitzending: de server geeft begin en lengte, het venster
+// laat de balk zelf vloeiend vollopen tot de volgende statusupdate.
+let txVoort = null;
+function zetTxVoortgang(tx, s) {
+  if (!tx || !s.txDuur) {
+    txVoort = null;
+    $("#txBalk").classList.add("hidden");
+    return;
+  }
+  const nieuw = !txVoort;
+  txVoort = { begin: s.txBegin, duur: s.txDuur, tune: !!s.tuning };
+  $("#txBalk").classList.remove("hidden");
+  if (nieuw) requestAnimationFrame(tekenTxVoortgang);
+}
+function tekenTxVoortgang() {
+  if (!txVoort) return;
+  const ms = Math.max(0, Date.now() - txVoort.begin);
+  const f = Math.min(1, ms / txVoort.duur);
+  const pct = (f * 100).toFixed(1) + "%";
+  $("#txBalkVul").style.width = pct;
+  const rest = Math.max(0, Math.ceil((txVoort.duur - ms) / 1000));
+  $("#txBalkTxt").textContent = Tf(txVoort.tune ? "Afstemmen · nog {0} s" : "Zenden · {0} van {1} s · nog {2} s",
+    ...(txVoort.tune ? [rest] : [Math.min(Math.round(ms / 1000), Math.round(txVoort.duur / 1000)), Math.round(txVoort.duur / 1000), rest]));
+  requestAnimationFrame(tekenTxVoortgang);
+}
+
 function onState(s) {
+  toonGeenAudio(s);
   S = s;
   $("#clock").textContent = s.utc;
   if (s.bw && s.bw !== BW) { BW = s.bw; drawOverlay(); }
@@ -276,8 +312,11 @@ function onState(s) {
   const lamp = $("#txLamp");
   lamp.className = "rxlamp" + (tx ? " on" : "");
   lamp.textContent = s.tuning ? "TUNE" : s.transmitting ? T("ZENDEN") : "RX";
-  $("#progFill").style.width = tx ? "100%" : "0%";
+  // Het streepje bovenaan is een zendlampje: vol en pulserend zolang er
+  // wordt uitgezonden. De voortgang zelf staat in de balk onder de waterval.
   $("#progFill").classList.toggle("tx", tx);
+  $("#progFill").style.width = tx ? "100%" : "0%";
+  zetTxVoortgang(tx, s);
   const dtxt = fmtDial(s.dialHz).replace(/^0/, "");
   $("#dial").textContent = dtxt;
   $("#dial").classList.toggle("long", dtxt.length > 10); // 23 cm past anders niet
@@ -287,7 +326,7 @@ function onState(s) {
   // het geval waarin je NIET wilt lezen dat je verbonden bent.
   const wacht = !s.rigOK && !s.demo && !!s.rigStatus && s.rigStatus !== "geen CAT";
   $("#rigStatus").textContent = s.demo ? "demo-modus"
-    : s.rigOK ? (s.rigModel || "transceiver") + " verbonden"
+    : s.rigOK ? Tf("{0} verbonden", s.rigModel || "transceiver")
     : (s.rigStatus || "geen CAT");
   pill.classList.toggle("off", s.demo || (!s.rigOK && !wacht));
   pill.classList.toggle("wacht", wacht);
@@ -297,7 +336,7 @@ function onState(s) {
   if (document.activeElement !== $("#autoALC")) $("#autoALC").checked = !!s.autoALC;
   const aa = $("#autoALC");
   aa.disabled = s.rigOK && !s.rigALC;
-  aa.closest("label").title = aa.disabled ? "Deze set geeft geen ALC-meter via CAT; stel het zendniveau met de hand in" : "";
+  aa.closest("label").title = aa.disabled ? T("Deze set geeft geen ALC-meter via CAT; stel het zendniveau met de hand in") : "";
   const ai = $("#alcInfo");
   if (s.autoALC && s.alcInfo) { ai.textContent = s.alcInfo; ai.classList.remove("hidden"); }
   else ai.classList.add("hidden");
@@ -318,7 +357,7 @@ function onState(s) {
       : `${b.aantal} ${b.aantal === 1 ? T("baken deze sessie") : T("bakens deze sessie")}${b.laatste ? " · " + b.laatste : ""}`;
   }
   $("#demoBadge").classList.toggle("hidden", !s.demo);
-  toonUpdate(s.update);
+  toonUpdate(s.update); toonNieuws(s.update);
   const verNaam = "KOGGE Chat " + s.versie + (s.fase ? " " + s.fase : "");
   if (s.versie && $("#verTxt").textContent !== verNaam) {
     $("#verTxt").textContent = verNaam;
@@ -393,16 +432,13 @@ function meterWaarschuwing(m) {
     // inschakelen zegt niets
     if (!alcHoogSinds) alcHoogSinds = Date.now();
     if (Date.now() - alcHoogSinds > 1500) {
-      tekst = "ALC slaat uit (" + Math.round(alc) + "%). Zet het USB-ingangsniveau " +
-        "van de set lager tot de ALC net niet meer beweegt, en regel het vermogen " +
-        "met RF PWR.";
+      tekst = Tf("ALC slaat uit ({0}%). Zet het USB-ingangsniveau van de set lager tot de ALC net niet meer beweegt, en regel het vermogen met RF PWR.", Math.round(alc));
     }
   } else {
     alcHoogSinds = 0;
   }
   if (!tekst && swr >= 2) {
-    tekst = "SWR " + swr.toFixed(1) + " - de set knijpt boven ongeveer 1,5 zijn " +
-      "vermogen terug. Antenne of tuner nakijken.";
+    tekst = Tf("SWR {0} - de set knijpt boven ongeveer 1,5 zijn vermogen terug. Antenne of tuner nakijken.", swr.toFixed(1));
   }
   w.textContent = tekst;
   w.classList.toggle("hidden", !tekst);
@@ -518,7 +554,7 @@ $("#rfPwr").oninput = e => {
 };
 
 let lvlT; $("#txLevel").oninput = e => { clearTimeout(lvlT); lvlT = setTimeout(() => api("txLevel", { f: e.target.value / 100 }), 120); };
-$("#btnClearRx").onclick = () => { chatLog().innerHTML = ""; };
+$("#btnClearRx").onclick = () => { chatLog().innerHTML = ""; padPeer = ""; padSnrs = []; tekenPad(); wisWimpels(); };
 $("#btnLogNow").onclick = () => { api("chatLogNow"); };
 $("#btnLogTab").onclick = () => { renderLog(); $("#logDlg").classList.remove("hidden"); };
 $("#logClose").onclick = $("#logOk").onclick = () => $("#logDlg").classList.add("hidden");
@@ -546,7 +582,12 @@ function fillHeader(c, d) {
 }
 function loadHeader() {
   Promise.all([fetch("/api/config").then(r => r.json()), fetch("/api/devices").then(r => r.json())])
-    .then(([c, d]) => { devs = d; fillHeader(c, d); });
+    .then(([c, d]) => {
+      devs = d; fillHeader(c, d);
+      // de zinnen achter F3 tot en met F8 meteen laden, niet pas als je
+      // Instellingen opent: anders doen die toetsen na de start niets (19-12-2026)
+      zetMacros(c.macros);
+    });
 }
 function pushHeader(patch, melding) {
   if (!hdrCfg) return;
@@ -557,10 +598,12 @@ function pushHeader(patch, melding) {
 $("#btnDemo").onclick = () => {
   if (!hdrCfg) return;
   const aan = !hdrCfg.demoMode;
+  // de rapporten van het demostation horen niet bij de echte band (en andersom)
+  padPeer = ""; padSnrs = []; tekenPad();
   pushHeader({ demoMode: aan }, aan ? T("Demo-modus aan: er gaat niets de lucht in") : T("Demo-modus uit: de set is weer actief"));
   fillHeader(hdrCfg);
 };
-$("#btnWfWis").onclick = () => wfWissen();
+$("#btnWfWis").onclick = () => { wfWissen(); wisWimpels(); };
 
 // ------------------------------------------------------------ instellingen
 function openSettings(first) {
@@ -569,7 +612,7 @@ function openSettings(first) {
     $("#settings").classList.remove("hidden");
   });
 }
-function closeSettings() { $("#settings").classList.add("hidden"); }
+function closeSettings() { $("#settings").classList.add("hidden"); if (taalHerladen) { taalHerladen = false; herlaadNaTaal(); } }
 $("#btnSettings").onclick = () => openSettings(false);
 $("#setClose").onclick = $("#setCancel").onclick = closeSettings;
 $$(".stab").forEach(t => t.onclick = () => toonTab(t.dataset.s));
@@ -604,6 +647,10 @@ function fillSettings() {
   $("#cfgRigHost").value = cfg.rigctldHost || "127.0.0.1";
   $("#cfgRigPort").value = String(cfg.rigctldPort || 4532);
   $("#cfgPtt").value = cfg.pttMethod || "vox";
+  { const t = String(cfg.tuneSec || 15), sel = $("#cfgTuneSec");
+    // een waarde die niet in de lijst staat (met de hand in het bestand gezet) toch tonen
+    if (![...sel.options].some(o => o.value === t)) sel.add(new Option(t + " s", t));
+    sel.value = t; }
   $("#cfgData").checked = cfg.dataMode; $("#cfgSetMode").checked = cfg.setMode;
   $("#cfgBlanker").checked = cfg.blanker; $("#cfgNotch").checked = cfg.notch;
   $("#cfgBeacon").checked = cfg.chatBeacon;
@@ -626,6 +673,7 @@ function fillSettings() {
   $("#bakenBanden").innerHTML = (cfg.bands || []).map(b =>
     `<label><input type="checkbox" value="${esc(b.name)}"${(cfg.bakenBanden || []).includes(b.name) ? " checked" : ""}> ${esc(b.name)}</label>`).join("");
   $("#cfgMelden").checked = !!cfg.melden; $("#cfgMeldURL").value = cfg.meldURL || "";
+  $("#cfgToonActief").checked = cfg.toonActief !== false;
   $("#cfgMeldSleutel").value = cfg.meldSleutel || ""; $("#cfgLevel").value = String(cfg.chatLevel ?? -1);
   $("#cfgChatFreq").value = Math.round(cfg.chatFreq || 1000);
   $("#bandBody").innerHTML = cfg.bands.map((b, i) => `<tr><td>${esc(b.name)}</td><td><input type="number" step="0.1" data-i="${i}" value="${(b.dialHz / 1000).toFixed(1)}"></td></tr>`).join("");
@@ -636,7 +684,8 @@ const d_ = a => a || [];
 function fillModels(sel) {
   const b = $("#cfgBrand").value;
   const ms = devs.rigs.filter(r => r.brand === b);
-  $("#cfgModel").innerHTML = ms.map(r => `<option>${esc(r.model)}</option>`).join("");
+  // de waarde blijft de naam uit de lijst; alleen wat je ziet wordt vertaald
+  $("#cfgModel").innerHTML = ms.map(r => `<option value="${esc(r.model)}">${esc(T(r.model))}</option>`).join("");
   $("#cfgModel").value = sel && ms.some(r => r.model === sel) ? sel : ms[0].model;
   $("#rigNote").textContent = (devs.rigs.find(r => r.model === $("#cfgModel").value) || {}).note || "";
 }
@@ -688,6 +737,7 @@ function gather() {
   c.rigctldHost = $("#cfgRigHost").value.trim() || "127.0.0.1";
   c.rigctldPort = +$("#cfgRigPort").value || 4532;
 
+  c.tuneSec = +$("#cfgTuneSec").value || 15;
   c.pttMethod = $("#cfgPtt").value; c.pttPort = $("#cfgPttPort").value; c.dataMode = $("#cfgData").checked; c.setMode = $("#cfgSetMode").checked;
   c.blanker = $("#cfgBlanker").checked; c.notch = $("#cfgNotch").checked;
   c.chatBeacon = $("#cfgBeacon").checked; c.autoProfile = $("#cfgAutoProfile").checked; c.volgBand = $("#cfgVolgBand").checked;
@@ -704,6 +754,7 @@ function gather() {
   c.bakenAan = $("#cfgBaken").checked; c.bakenMin = +$("#cfgBakenMin").value || 10;
   c.bakenBanden = $$("#bakenBanden input:checked").map(i => i.value);
   c.melden = $("#cfgMelden").checked; c.meldURL = $("#cfgMeldURL").value.trim();
+  c.toonActief = $("#cfgToonActief").checked;
   c.meldSleutel = $("#cfgMeldSleutel").value.trim(); c.chatLevel = +$("#cfgLevel").value;
   c.chatFreq = +$("#cfgChatFreq").value || 1000;
   c.bands = cfg.bands.map((b, i) => ({ name: b.name, dialHz: Math.round(+$(`#bandBody input[data-i="${i}"]`).value * 1000) }));
@@ -716,8 +767,12 @@ $("#setSave").onclick = async () => {
   // bij Hamlib opent rigctld de poort zelf, dus dan hoort hier geen COM-poort
   if (!c.demoMode && c.rigSource === "civ" && c.rigProtocol !== "none" && !c.port) { toast("Kies een COM-poort voor de transceiver", "err"); return; }
   if (!c.demoMode && c.rigSource === "rigctld" && !c.rigctldHost) { toast("Vul het adres van rigctld in (meestal 127.0.0.1)", "err"); return; }
-  await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(c) });
+  const j = await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(c) })
+    .then(r => r.json()).catch(() => ({ ok: false, msg: "geen antwoord van het programma" }));
   zetMacros(c.macros);   // de knoppenrij meteen bijwerken
+  // lukt het wegschrijven niet, dan werken de instellingen nu wel, maar zijn ze
+  // na een herstart weg: dat moet de gebruiker zien, en het venster blijft open
+  if (!j || !j.ok) { toast((j && j.msg) || "geen antwoord van het programma", "err"); loadHeader(); return; }
   toast("Instellingen opgeslagen", "ok"); closeSettings(); loadBands();
   loadHeader();
 };
@@ -742,7 +797,12 @@ function loadBands() {
     // let op: openRadioCheck vraagt zelf maar één keer per start; loadBands()
     // draait ook na het opslaan van instellingen, en dan hoeft het niet weer
     setTheme(c.thema);
-    if (typeof zetTaal === "function") zetTaal(c.taal || "nl");
+    if (typeof zetTaal === "function") {
+      // nog nooit een taal gekozen: die van Windows nemen (en bewaren)
+      const t = c.taal || standaardTaal();
+      zetTaal(t); $("#hdrTaal").value = TAALNU;
+      if (!c.taal) kiesTaal(TAALNU);
+    }
   });
 }
 
@@ -754,7 +814,7 @@ function connect() {
   const es = new EventSource("/events");
   es.addEventListener("state", e => onState(JSON.parse(e.data)));
   es.addEventListener("wf", e => { const m = JSON.parse(e.data); if (m.tx) wfTxLine(); else wfLine(m.b); });
-  es.addEventListener("logged", e => { const q = JSON.parse(e.data); qsoLog.push(q); renderLog(); toast(`Contact met ${q.call} gelogd`, "ok"); });
+  es.addEventListener("logged", e => { const q = JSON.parse(e.data); qsoLog.push(q); renderLog(); toast(Tf("Contact met {0} gelogd", q.call), "ok"); });
   es.addEventListener("notice", e => toast(JSON.parse(e.data).text));
   es.addEventListener("chatmsg", e => onChatMsg(JSON.parse(e.data)));
   // wat er al in het gesprek stond terughalen, anders is het venster leeg
@@ -779,7 +839,7 @@ function connect() {
     if (v.kind === "connect") chatSys(`verbonden met ${v.call}${v.grid ? " (" + v.grid + ")" : ""} · ${sgn(v.snr)} dB`);
     else if (v.kind === "disconnect") chatSys(v.text || "verbinding verbroken");
     else if (v.kind === "status") { if (v.done) markMine(v); else chatSys(v.text); }
-    else if (v.kind === "tx") $("#chatProgTxt").textContent = "zenden: " + v.text;
+    else if (v.kind === "tx") $("#chatProgTxt").textContent = T("zenden:") + " " + v.text;
     pollChat();
   });
   es.onerror = () => { $("#statusMsg").textContent = "verbinding met KOGGE-kern verbroken… opnieuw proberen"; };
@@ -797,15 +857,21 @@ const chatLog = () => $("#chatLog");
 
 
 // --- ontvangstvenster: doorlopende tekst, zoals in MMTTY en fldigi ---------
+// Het nieuwste staat bovenaan, zodat je nooit hoeft te scrollen om het
+// laatste te zien (wens van 19-12-2026). Staat de lijst al bovenaan, dan
+// blijft hij daar; heeft de gebruiker naar beneden gescrold om iets terug te
+// lezen, dan blijft wat hij leest op zijn plek staan.
 function rxLine(cls, html) {
   const L = chatLog();
-  const near = L.scrollHeight - L.scrollTop - L.clientHeight < 60;
+  const bovenaan = L.scrollTop < 60;
+  const hoogte = L.scrollHeight;
   const d = document.createElement("div");
   d.className = "rxline " + cls;
   d.innerHTML = html;
-  L.appendChild(d);
-  if (near) L.scrollTop = L.scrollHeight;
-  while (L.children.length > 500) L.firstChild.remove();
+  L.prepend(d);
+  if (bovenaan) L.scrollTop = 0;
+  else L.scrollTop += L.scrollHeight - hoogte;
+  while (L.children.length > 500) L.lastChild.remove();
   return d;
 }
 // vulWachtpaneel laat rechtsonder zien wat er klaarstaat: berichten die nog
@@ -945,7 +1011,8 @@ function renderHeard(list) {
       <span class="wimpel" style="background:${k.bg};color:${k.fg}">${sgn(h.snr)}</span>
       <span class="hwie"><b class="call">${esc(h.call)}</b><span class="plek">${esc(plek)}</span></span>
       <span class="spacer"></span><span class="ago">${esc(ago)}</span></div>`; }).join("");
-  heardMarks = list.filter(h => h.freq > 0).map(h => ({ call: h.call, freq: h.freq, snr: h.snr, ago: h.ago }));
+  const nu = Date.now();
+  heardMarks = list.filter(h => h.freq > 0).map(h => ({ call: h.call, freq: h.freq, snr: h.snr, ago: h.ago, t: nu - h.ago * 1000 }));
   drawOverlay();
 }
 $("#chatHeard").addEventListener("click", e => {
@@ -966,6 +1033,7 @@ async function pollChat() {
   try {
     const s = await fetch("/api/chatstatus").then(r => r.json());
     chatState = s;
+    volgVerbinding(s);
     // de regel onder de titel hangt van deze toestand af; hier meteen
     // bijwerken, anders staat er na het openen even "niet verbonden"
     if (S.mode) {
@@ -984,6 +1052,16 @@ async function pollChat() {
     const lvlTxt = s.state === "verbonden" ? `${T("niveau")} ${s.level}` : `${T("niveau")} —`;
     $("#chatLvl").textContent = lvlTxt;
     $("#chatWait").classList.toggle("hidden", !s.waiting);
+    // aftellen: zo lang wacht de uitzending nog hoogstens op een gat
+    const nog = s.waiting ? (s.wachtNog || 0) : 0;
+    $("#chatWaitNog").textContent = nog > 0 ? Tf("(nog {0} s)", nog) : "";
+    const pk = $("#chatProef");
+    if (s.state === "uitzenden" && nog > 0) {
+      pk.textContent = Tf("Wacht {0} s", nog);
+    } else if (pk.dataset.wacht) {
+      pk.textContent = T("Proef…");
+    }
+    if (s.state === "uitzenden" && nog > 0) pk.dataset.wacht = "1"; else delete pk.dataset.wacht;
     $("#chatBw").textContent = Math.round(s.bw) + " Hz";
     if (s.txFreq !== txFreq) { txFreq = s.txFreq || 0; drawOverlay(); }
     const ft = (txFreq && Math.abs(txFreq - chatFreq) > 1)
@@ -1006,11 +1084,11 @@ async function pollChat() {
     $("#btnLogNow").disabled = s.state !== "verbonden";
     const conn = s.state === "verbonden";
     $("#chatSend").classList.toggle("dim", !conn);
-    $("#chatSend").title = conn ? "Versturen (Enter)" : "Maak eerst verbinding met een station";
+    $("#chatSend").title = T(conn ? "Versturen (Enter)" : "Maak eerst verbinding met een station");
     $("#chatProef").disabled = conn;
-    $("#chatProef").title = conn
+    $("#chatProef").title = T(conn
       ? "Kan niet tijdens een verbinding: eerst verbreken"
-      : "Proefuitzending naar allen, zonder tegenstation";
+      : "Proefuitzending naar allen, zonder tegenstation");
     // tijdens een testuitzending is dezelfde knop de stopknop
     const uit = s.state === "uitzenden";
     $("#chatDisconnect").textContent = uit ? T("Stop uitzending") : T("Verbreken");
@@ -1068,7 +1146,8 @@ function zetMacros(lijst) {
   buildMacros();
 }
 function fillMacro(tpl) {
-  return tpl.replace(/%C%/g, chatState.peer || "OM")
+  // de standaardzinnen gaan in de taal van het scherm de lucht in
+  return T(tpl).replace(/%C%/g, chatState.peer || "OM")
     .replace(/%M%/g, S.myCall || "")
     .replace(/%L%/g, S.myGrid || "")
     .replace(/%R%/g, (chatState.snr > -40 ? sgn(chatState.snr) : "?"));
@@ -1077,7 +1156,9 @@ function runMacro(m) {
   if (m.act === "cq") api("chatCQ").then(r => { if (r && r.ok) chatSys("CQ wordt uitgezonden"); });
   else if (m.act === "conn") $("#chatConnect").click();
   else if (m.txt) {
-    const t = $("#chatText");
+    // staat het venster van de proefuitzending open, dan gaat de zin daarin
+    const proef = !$("#proefDlg").classList.contains("hidden");
+    const t = proef ? $("#proefTekst") : $("#chatText");
     t.value = (t.value ? t.value.replace(/\s*$/, " ") : "") + fillMacro(m.txt);
     t.focus();
   }
@@ -1087,8 +1168,13 @@ function buildMacros() {
   bar.innerHTML = "";
   MACROS.forEach((m, i) => {
     const b = document.createElement("button");
-    b.innerHTML = `<span class="fk">${m.f} · Alt ${i + 1}</span><span class="fn">${esc(m.k)}</span>`;
-    b.title = (m.t || fillMacro(m.txt) || m.k) + ` — ${m.f} / Alt+${i + 1}`;
+    b.innerHTML = `<span class="fk">${m.f} · Alt ${i + 1}</span><span class="fn">${esc(T(m.k))}</span>`;
+    // het ballonnetje pas maken bij het aanwijzen: dan in de taal van dat
+    // moment en met de roepnaam en het rapport van nu (19-12-2026)
+    const ballon = () => (T(m.t || "") || fillMacro(m.txt) || T(m.k)) + ` — ${m.f} / Alt+${i + 1}`;
+    b.title = ballon();
+    b.addEventListener("mouseenter", () => { b.title = ballon(); });
+    b.addEventListener("focus", () => { b.title = ballon(); });
     b.onclick = () => runMacro(m);
     bar.appendChild(b);
   });
@@ -1177,7 +1263,8 @@ function postTekening(items) {
   $$("#postLijst button[data-postweg]").forEach(b => {
     b.onclick = async () => {
       const r = await postAPI({ actie: "weg", id: +b.dataset.postweg });
-      if (r && r.ok) postTekening(r.items);
+      if (r && r.items) postTekening(r.items);
+      if (r && !r.ok && r.msg) toast(r.msg, "err");
     };
   });
 }
@@ -1230,8 +1317,8 @@ async function proefEta() {
   if (proefNogeens) { proefNogeens = false; proefEta(); return; }
   if (!r || !r.ok) { $("#proefEta").textContent = (r && r.msg) || "—"; return; }
   const sec = Math.round(r.seconden);
-  $("#proefEta").textContent = `${r.bytes} bytes · ${r.blokken} pakketjes in ${r.bursts} uitzendingen · ` +
-    `${sec < 90 ? sec + " seconden" : Math.round(sec / 60) + " minuten"} zendtijd`;
+  $("#proefEta").textContent = Tf("{0} bytes · {1} pakketjes in {2} uitzendingen · {3} zendtijd", r.bytes, r.blokken, r.bursts,
+    sec < 90 ? Tf("{0} seconden", sec) : Tf("{0} minuten", Math.round(sec / 60)));
 }
 
 $("#proefSend").onclick = async () => {
@@ -1291,7 +1378,7 @@ function openWizard() {
 function wzPreset() { return devs.rigs.find(r => r.model === $("#wzModel").value) || {}; }
 function wzModellen(sel) {
   const ms = devs.rigs.filter(r => r.brand === $("#wzBrand").value);
-  $("#wzModel").innerHTML = ms.map(r => `<option>${esc(r.model)}</option>`).join("");
+  $("#wzModel").innerHTML = ms.map(r => `<option value="${esc(r.model)}">${esc(T(r.model))}</option>`).join("");
   $("#wzModel").value = sel && ms.some(r => r.model === sel) ? sel : ms[0].model;
   wzToepassen();
 }
@@ -1322,7 +1409,18 @@ $("#btnMeldTest").onclick = async () => {
   el.className = j.ok ? "ok" : "err";
   el.textContent = j.msg || (j.ok ? T("Gelukt — de melding is aangekomen") : "");
 };
-$("#cfgTaal").onchange = e => zetTaal(e.target.value);
+// de taal werkt meteen en wordt meteen bewaard, ook zonder op Opslaan te drukken
+function kiesTaal(code) {
+  zetTaal(code);
+  buildMacros(); // knopnamen en ballonnetjes van F1-F8 in de nieuwe taal
+  tekenPad();    // het onderschrift van het pad in de nieuwe taal
+  for (const o of [cfg, hdrCfg]) if (o) o.taal = TAALNU;
+  $("#cfgTaal").value = TAALNU; $("#hdrTaal").value = TAALNU;
+  fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cmd: "taal", text: TAALNU }) }).catch(() => {});
+}
+$("#cfgTaal").onchange = e => { kiesTaal(e.target.value); taalHerladen = true; };
+$("#hdrTaal").onchange = e => { kiesTaal(e.target.value); herlaadNaTaal(); };
 $("#cfgEenheid").value = eenheid();
 $("#cfgEenheid").onchange = e => {
   try { localStorage.setItem("koggeEenheid", e.target.value); } catch (x) { }
@@ -1359,13 +1457,13 @@ function wzConfig() {
 }
 function wzToon() {
   $$(".wstep").forEach(e => e.classList.toggle("hidden", +e.dataset.w !== wzStap));
-  $("#wizStap").textContent = `stap ${wzStap} van 3`;
+  $("#wizStap").textContent = Tf("stap {0} van 3", wzStap);
   $("#wzTerug").classList.toggle("hidden", wzStap === 1);
   $("#wzVerder").textContent = wzStap === 3 ? "Klaar" : "Verder";
   if (wzStap === 3) {
     const c = wzConfig(), r = wzPreset();
     const cat = c.demoMode ? "demo-modus, geen set"
-      : c.rigSource === "rigctld" ? `${r.model} via rigctld op ${c.rigctldHost}:${c.rigctldPort}`
+      : c.rigSource === "rigctld" ? `${r.model} ${T("via rigctld op")} ${c.rigctldHost}:${c.rigctldPort}`
       : c.rigProtocol === "none" ? "geen CAT; frequentie met de hand"
       : `${r.model} op ${c.port || "(geen poort!)"} · ${c.baud} Bd · PTT ${c.pttMethod.toUpperCase()}`;
     $("#wzSamen").innerHTML = `<b>${esc(c.myCall || "—")}</b> in <b>${esc(c.myGrid || "—")}</b><br>${esc(cat)}`;
@@ -1428,30 +1526,39 @@ $("#btnGtProef").onclick = () => logKnop($("#btnGtProef"), "gtproef");
 
 // --- nieuwe versie: een balk onderin, eenmaal per versie ---------------------
 function toonUpdate(u) {
-  const balk = $("#updatebalk");
-  if (!balk) return;
+  // Geen balk meer die over het scherm zweeft: alleen een rustig knopje in de
+  // kopbalk. Wie erop klikt, krijgt een venster met de uitleg en de knoppen.
+  const pil = $("#updatePil"), dlg = $("#updateDlg");
+  if (!pil) return;
   const stand = $("#updateStand");
   if (stand && u) {
     stand.textContent = u.fout ? " Laatste poging: " + u.fout
       : u.gekeken ? " Laatst gekeken: " + u.gekeken + " UTC." : "";
   }
-  if (!u || !u.versie || u.weg) { balk.classList.add("hidden"); return; }
+  if (!u || !u.versie || u.weg) { pil.classList.add("hidden"); return; }
+  pil.textContent = `${T("Update")} ${u.versie} ${T("klaar")}`;
+  pil.classList.remove("hidden");
   const taal = (typeof TAALNU === "string" ? TAALNU : "nl");
   const nieuw = u.nieuw ? (u.nieuw[taal] || u.nieuw.nl || u.nieuw.en || "") : "";
-  $("#updateTekst").textContent = ` ${u.versie}${u.fase ? " " + u.fase : ""} staat klaar` +
-    (nieuw ? " — " + nieuw : "") + " ";
+  $("#updateTekst").textContent = `KOGGE Chat ${u.versie}${u.fase ? " " + u.fase : ""} ${T("staat klaar")}` +
+    (nieuw ? ": " + nieuw : ".");
   const link = $("#updateLink");
   link.href = u.bestand || u.pagina || "https://koggemode.org/";
-  // Nu bijwerken: alleen als de website een controlecode meegeeft
-  const knop = $("#btnBijwerken"), st = $("#bijStand"), b = u.bij || {};
-  knop.classList.toggle("hidden", !u.kanBijwerken || b.bezig || b.klaar);
   link.textContent = vt(u.kanBijwerken ? "Zelf ophalen" : "Ophalen");
+  const knop = $("#btnBijwerken"), st = $("#bijStand"), b = u.bij || {};
+  // de knop alleen weghalen als er echt niets te doen is; niet heen en weer
+  // laten springen terwijl het venster open staat
+  // let op: zonder !! is dit soms undefined, en dan wisselt toggle() bij elke
+  // statusmelding - daardoor sprong de oude updatebalk op en neer
+  const weg = !!(!u.kanBijwerken || b.bezig || b.klaar);
+  if (dlg.classList.contains("hidden") || weg) knop.classList.toggle("hidden", weg);
   if (b.bezig) st.textContent = vt("Ophalen…") + " " + (b.pct || 0) + " %";
   else if (b.klaar) st.textContent = vt("Gecontroleerd. De installer start; KOGGE Chat sluit af.");
   else if (b.fout) st.textContent = vt("Bijwerken lukte niet:") + " " + b.fout;
   else st.textContent = "";
-  balk.classList.remove("hidden");
 }
+$("#updatePil").onclick = () => $("#updateDlg").classList.remove("hidden");
+$("#updateClose").onclick = () => $("#updateDlg").classList.add("hidden");
 // Eerst een tweede klik vragen: het programma sluit af, ook midden in een
 // verbinding.
 let bijVraag = 0;
@@ -1470,7 +1577,8 @@ $("#btnBijwerken").onclick = async () => {
   await api("bijwerken");
 };
 $("#updateWeg").onclick = async () => {
-  $("#updatebalk").classList.add("hidden");
+  $("#updateDlg").classList.add("hidden");
+  $("#updatePil").classList.add("hidden");
   await api("updateWeg");
 };
 $("#btnUpdateNu").onclick = async () => {
@@ -1488,20 +1596,33 @@ function tekenMacroRijen(lijst) {
   for (const m of lijst) {
     const r = document.createElement("div");
     r.className = "macrorij";
+    // De standaardzinnen staan in het Nederlands opgeslagen en worden bij
+    // gebruik vertaald. Hier tonen we ze dus ook vertaald; wie niets aan een
+    // veld verandert, houdt de opgeslagen (taalvolgende) tekst - zie
+    // leesMacroRijen. Eigen zinnen hebben geen vertaling en blijven zoals ze zijn.
+    const k = m.k || "", tx = m.txt || "";
     r.innerHTML = `<span class="fnaam">${esc(m.f)}</span>` +
-      `<input data-mk="${esc(m.f)}" maxlength="12" value="${esc(m.k || "")}" placeholder="knop">` +
+      `<input data-mk="${esc(m.f)}" maxlength="12" value="${esc(T(k))}" data-orig="${esc(k)}" placeholder="${esc(T("knop"))}">` +
       (m.act
-        ? `<input value="${m.act === "cq" ? "roept CQ" : "verbindt met het ingevulde station"}" disabled>`
-        : `<input data-mt="${esc(m.f)}" maxlength="300" value="${esc(m.txt || "")}" placeholder="de zin die in het invoerveld komt">`);
+        ? `<input value="${esc(T(m.act === "cq" ? "roept CQ" : "verbindt met het ingevulde station"))}" disabled>`
+        : `<input data-mt="${esc(m.f)}" maxlength="300" value="${esc(T(tx))}" data-orig="${esc(tx)}" placeholder="${T("de zin die in het invoerveld komt")}">`);
     vak.appendChild(r);
   }
+}
+// Staat er in een veld nog precies de vertaling van wat er opgeslagen was,
+// dan blijft het opgeslagen origineel staan (zodat het de taal blijft volgen).
+function macroVeld(el, terug) {
+  if (!el) return terug;
+  const orig = el.dataset.orig;
+  if (orig !== undefined && el.value === T(orig)) return orig;
+  return el.value;
 }
 function leesMacroRijen() {
   return MACROS.map(m => ({
     f: m.f,
-    k: ($(`[data-mk="${m.f}"]`) || {}).value || m.k,
+    k: macroVeld($(`[data-mk="${m.f}"]`), m.k) || m.k,
     act: m.act || "",
-    txt: m.act ? "" : (($(`[data-mt="${m.f}"]`) || {}).value || ""),
+    txt: m.act ? "" : (macroVeld($(`[data-mt="${m.f}"]`), "") || ""),
   }));
 }
 $("#btnMacroStandaard").onclick = () => {
@@ -1620,7 +1741,7 @@ function openRadioCheck(c) {
   rcGevraagd = true;
   let regel;
   if (c.demoMode) regel = "demo-modus — er gaat niets de lucht in";
-  else if (c.rigSource === "rigctld") regel = `${c.rigModel || "via Hamlib"} · rigctld op ${c.rigctldHost}:${c.rigctldPort}`;
+  else if (c.rigSource === "rigctld") regel = `${c.rigModel || "via Hamlib"} · ${T("rigctld op")} ${c.rigctldHost}:${c.rigctldPort}`;
   else if (!c.rigProtocol || c.rigProtocol === "none") regel = "geen CAT — frequentie met de hand, PTT via " + (c.pttMethod || "VOX").toUpperCase();
   else regel = `${c.rigModel} · ${c.port || "geen poort"} · ${c.baud} Bd · PTT ${(c.pttMethod || "cat").toUpperCase()}` +
     (c.rigProtocol === "icom" ? ` · CI-V ${(c.civAddr || 0).toString(16).toUpperCase()}` : "");
@@ -1721,3 +1842,255 @@ $("#btnFeedback").onclick = () => {
   openSettings(false);
   setTimeout(() => { toonTab("zeg"); vulEnquete(); }, 150);
 };
+
+
+// ============================================================ 3.5
+// --- Nu in de lucht ---------------------------------------------------------
+// De stations die de stationskaart het afgelopen halfuur zag. Klik erop en het
+// programma zet band, modus en frequentie zo dat je dat station hoort.
+let actiefData = [];
+async function haalActief() {
+  let d;
+  try { d = await fetch("/api/actief").then(r => r.json()); } catch (e) { return; }
+  $("#actiefPanel").classList.toggle("hidden", !!d.uit);
+  if (d.uit) return;
+  actiefData = d.stations || [];
+  const L = $("#actiefLijst");
+  L.innerHTML = actiefData.map((s, i) => `
+    <div class="ar${s.geleden < 180 ? " vers" : ""}" data-i="${i}" title="${esc(T("Klik: band, modus en frequentie van dit station instellen") + (s.grid ? " · " + s.grid : "") + (s.snr != null ? " · " + s.snr + " dB" : ""))}">
+      <b>${esc(s.call)}</b><span>${esc(s.band)}</span>
+      <span class="fq">${(s.freq / 1000).toFixed(1)} kHz</span><span>${esc((s.mode || "").replace("CHAT-", ""))}</span>
+      <span class="st">${s.geleden < 60 ? T("nu") : Math.round(s.geleden / 60) + " min"}</span>
+    </div>`).join("");
+  $("#actiefHint").textContent = d.fout ? T("Stationskaart niet bereikbaar")
+    : T("Nog niemand gezien in het afgelopen halfuur.");
+  $("#actiefHint").classList.toggle("hidden", actiefData.length > 0 && !d.fout);
+  for (const r of L.querySelectorAll(".ar")) r.onclick = () => stemAf(actiefData[+r.dataset.i]);
+}
+
+// stemAf zet band, modus en (zo nodig) de dial zo dat het station in de
+// waterval valt, en zet daar de chatfrequentie neer.
+async function stemAf(s) {
+  if (!s) return;
+  await api("band", { text: s.band });
+  if (s.mode && s.mode !== S.mode) await api("mode", { text: s.mode });
+  const c = await fetch("/api/config").then(r => r.json()).catch(() => null);
+  const b = c && (c.bands || []).find(x => x.name === s.band);
+  let dial = b ? b.dialHz : 0, toon = s.freq - dial;
+  if (!dial || toon < 300 || toon > 2400) {
+    // valt buiten het doorlaatgebied: de dial zo zetten dat het station op 1000 Hz ligt
+    dial = s.freq - 1000; toon = 1000;
+    await api("dial", { hz: dial });
+  }
+  await api("chatFreq", { f: toon });
+  chatFreq = toon; drawOverlay();
+  $("#chatCall") && ($("#chatCall").value = s.call);
+  toast(`${s.call}: ${s.band} · ${(s.freq / 1000).toFixed(1)} kHz · ${(s.mode || "").replace("CHAT-", "")}`, "ok");
+}
+$("#btnActiefVers").onclick = () => { haalActief(); };
+haalActief();
+setInterval(haalActief, 60000);
+
+// --- Geen audio -------------------------------------------------------------
+function toonGeenAudio(s) {
+  const g = s.geenAudio || "";
+  $("#geenAudio").classList.toggle("hidden", !g);
+  if (!g) return;
+  $("#geenAudioKop").textContent = g === "fout" ? T("De audio-ingang werkt niet")
+    : g === "geen" ? T("Er komt geen audio binnen") : T("De audio-ingang is stil");
+  $("#geenAudioTxt").textContent = g === "stil"
+    ? T("Staat de squelch (SQL) dicht? Draai hem helemaal open: bij een dichte squelch komt er alleen geluid als er een sterk signaal is. Klopt de audio-ingang onder Instellingen → Audio?")
+    : T("Staat de set aan en is de USB-kabel erin? Klopt de audio-ingang onder Instellingen → Audio?");
+}
+$("#geenAudioIn").onclick = () => { openSettings(); setTimeout(() => toonTab("audio"), 300); };
+
+// --- Skeds ------------------------------------------------------------------
+let skeds = [];
+const skedGemeld = new Set();
+function skedTijd(k) { return new Date(k.utc).getTime(); }
+function fmtMs(ms) { const d = new Date(ms); return d.toISOString().slice(0, 16).replace("T", " "); }
+async function laadSkeds() {
+  try { skeds = (await fetch("/api/skeds").then(r => r.json())).skeds || []; } catch (e) { skeds = []; }
+  toonSkeds();
+}
+async function bewaarSkeds() {
+  const r = await fetch("/api/skeds", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ skeds }) })
+    .then(x => x.json()).catch(() => ({ ok: false, msg: "geen antwoord van het programma" }));
+  if (r && r.ok === false) toast(r.msg || "geen antwoord van het programma", "err");
+  toonSkeds();
+}
+function toonSkeds() {
+  const nu = Date.now();
+  // afgelopen skeds (langer dan een half uur geleden) verdwijnen vanzelf
+  const voor = skeds.length;
+  skeds = skeds.filter(k => skedTijd(k) > nu - 30 * 60000).sort((a, b) => skedTijd(a) - skedTijd(b));
+  if (skeds.length !== voor) bewaarSkeds();
+  $("#skedLijst").innerHTML = skeds.map(k => {
+    const t = skedTijd(k), m = Math.round((t - nu) / 60000);
+    const wanneer = m > 0 ? (m < 120 ? `${T("over")} ${m} min` : fmtMs(t) + " UTC") : T("nu");
+    return `<div class="wr${m <= 5 ? " nu" : ""}"><span class="aan">Sked ${esc(k.call)}</span>
+      <span class="tk">${esc(k.band)}${k.khz ? " · " + esc(k.khz) + " kHz" : ""}${k.notitie ? " · " + esc(k.notitie) : ""}</span>
+      <span class="st">${wanneer}</span></div>`;
+  }).join("");
+  $("#skedRijen").innerHTML = skeds.map((k, i) => `<div class="sr"><b>${fmtMs(skedTijd(k))} UTC</b>
+    <span>${esc(k.call)} · ${esc(k.band)}${k.khz ? " · " + esc(k.khz) + " kHz" : ""}</span>
+    <button class="sbtn wg" data-i="${i}">${T("Verwijderen")}</button></div>`).join("")
+    || `<div class="muted small">${T("Nog geen skeds.")}</div>`;
+  for (const b of $$("#skedRijen .wg")) b.onclick = () => { skeds.splice(+b.dataset.i, 1); bewaarSkeds(); };
+}
+function piep() {
+  try {
+    const a = new AudioContext(), o = a.createOscillator(), g = a.createGain();
+    o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + 0.25);
+  } catch (e) {}
+}
+async function controleerSkeds() {
+  const nu = Date.now();
+  for (const k of skeds) {
+    const t = skedTijd(k), id = k.utc + k.call;
+    if (t - nu <= 5 * 60000 && t - nu > 0 && !skedGemeld.has(id + "v")) {
+      skedGemeld.add(id + "v"); piep();
+      toast(`${T("Over")} ${Math.round((t - nu) / 60000)} min: sked ${k.call} · ${k.band}${k.khz ? " · " + k.khz + " kHz" : ""}`, "ok");
+    }
+    if (t <= nu && nu - t < 10 * 60000 && !skedGemeld.has(id + "n")) {
+      skedGemeld.add(id + "n"); piep();
+      const khz = parseFloat(String(k.khz || "").replace(",", "."));
+      if (k.band) await api("band", { text: k.band });
+      if (isFinite(khz) && khz > 1000) {
+        await stemAf({ call: k.call, band: k.band, freq: Math.round(khz * 1000), mode: "" });
+      }
+      $("#chatCall") && ($("#chatCall").value = k.call);
+      toast(`Sked ${k.call}: ${T("band staat klaar")}`, "ok");
+    }
+  }
+  toonSkeds();
+}
+$("#btnSkedOpen").onclick = () => {
+  const bands = (cfg && cfg.bands) || [];
+  $("#skedBand").innerHTML = bands.map(b => `<option${b.name === S.band ? " selected" : ""}>${esc(b.name)}</option>`).join("");
+  const d = new Date(Date.now() + 60 * 60000);
+  $("#skedDatum").value = d.toISOString().slice(0, 10);
+  $("#skedTijd").value = d.toISOString().slice(11, 13) + ":00";
+  toonSkeds();
+  $("#skedDlg").classList.remove("hidden");
+};
+for (const id of ["#skedClose", "#skedKlaar"]) $(id).onclick = () => $("#skedDlg").classList.add("hidden");
+$("#skedBewaar").onclick = () => {
+  const call = $("#skedCall").value.trim().toUpperCase();
+  const dt = $("#skedDatum").value, tm = $("#skedTijd").value;
+  if (!call || !dt || !tm) { toast(T("Vul roepnaam, datum en tijd in"), "err"); return; }
+  const utc = `${dt}T${tm}:00Z`;
+  if (isNaN(new Date(utc).getTime())) { toast(T("Vul roepnaam, datum en tijd in"), "err"); return; }
+  skeds.push({ utc, call, band: $("#skedBand").value, khz: $("#skedKHz").value.trim(), notitie: $("#skedNotitie").value.trim() });
+  $("#skedCall").value = ""; $("#skedKHz").value = ""; $("#skedNotitie").value = "";
+  bewaarSkeds();
+  toast(T("Sked bewaard"), "ok");
+};
+laadSkeds();
+setInterval(controleerSkeds, 15000);
+
+// --- Verslag na een verbinding --------------------------------------------
+// Tijdens een verbinding verzamelen we per ontvangen blok de rapporten en het
+// snelheidsniveau; als de verbinding eindigt, komt er een kort verslag.
+let qv = null, qvVorige = "";
+function volgVerbinding(s) {
+  const verb = s.state === "verbonden" && s.peer;
+  if (verb) {
+    if (!qv || qv.peer !== s.peer) {
+      qv = { peer: s.peer, grid: s.peerGrid || "", start: Date.now(), band: S.band || "", mode: S.mode || "",
+        hier: [], daar: [], niveaus: new Set(), ok: 0, fout: 0, blokken: -1 };
+    }
+    const n = (s.blocksOK || 0) + (s.blocksBad || 0);
+    if (n !== qv.blokken) {
+      qv.blokken = n;
+      if (s.snr != null) qv.hier.push(s.snr);
+      if (s.peerSnr != null) qv.daar.push(s.peerSnr);
+    }
+    if (s.level) qv.niveaus.add(s.level);
+    qv.ok = s.blocksOK || 0; qv.fout = s.blocksBad || 0;
+    if (s.peerGrid) qv.grid = s.peerGrid;
+  } else if (qvVorige === "verbonden" && qv) {
+    const duur = (Date.now() - qv.start) / 1000;
+    if (duur >= 20) toonVerslag(qv, duur);
+    qv = null;
+  }
+  qvVorige = s.state;
+}
+function gem(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
+let verslagTekst = "";
+function toonVerslag(v, duur) {
+  const f = x => x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(1) + " dB";
+  const mm = x => x.length ? `${f(Math.min(...x))} … ${f(Math.max(...x))}` : "—";
+  const niv = [...v.niveaus].sort((a, b) => a - b);
+  const totaal = v.ok + v.fout;
+  const rijen = [
+    [T("Station"), `${v.peer}${v.grid ? " (" + v.grid + ")" : ""}`],
+    [T("Band en modus"), `${v.band} · ${v.mode}`],
+    [T("Duur"), `${Math.floor(duur / 60)} min ${Math.round(duur % 60)} s`],
+    [T("Hier ontvangen, gemiddeld"), f(gem(v.hier))],
+    [T("Hier ontvangen, laagste … hoogste"), mm(v.hier)],
+    [T("Jouw rapport daar, gemiddeld"), f(gem(v.daar))],
+    [T("Snelheidsniveaus"), niv.length ? niv.join(", ") : "—"],
+    [T("Blokken goed / fout"), `${v.ok} / ${v.fout}`],
+    [T("Herhaalde blokken"), totaal ? `${v.fout} (${Math.round(100 * v.fout / totaal)} %)` : "—"],
+    [T("Datum en tijd (UTC)"), fmtMs(v.start)],
+  ];
+  $("#qsoRapKop").textContent = `${T("Verslag van de verbinding met")} ${v.peer}`;
+  $("#qsoRapTabel").innerHTML = rijen.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join("");
+  verslagTekst = `KOGGE Chat ${S.versie || ""} — ${T("Verslag van de verbinding met")} ${v.peer}\n` +
+    rijen.map(r => `${r[0]}: ${r[1]}`).join("\n") + `\n${T("Set")}: ${(hdrCfg && hdrCfg.rigModel) || "—"}`;
+  $("#qsoRapDlg").classList.remove("hidden");
+}
+for (const id of ["#qsoRapClose", "#qsoRapSluit"]) $(id).onclick = () => $("#qsoRapDlg").classList.add("hidden");
+$("#qsoRapKopie").onclick = () => {
+  navigator.clipboard.writeText(verslagTekst).then(() => toast(T("Gekopieerd"), "ok"), () => toast(verslagTekst));
+};
+
+// --- nieuws van de website -------------------------------------------------
+// Staat er in het versiebestand een bericht dat je nog niet geopend hebt, dan
+// kleurt de knop Nieuws oranje. Geen venster, geen geluid: alleen de kleur.
+// Een klik opent de pagina in de browser; daarna is de knop weer gewoon.
+let nieuwsNu = null;
+function toonNieuws(u) {
+  const k = document.getElementById("btnNieuws");
+  if (!k) return;
+  const n = u && u.nieuws;
+  if (!n || !n.url) { k.hidden = true; return; }
+  nieuwsNu = n;
+  k.hidden = false;
+  k.href = n.url;
+  const kop = (n.kop && (n.kop[TAALNU] || n.kop.en || n.kop.nl)) || "";
+  k.title = kop ? kop + " (" + n.datum + ")" : n.datum;
+  k.classList.toggle("nieuw", !!n.nieuw);
+}
+document.getElementById("btnNieuws").addEventListener("click", () => {
+  const k = document.getElementById("btnNieuws");
+  k.classList.remove("nieuw");
+  if (nieuwsNu) nieuwsNu.nieuw = false;
+  fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ cmd: "nieuwsGezien" }) }).catch(() => {});
+});
+
+// --- taalwissel: het scherm opnieuw laden ---------------------------------
+// Niet elke tekst op het scherm wordt bij een taalwissel opnieuw opgebouwd;
+// sommige worden gemaakt als er iets binnenkomt. Daarom laadt het programma
+// na een taalwissel zichzelf opnieuw, zoals F5 (19-12-2026). Met de keuze
+// bovenin meteen; binnen Instellingen pas bij het sluiten, zodat andere
+// wijzigingen daar niet verloren gaan. Wat er in het invoerveld stond, blijft.
+let taalHerladen = false;
+function herlaadNaTaal() {
+  try {
+    const t = document.getElementById("chatText");
+    if (t && t.value) sessionStorage.setItem("koggeInvoer", t.value);
+  } catch (e) { }
+  setTimeout(() => location.reload(), 300); // even tijd om de keuze te bewaren
+}
+try {
+  const v = sessionStorage.getItem("koggeInvoer");
+  if (v !== null) {
+    sessionStorage.removeItem("koggeInvoer");
+    const t = document.getElementById("chatText");
+    if (t) t.value = v;
+  }
+} catch (e) { }

@@ -37,6 +37,11 @@ type MonBurst struct {
 	Note     string       // korte beschrijving in gewone taal
 	Msg      *ChatMessage // ingevuld zodra een bericht compleet is
 	Progress int          // percentage van de lopende ronde
+	// Spook: een kort kopblok van een verbinding die de monitor niet kent,
+	// zonder één goed datablok. Dat is vrijwel altijd ruis die toevallig
+	// door de CRC kwam (één op de 65536, en de zoeker bekijkt er duizenden
+	// per uur). Niet tonen; telt als verworpen kandidaat.
+	Spook bool
 }
 
 // monState is wat de monitor per zendend station onthoudt.
@@ -154,6 +159,18 @@ func (m *Monitor) OnBurst(b *ChatBurst, p ChatProfile) *MonBurst {
 			}
 		}
 	}
+	// Een nieuwe verbinding: beide kanten beginnen weer bij ronde 0. Wat de
+	// monitor nog van een vorige sessie onthield, moet weg; anders lijkt de
+	// eerste ronde van het nieuwe gesprek een herhaling (19-12-2026).
+	if h.Type == TypeConn || h.Type == TypeConnAck {
+		delete(m.st, h.From)
+		delete(m.st, h.To)
+	}
+	// Een CQ gaat vooraf aan een nieuwe proefuitzending (met identificatie):
+	// wat er daarna van dat station komt, is een nieuw bericht (19-12-2026).
+	if h.Type == TypeCQ {
+		delete(m.st, h.From)
+	}
 	// een lange kop verraadt wie er praten; onthoud dat bij het sessiemerk,
 	// zodat de korte koppen van hetzelfde gesprek ook een naam krijgen
 	if !h.Kort && h.Type != TypeCQ && h.From != 0 && h.To != 0 {
@@ -165,6 +182,15 @@ func (m *Monitor) OnBurst(b *ChatBurst, p ChatProfile) *MonBurst {
 			h.From, h.To = paar[0], paar[1]
 			r.Hdr = h
 		}
+	}
+	// Een kort kopblok draagt geen roepnaam. Kennen we de verbinding niet en
+	// kwam er geen enkel datablok goed door, dan is er niets dat bevestigt
+	// dat dit een echte zender was: als spook terug, vóór er iets van in de
+	// berichten of de stand terechtkomt. Een echte burst uit een gesprek
+	// waar we laat in vielen, met wel goede blokken, blijft gewoon staan.
+	if h.Kort && h.From == 0 && r.BlocksOK == 0 {
+		r.Spook = true
+		return r
 	}
 	r.FromCall, r.ToCall = m.Call(h.From), m.Call(h.To)
 	if h.Kort && h.From == 0 {

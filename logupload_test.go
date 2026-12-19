@@ -24,7 +24,7 @@ func TestEQSLAntwoorden(t *testing.T) {
 			w.Write([]byte(g.antwoord))
 		}))
 		eqslURL = srv.URL
-		err := StuurEQSL("PD3RAH", "wachtwoord", "THUIS", adifField("CALL", "G0ABC")+"<EOR>")
+		err := StuurEQSL("PD3RAH", "wachtwoord", "THUIS", adifField("CALL", "Q0ABC")+"<EOR>")
 		srv.Close()
 		if (err != nil) != g.wilFout {
 			t.Fatalf("%q gaf %v", g.antwoord, err)
@@ -55,7 +55,7 @@ func TestQRZAntwoorden(t *testing.T) {
 			w.Write([]byte(g.antwoord))
 		}))
 		qrzURL = srv.URL
-		err := StuurQRZ("AAAA-BBBB", adifField("CALL", "G0ABC")+"<EOR>")
+		err := StuurQRZ("AAAA-BBBB", adifField("CALL", "Q0ABC")+"<EOR>")
 		srv.Close()
 		if (err != nil) != g.wilFout {
 			t.Fatalf("%q gaf %v", g.antwoord, err)
@@ -67,9 +67,9 @@ func TestQRZAntwoorden(t *testing.T) {
 }
 
 func TestSplitsADIF(t *testing.T) {
-	in := "kop\n<ADIF_VER:5>3.1.4\n<EOH>\n<CALL:5>G0ABC <EOR>\n<CALL:6>PA0XYZ <eor>\n"
+	in := "kop\n<ADIF_VER:5>3.1.4\n<EOH>\n<CALL:5>Q0ABC <EOR>\n<CALL:6>QA0XYZ <eor>\n"
 	r := splitsADIF(in)
-	if len(r) != 2 || !strings.HasPrefix(r[0], "<CALL:5>G0ABC") || !strings.Contains(r[1], "PA0XYZ") {
+	if len(r) != 2 || !strings.HasPrefix(r[0], "<CALL:5>Q0ABC") || !strings.Contains(r[1], "QA0XYZ") {
 		t.Fatalf("verkeerd gesplitst: %q", r)
 	}
 }

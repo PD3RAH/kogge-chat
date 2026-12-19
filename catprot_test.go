@@ -294,3 +294,11 @@ func TestVoorinstellingenKloppen(t *testing.T) {
 		t.Error("onbekend model hoort een lege voorinstelling te geven")
 	}
 }
+
+// Flex (SmartSDR CAT): data hoort DIGU te zijn (MD9), niet USB. Met USB zet
+// een PGXL-eindtrap zich in klasse AAB.
+func TestFlexDIGU(t *testing.T) {
+	if p := presetVoor("FLEX-6000-serie (SmartSDR CAT)"); p.DataMD != "9" {
+		t.Fatalf("Flex dataMD = %q, wil 9 (DIGU)", p.DataMD)
+	}
+}

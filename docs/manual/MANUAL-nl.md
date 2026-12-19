@@ -78,12 +78,13 @@ audioniveau. Meer audio is niet meer vermogen; het maakt je signaal breder en sl
 | Bandbalk | banden 160 m tot 23 cm, mode, kHz-invoer, afstemstap; breed/midden/smal |
 | Waterval | het audiospectrum met de spectrumcurve erboven. Oranje band = waar jij CQ roept; gele wimpel met roepnaam en rapport = een gehoord station. Tijdens het zenden tekent de waterval een donkere regel met een rode markering waar jij in de lucht bent. **Wissen** (naast Contrast) maakt de waterval leeg |
 | Het pad | rapport per ontvangen bericht, als staafjes |
-| Verbinding | tegenstation, afstand en richting, audiofrequentie, snelheidsniveau, rapporten, blokken goed/fout; **Tune** en **Stop TX** |
+| Verbinding | tegenstation, afstand en richting, audiofrequentie, snelheidsniveau, rapporten, blokken goed/fout; **Tune** (draaggolf van standaard 15 s, in te stellen onder *Instellingen → Transceiver → Tune-duur*; nog eens drukken stopt direct) en **Stop TX** |
 | Zender | PO, SWR, ALC, Id en Vd uit de set (leeg zonder CAT; er wordt niets verzonnen) |
 | Ontvangen | alles wat binnenkomt en uitgaat, met tijd en roepnaam |
 | Gehoord | gehoorde stations met rapport, locator, afstand en frequentie. Klik er een aan om te verbinden |
+| Nu in de lucht | KOGGE-stations die de stationskaart op koggemode.org het afgelopen halfuur zag, met band en frequentie. Klik er een aan en het programma zet band, modus en frequentie voor je goed (uit te zetten onder *Instellingen → Melden*) |
 | Audio | ontvangstniveau, uitgangsniveau, Auto-ALC |
-| Staat klaar | berichten die in de postbus wachten |
+| Staat klaar | je skeds en de berichten die in de postbus wachten; **Sked…** en **Postbus…** |
 
 Kleur in de waterval en de lijsten is signaalsterkte: blauw is zwak, oranje en geel zijn sterk.
 
@@ -134,6 +135,18 @@ er bent.
 **Proef…** Een uitzending zonder tegenstation, om je eigen signaal te controleren met een online
 ontvanger (WebSDR, KiwiSDR) of met KOGGE Monitor.
 
+### Skeds
+Een sked is een afspraak met een station. Klik onder *Staat klaar* op **Sked…** en vul datum en tijd
+(UTC), roepnaam, band en eventueel de frequentie in kHz in. Vijf minuten van tevoren piept het
+programma en toont een herinnering; op het afgesproken tijdstip zet het de band (en frequentie) goed
+en vult het de roepnaam in. Afgelopen skeds verdwijnen na een halfuur vanzelf.
+
+### Verslag na een verbinding
+Als een verbinding eindigt, toont KOGGE Chat een kort verslag: duur, gemiddeld en laagste/hoogste
+rapport hier, jouw gemiddelde rapport daar, de gebruikte snelheidsniveaus, blokken goed en fout, en
+hoeveel blokken herhaald moesten worden. **Kopiëren** zet het op het klembord: handig voor een
+testverslag van je set.
+
 ## 9. Andere sets (Hamlib)
 
 Onder *Instellingen → Transceiver*, **Bron**:
@@ -174,6 +187,7 @@ machtiging, en spreek een frequentie af met je tegenstation.
 | Geen stations | KOGGE Chat is nieuw; misschien is er niemand in de lucht. Kijk op de kaart op koggemode.org. Probeer eerst de demo-modus. |
 | "COM4 openen mislukt" | Staat de set aan en zit de USB-kabel erin? Houdt een ander programma de poort vast? *Instellingen → Transceiver → Poort vrijmaken*. |
 | Waterval met verticale strepen, ontvangst "--" | Er komt geen audio binnen: controleer de audio-ingang onder *Instellingen → Audio*. Staat de USB van de set uit, dan is ook zijn geluidskaart weg. |
+| Melding *Er komt geen audio binnen* over de waterval | Het programma krijgt een tijd lang geen geluid, of alleen stilte. Staat de set aan en zit de USB-kabel erin? Is de goede ingang gekozen onder *Instellingen → Audio*? De melding verdwijnt zodra er geluid binnenkomt. |
 | Set gaat niet in zenden | Controleer CAT-poort en baudrate, en de PTT-methode. |
 | Lage rapporten | ALC te hoog. Regel het vermogen met RF PWR, niet met het audioniveau. |
 | Blokken komen niet aan | Het programma zakt zelf terug; blijft het misgaan, kies dan een smaller profiel. |

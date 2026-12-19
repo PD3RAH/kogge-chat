@@ -80,12 +80,13 @@ schlechter lesbar.
 | Bandleiste | Bänder 160 m bis 23 cm, Betriebsart, kHz-Eingabe, Abstimmschritt; breit/mittel/schmal |
 | Wasserfall | das Audiospektrum mit der Spektrumkurve darüber. Orange Band = wo du CQ rufst; gelber Wimpel mit Rufzeichen und Rapport = eine gehörte Station. Beim Senden zeichnet der Wasserfall eine dunkle Zeile mit einer roten Markierung, wo du sendest. **Löschen** (neben Kontrast) leert den Wasserfall |
 | Der Pfad | Rapport pro empfangener Nachricht, als Balken |
-| Verbindung | Gegenstation, Entfernung und Richtung, Audiofrequenz, Geschwindigkeitsstufe, Rapporte, Blöcke gut/fehlerhaft; **Tune** und **Stop TX** |
+| Verbindung | Gegenstation, Entfernung und Richtung, Audiofrequenz, Geschwindigkeitsstufe, Rapporte, Blöcke gut/fehlerhaft; **Tune** (Träger, standardmäßig 15 s, einstellbar unter *Einstellungen → Funkgerät → Tune-Dauer*; erneut drücken stoppt sofort) und **Stop TX** |
 | Sender | PO, SWR, ALC, Id und Vd aus dem Gerät (leer ohne CAT; es wird nichts erfunden) |
 | Gespräch | alles Empfangene und Gesendete, mit Uhrzeit und Rufzeichen |
 | Gehört | gehörte Stationen mit Rapport, Locator, Entfernung und Frequenz. Anklicken zum Verbinden |
+| Jetzt in der Luft | KOGGE-Stationen, die die Stationskarte auf koggemode.org in der letzten halben Stunde gesehen hat, mit Band und Frequenz. Anklicken, und das Programm stellt Band, Modus und Frequenz ein (abschaltbar unter *Einstellungen → Melden*) |
 | Audio | Empfangspegel, Ausgangspegel, Auto-ALC |
-| Bereit | Nachrichten, die im Postfach warten |
+| Bereit | deine Skeds und die Nachrichten, die im Postfach warten; **Sked…** und **Postfach…** |
 
 Farbe im Wasserfall und in den Listen ist Signalstärke: Blau ist schwach, Orange und Gelb sind stark.
 
@@ -137,6 +138,18 @@ dass du da bist.
 **Probe…** Eine Aussendung ohne Gegenstation, um dein eigenes Signal mit einem Online-Empfänger
 (WebSDR, KiwiSDR) oder mit KOGGE Monitor zu prüfen.
 
+### Skeds
+Ein Sked ist eine Verabredung mit einer Station. Klicke unter *Bereit* auf **Sked…** und gib Datum und
+Uhrzeit (UTC), Rufzeichen, Band und auf Wunsch die Frequenz in kHz ein. Fünf Minuten vorher piept das
+Programm und zeigt eine Erinnerung; zur vereinbarten Zeit stellt es das Band (und die Frequenz) ein und
+trägt das Rufzeichen ein. Vergangene Skeds verschwinden nach einer halben Stunde von selbst.
+
+### Bericht nach einer Verbindung
+Wenn eine Verbindung endet, zeigt KOGGE Chat einen kurzen Bericht: Dauer, mittlerer und
+niedrigster/höchster Rapport hier, dein mittlerer Rapport dort, die benutzten Geschwindigkeitsstufen,
+Blöcke gut und fehlerhaft und wie viele Blöcke wiederholt werden mussten. **Kopieren** legt ihn in die
+Zwischenablage: praktisch für einen Testbericht deines Geräts.
+
 ## 9. Andere Geräte (Hamlib)
 
 Unter *Einstellungen → Funkgerät*, **Quelle**:
@@ -177,6 +190,7 @@ und deine Zulassung, und verabrede eine Frequenz mit der Gegenstation.
 | Keine Stationen | KOGGE Chat ist neu; vielleicht ist niemand in der Luft. Schau auf die Karte auf koggemode.org. Probiere zuerst den Demo-Modus. |
 | „COM4 öffnen fehlgeschlagen" | Ist das Gerät an und per USB verbunden? Hält ein anderes Programm den Port? *Einstellungen → Funkgerät → Port freigeben*. |
 | Wasserfall mit senkrechten Streifen, Empfang „--" | Es kommt kein Audio an: Prüfe den Audioeingang unter *Einstellungen → Audio*. Ist das USB des Geräts aus, ist auch seine Soundkarte weg. |
+| Meldung *Es kommt kein Audio an* über dem Wasserfall | Das Programm bekommt eine Weile kein Audio oder nur Stille. Ist das Gerät an und das USB-Kabel eingesteckt? Ist unter *Einstellungen → Audio* der richtige Eingang gewählt? Die Meldung verschwindet, sobald Audio ankommt. |
 | Gerät sendet nicht | CAT-Port, Baudrate und PTT-Methode prüfen. |
 | Niedrige Rapporte | ALC zu hoch. Leistung mit RF PWR regeln, nicht mit dem Audiopegel. |
 | Blöcke kommen nicht an | Das Programm schaltet selbst zurück; klappt es weiterhin nicht, ein schmaleres Profil wählen. |

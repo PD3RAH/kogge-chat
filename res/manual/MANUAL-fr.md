@@ -79,12 +79,13 @@ audio. Plus d'audio ne donne pas plus de puissance ; cela élargit le signal et 
 | Barre des bandes | bandes 160 m à 23 cm, mode, saisie en kHz, pas d'accord ; large/moyen/étroit |
 | Cascade | le spectre audio avec la courbe au-dessus. Bande orange = où vous lancez appel ; fanion jaune avec indicatif et report = une station entendue. Pendant l'émission, la cascade trace une ligne sombre avec une marque rouge là où vous émettez. **Clear** (à côté de Contrast) vide la cascade |
 | The path | report par message reçu, en barres |
-| Connection | correspondant, distance et direction, fréquence audio, niveau de vitesse, reports, blocs bons/mauvais ; **Tune** et **Stop TX** |
+| Connection | correspondant, distance et direction, fréquence audio, niveau de vitesse, reports, blocs bons/mauvais ; **Tune** (porteuse, 15 s par défaut, réglable sous *Settings → Radio → Tune duration* ; appuyer à nouveau arrête aussitôt) et **Stop TX** |
 | Transmitter | PO, SWR, ALC, Id et Vd lus dans la radio (vide sans CAT ; rien n'est inventé) |
 | Conversation | tout ce qui est reçu et envoyé, avec heure et indicatif |
 | Heard | stations entendues avec report, locator, distance et fréquence. Cliquez pour vous connecter |
+| On the air now | stations KOGGE vues par la carte des stations sur koggemode.org dans la dernière demi-heure, avec bande et fréquence. Cliquez sur l'une d'elles et le programme règle bande, mode et fréquence (désactivable sous *Settings → Reporting*) |
 | Audio | niveau de réception, niveau de sortie, Auto-ALC |
-| Queued | messages en attente dans la boîte aux lettres |
+| Queued | vos skeds et les messages en attente dans la boîte aux lettres ; **Sked…** et **Mailbox…** |
 
 La couleur indique la force du signal : bleu faible, orange et jaune forts.
 
@@ -134,6 +135,18 @@ votre présence.
 **Test…** Une émission sans correspondant, pour contrôler votre propre signal avec un récepteur
 en ligne (WebSDR, KiwiSDR) ou avec KOGGE Monitor.
 
+### Skeds
+Un sked est un rendez-vous avec une station. Cliquez sur **Sked…** sous *Queued* et indiquez date et
+heure (UTC), indicatif, bande et, si vous voulez, la fréquence en kHz. Cinq minutes avant, le programme
+émet un bip et affiche un rappel ; à l'heure convenue, il règle la bande (et la fréquence) et remplit
+l'indicatif. Les skeds passés disparaissent d'eux-mêmes après une demi-heure.
+
+### Compte rendu après un contact
+À la fin d'un contact, KOGGE Chat affiche un court compte rendu : durée, report moyen et
+minimum/maximum reçu ici, votre report moyen là-bas, niveaux de vitesse utilisés, blocs bons et
+mauvais, et combien de blocs ont dû être répétés. **Copy** le place dans le presse-papiers : pratique
+pour un rapport de test de votre radio.
+
 ## 9. Autres radios (Hamlib)
 
 Sous *Settings → Radio*, **Source** :
@@ -174,6 +187,7 @@ votre licence, et convenez d'une fréquence avec votre correspondant.
 | Aucune station | KOGGE Chat est nouveau ; il n'y a peut-être personne. Consultez la carte sur koggemode.org. Essayez d'abord le mode démo. |
 | « COM4 : ouverture impossible » | La radio est-elle allumée et reliée en USB ? Un autre programme tient-il le port ? *Settings → Radio → Free the port*. |
 | Cascade à rayures verticales, réception « -- » | Aucun audio n'arrive : vérifiez l'entrée audio sous *Settings → Audio*. Si l'USB de la radio est coupé, sa carte son disparaît aussi. |
+| Message *No audio coming in* sur la cascade | Le programme ne reçoit plus d'audio, ou seulement du silence, depuis un moment. La radio est-elle allumée et le câble USB branché ? La bonne entrée est-elle choisie sous *Settings → Audio* ? Le message disparaît dès que le son revient. |
 | La radio n'émet pas | Vérifiez port CAT, vitesse et méthode PTT. |
 | Reports faibles | ALC trop haute. Réglez la puissance avec RF PWR, pas avec le niveau audio. |
 | Les blocs n'arrivent pas | Le programme ralentit de lui-même ; si cela persiste, choisissez un profil plus étroit. |

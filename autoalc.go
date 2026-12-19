@@ -182,18 +182,18 @@ func (e *Engine) regelALCNaBurst(duur time.Duration) {
 	if uitleg == "welalcgeenvermogen" {
 		if time.Since(e.alc.gemeld) > time.Minute {
 			e.alc.gemeld = time.Now()
-			t := "De set krijgt wel audio (de ALC slaat uit) maar meldt geen vermogen. "
+			t := e.vert("De set krijgt wel audio (de ALC slaat uit) maar meldt geen vermogen.") + " "
 			if pwr, ok := e.rig.RFVermogen(); ok {
-				t += fmt.Sprintf("RF PWR staat op %.0f%%. ", pwr)
+				t += fmt.Sprintf(e.vert("RF PWR staat op %.0f%%."), pwr) + " "
 				if pwr < 10 {
-					t += "Draai die omhoog. "
+					t += e.vert("Draai die omhoog.") + " "
 				} else {
-					t += "Zit de antenne erop en staat de set op de juiste uitgang? "
+					t += e.vert("Zit de antenne erop en staat de set op de juiste uitgang?") + " "
 				}
 			} else {
-				t += "Staat RF PWR niet op nul, en zit de antenne erop? "
+				t += e.vert("Staat RF PWR niet op nul, en zit de antenne erop?") + " "
 			}
-			e.setNotice(t + "Het zendniveau blijft zo staan.")
+			e.setNotice(t + e.vert("Het zendniveau blijft zo staan."))
 		}
 		e.zetALCInfo(e.vert("wel ALC, geen vermogen"))
 		return
@@ -228,7 +228,7 @@ func (e *Engine) regelALCNaBurst(duur time.Duration) {
 	e.alcInfo = fmt.Sprintf(tr(e.cfg.Taal, "ALC was %.0f%% → niveau naar %.0f%%"), piek, nieuw*100)
 	cfg := *e.cfg
 	e.mu.Unlock()
-	saveConfig(&cfg)
+	e.bewaar(&cfg)
 	e.setNotice(uitleg)
 }
 
@@ -240,7 +240,7 @@ func (e *Engine) regelALCNaBurst(duur time.Duration) {
 // stukjes door. Het is een draaggolf, geen data, dus daar zit niets mis mee.
 func (e *Engine) StelALCIn() {
 	e.mu.Lock()
-	if e.transmitting || e.tuning {
+	if e.transmitting || e.tuning || e.zendLoopt {
 		e.mu.Unlock()
 		return
 	}
@@ -255,7 +255,7 @@ func (e *Engine) StelALCIn() {
 			"de hand in: zo laag dat de ALC van de set net niet uitslaat.")
 		return
 	}
-	e.tuning = true
+	e.tuning, e.zendLoopt = true, true
 	stop := make(chan struct{})
 	e.txStop = stop
 	aout, dev, f := e.aout, e.cfg.AudioOut, e.cfg.TxFreq+60
@@ -264,7 +264,10 @@ func (e *Engine) StelALCIn() {
 
 	if !e.rig.Live() {
 		e.mu.Lock()
-		e.tuning, e.txStop = false, nil
+		e.tuning, e.zendLoopt = false, false
+		if e.txStop == stop {
+			e.txStop = nil
+		}
 		e.mu.Unlock()
 		e.setNotice("Hiervoor moet de set via CAT verbonden zijn; de ALC-meter wordt uitgelezen.")
 		return
@@ -274,10 +277,13 @@ func (e *Engine) StelALCIn() {
 		defer func() {
 			e.pttUit()
 			e.mu.Lock()
-			e.tuning, e.txStop = false, nil
+			e.tuning, e.zendLoopt = false, false
+			if e.txStop == stop {
+				e.txStop = nil
+			}
 			cfg := *e.cfg
 			e.mu.Unlock()
-			saveConfig(&cfg)
+			e.bewaar(&cfg)
 		}()
 		r := aout.Rate()
 		const stukje = 1200 * time.Millisecond
@@ -289,7 +295,9 @@ func (e *Engine) StelALCIn() {
 			}
 			return x
 		}
-		e.rig.PTT(true)
+		if aan, _ := e.zetPTTAan(stop); !aan {
+			return
+		}
 		var reg alcRegeling
 		for ronde := 1; ronde <= 8; ronde++ {
 			select {

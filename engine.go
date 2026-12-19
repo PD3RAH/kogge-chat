@@ -63,9 +63,20 @@ type Engine struct {
 	post          *Postbus        // berichten voor stations die nu niet in de lucht zijn
 	upd           *Updater        // kijkt af en toe of er een nieuwere versie klaarstaat
 	mu            sync.Mutex
-	cfg           *Config
-	hub           *Hub
-	rig           *RigCtl
+	// pttMu zorgt dat Stop en PTT-aan elkaar niet kunnen inhalen: wie de
+	// zender aanzet, kijkt onder dit slot eerst of er al op Stop is gedrukt,
+	// en Halt laat de PTT pas los als hij dit slot heeft. Nooit vasthouden
+	// samen met mu.
+	pttMu sync.Mutex
+	// zendLoopt staat aan zolang er een zendgoroutine (Tune, chatburst,
+	// auto-ALC) bezig is, ook nadat Halt hem heeft laten stoppen. Alleen die
+	// goroutine zet hem weer uit. Zo kan er nooit een tweede uitzending
+	// starten terwijl de vorige nog afspeelt of de PTT nog moet loslaten.
+	zendLoopt bool
+	demoWas   bool // stond de demo aan bij de vorige applyConfig?
+	cfg       *Config
+	hub       *Hub
+	rig       *RigCtl
 
 	ain  AudioIn
 	aout AudioOut
@@ -80,6 +91,12 @@ type Engine struct {
 	level      float64
 	audioErr   string
 
+	// voor de melding "geen audio": wanneer kwam er voor het laatst geluid
+	// binnen, sinds wanneer is het stil, en sinds wanneer loopt de ingang
+	laatsteAudio time.Time
+	stilSinds    time.Time
+	audioStart   time.Time
+
 	wfFFT  *modem.FFT
 	wfWin  []float64
 	wfFill int
@@ -87,6 +104,12 @@ type Engine struct {
 	transmitting bool
 	tuning       bool
 	txStop       chan struct{}
+	// begin en lengte van de lopende uitzending, voor de voortgangsbalk
+	txBegin time.Time
+	txDuur  time.Duration
+	// zendSinds: sinds wanneer de zender onafgebroken aan staat; alleen
+	// gebruikt door de planner (zendBewaking), daarom zonder slot
+	zendSinds time.Time
 
 	chat   *ChatEngine
 	qsoLog []LoggedQSO
@@ -112,7 +135,7 @@ func NewEngine(cfg *Config, hub *Hub) *Engine {
 			f(e.cfg)
 			c := *e.cfg
 			e.mu.Unlock()
-			saveConfig(&c)
+			e.bewaar(&c)
 		})
 	for i := range e.wfWin {
 		e.wfWin[i] = 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/wfN)
@@ -121,22 +144,7 @@ func NewEngine(cfg *Config, hub *Hub) *Engine {
 }
 
 func (e *Engine) Start() {
-	// Een zendniveau onder de bodem kan alleen van een vastgelopen
-	// ALC-regeling komen (die liep vroeger door tot er niets meer overbleef
-	// als de set geen vermogen meldde). Bij de start zetten we dat terug,
-	// anders zendt het programma stilletjes bijna niets uit.
-	e.mu.Lock()
-	if e.cfg.AutoALC && e.cfg.TxLevel > 0 && e.cfg.TxLevel < alcGeenVermogenBodem {
-		oud := e.cfg.TxLevel
-		e.cfg.TxLevel = alcGeenVermogenBodem
-		e.mu.Unlock()
-		saveConfig(e.cfg)
-		e.setNotice(fmt.Sprintf("Het zendniveau stond op %.0f%%, te laag om nog iets uit te sturen; "+
-			"teruggezet op %.0f%%. Kijk of de set nu wel vermogen meldt.",
-			oud*100, alcGeenVermogenBodem*100))
-	} else {
-		e.mu.Unlock()
-	}
+	e.herstelTxNiveau()
 	e.applyConfig()
 	go e.scheduler()
 	go e.upd.Lus(context.Background())
@@ -165,12 +173,17 @@ func (e *Engine) applyConfig() {
 		e.chat = NewChatEngine(e)
 	}
 	activeProf.Store(modem.ChatProfileByName(c.Mode))
-	if e.ain != nil {
-		e.ain.Stop()
-	}
+	// De oude ingang pas stoppen NA het loslaten van e.mu: Stop wacht op de
+	// leesgoroutine, en die kan net in onAudio op e.mu staan te wachten.
+	// Onder het slot zou dat het hele programma laten vastlopen.
+	oudeIn := e.ain
 	if c.DemoMode {
 		if e.sim == nil {
 			e.sim = NewSimRadio()
+		}
+		// demo net aangezet: het demostation begint opnieuw, met meteen een CQ
+		if !e.demoWas {
+			e.sim.Opnieuw()
 		}
 		e.sim.SetTaal(c.Taal)
 		si := &simIn{sim: e.sim, busyFn: func() bool {
@@ -185,8 +198,13 @@ func (e *Engine) applyConfig() {
 		e.ain, e.aout = newAudioIn(), newAudioOut()
 	}
 	e.decim, e.decimRate = nil, 0
+	e.demoWas = c.DemoMode
+	nieuweIn := e.ain
 	e.mu.Unlock()
-	if err := e.ain.Start(c.AudioIn, e.onAudio); err != nil {
+	if oudeIn != nil {
+		oudeIn.Stop()
+	}
+	if err := nieuweIn.Start(c.AudioIn, e.onAudio); err != nil {
 		e.setNotice("Audio: " + err.Error())
 		e.mu.Lock()
 		e.audioErr = err.Error()
@@ -194,6 +212,7 @@ func (e *Engine) applyConfig() {
 	} else {
 		e.mu.Lock()
 		e.audioErr = ""
+		e.audioStart, e.laatsteAudio, e.stilSinds = time.Now(), time.Time{}, time.Time{}
 		e.mu.Unlock()
 	}
 	if e.chat != nil {
@@ -211,9 +230,9 @@ func (e *Engine) applyConfig() {
 			tip := ""
 			switch poortFout(err) {
 			case "bezet":
-				tip = " - een ander programma houdt de poort vast; Instellingen > Radio > Poort vrijmaken"
+				tip = " - " + e.vert("een ander programma houdt de poort vast; Instellingen > Radio > Poort vrijmaken")
 			case "weg":
-				tip = " - bestaat die poort nog? Staat de set aan en is de USB-kabel erin?"
+				tip = " - " + e.vert("bestaat die poort nog? Staat de set aan en is de USB-kabel erin?")
 			}
 			e.setNotice("Transceiver: " + err.Error() + tip)
 			return
@@ -229,7 +248,7 @@ func (e *Engine) applyConfig() {
 // terugkrijg - en de gebruiker krijgt zijn eigen taal te zien.
 func (e *Engine) setNotice(s string) {
 	log.Println(s)
-	e.hub.Broadcast("notice", map[string]string{"text": e.vert(s)})
+	e.hub.Broadcast("notice", map[string]string{"text": vertaalMelding(e.taalNu(), s)})
 }
 
 // ------------------------------------------------------------ audio in
@@ -256,6 +275,14 @@ func (e *Engine) onAudio(x []float64, rate int) {
 	if len(x) > 0 {
 		rms := math.Sqrt(ss / float64(len(x)))
 		e.level = 20 * math.Log10(rms+1e-9)
+		e.laatsteAudio = time.Now()
+		if e.level < audioStilDB && !e.transmitting && !e.tuning {
+			if e.stilSinds.IsZero() {
+				e.stilSinds = e.laatsteAudio
+			}
+		} else {
+			e.stilSinds = time.Time{}
+		}
 	}
 	e.anchorIdx, e.anchorTime = e.total, time.Now()
 	e.wfFill += len(x)
@@ -263,6 +290,37 @@ func (e *Engine) onAudio(x []float64, rate int) {
 		e.wfFill -= wfHop
 		e.waterfallLine(e.total - int64(e.wfFill))
 	}
+}
+
+// audioStilDB: onder dit niveau (dBFS) telt de ingang als stil. Een set die
+// aanstaat geeft altijd ruis, ruim boven -70 dBFS; alleen een geluidskaart
+// zonder signaal (set uit, verkeerde ingang, kabel los) komt hieronder.
+const audioStilDB = -85.0
+
+// geenAudio zegt of er een tijd lang geen bruikbare audio binnenkomt:
+// "fout" (de ingang start niet), "geen" (de ingang levert niets), "stil"
+// (alleen stilte) of "". Tijdens
+// het zenden, in de demo en vlak na het starten wordt er niets gemeld.
+func (e *Engine) geenAudio(nu time.Time) string {
+	if e.cfg.DemoMode || e.transmitting || e.tuning {
+		return ""
+	}
+	if e.audioErr != "" {
+		return "fout"
+	}
+	if e.audioStart.IsZero() {
+		return ""
+	}
+	if nu.Sub(e.audioStart) < 8*time.Second {
+		return ""
+	}
+	if e.laatsteAudio.IsZero() || nu.Sub(e.laatsteAudio) > 5*time.Second {
+		return "geen"
+	}
+	if !e.stilSinds.IsZero() && nu.Sub(e.stilSinds) > 10*time.Second {
+		return "stil"
+	}
+	return ""
 }
 
 // wfVloer is de ondergrens van de watervalschaal (dB, absolute FFT-schaal).
@@ -372,7 +430,10 @@ func (e *Engine) scheduler() {
 		}
 		if now.Sub(lastPoll) > pollElke {
 			lastPoll = now
-			if !e.cfg.DemoMode {
+			e.mu.Lock()
+			demo := e.cfg.DemoMode
+			e.mu.Unlock()
+			if !demo {
 				go func() {
 					e.rig.Poll()
 					e.volgBand()
@@ -388,7 +449,58 @@ func (e *Engine) scheduler() {
 			lastGT = now
 			e.meldStatusGT()
 		}
+		e.zendBewaking(now)
 	}
+}
+
+// standaardWatchdog: maximale aaneengesloten zendtijd als de instelling leeg
+// is. De langste burst die het protocol kent (CHAT-N, 24 blokken) duurt 146 s;
+// zes minuten laat daar ruim marge omheen.
+const standaardWatchdog = 6 * time.Minute
+
+// zendBewaking is de laatste verdedigingslinie tegen een zender die blijft
+// hangen: staat de zender langer dan de ingestelde tijd onafgebroken aan -
+// omdat een audioapparaat vastloopt, een driver niet terugmeldt of door een
+// fout in de software - dan wordt hij losgelaten. Halt sluit de lopende
+// uitzending af en laat de PTT los, ook als het afspelen zelf niet terugkomt.
+//
+// Beperking: dit werkt alleen zolang de software de set nog kan bereiken. Is
+// de CAT-kabel eruit of de USB-verbinding weg terwijl de set zendt, dan kan
+// geen enkel programma hem nog loslaten; dan beschermt alleen de
+// zendtijdbegrenzing (TOT) in de set zelf.
+func (e *Engine) zendBewaking(now time.Time) {
+	e.mu.Lock()
+	aan := e.transmitting || e.tuning
+	limiet := time.Duration(e.cfg.Watchdog) * time.Minute
+	e.mu.Unlock()
+	if !aan {
+		aan = e.rig.Transmitting()
+	}
+	if limiet <= 0 {
+		limiet = standaardWatchdog
+	}
+	if !aan {
+		e.zendSinds = time.Time{}
+		return
+	}
+	if e.zendSinds.IsZero() {
+		e.zendSinds = now
+		return
+	}
+	if now.Sub(e.zendSinds) < limiet {
+		return
+	}
+	log.Printf("zendbewaking: zender stond %s aan, wordt losgelaten", now.Sub(e.zendSinds).Round(time.Second))
+	e.zendSinds = time.Time{}
+	e.Halt()
+	if e.rig.Transmitting() {
+		// De set bevestigde het loslaten niet: dan niet "losgelaten" melden,
+		// maar alarm, en over 15 s opnieuw proberen (19-12-2026).
+		e.zendSinds = now.Add(-limiet + 15*time.Second)
+		e.setNotice(fmt.Sprintf("Zendbewaking: de zender stond langer dan %d minuten aan, maar de set bevestigt het loslaten niet. Zet hem meteen met de hand op ontvangst.", int(limiet/time.Minute)))
+		return
+	}
+	e.setNotice(fmt.Sprintf("Zendbewaking: de zender stond langer dan %d minuten aan en is losgelaten. Controleer de audio-uitgang en de verbinding met de set.", int(limiet/time.Minute)))
 }
 
 var callRe = regexp.MustCompile(`^[A-Z0-9/]{3,11}$`)
@@ -405,6 +517,15 @@ func (e *Engine) pttUit() {
 }
 
 func (e *Engine) Halt() {
+	// Een proefuitzending met herhalingen eerst als geheel stoppen, en dan
+	// pas de lopende burst: anders geeft de planner na Stop alsnog de
+	// volgende herhaling vrij (19-12-2026). Niet onder e.mu (volgorde c.mu -> e.mu).
+	e.mu.Lock()
+	ch := e.chat
+	e.mu.Unlock()
+	if ch != nil {
+		ch.StopUitzending()
+	}
 	e.mu.Lock()
 	e.tuning = false
 	if e.txStop != nil {
@@ -412,7 +533,24 @@ func (e *Engine) Halt() {
 		e.txStop = nil
 	}
 	e.mu.Unlock()
+	e.pttMu.Lock()
 	e.pttUit()
+	e.pttMu.Unlock()
+}
+
+// zetPTTAan zet de zender aan, tenzij er intussen op Stop is gedrukt (stop
+// gesloten). Geeft false terug als er niet gezonden moet worden. Samen met
+// Halt onder pttMu, zodat een Stop vlak na de start de zender nooit alsnog
+// aanzet nadat Halt hem heeft losgelaten.
+func (e *Engine) zetPTTAan(stop <-chan struct{}) (bool, error) {
+	e.pttMu.Lock()
+	defer e.pttMu.Unlock()
+	select {
+	case <-stop:
+		return false, nil
+	default:
+	}
+	return true, e.rig.PTT(true)
 }
 
 func (e *Engine) Tune(on bool) {
@@ -421,29 +559,42 @@ func (e *Engine) Tune(on bool) {
 		return
 	}
 	e.mu.Lock()
-	if e.transmitting || e.tuning {
+	if e.transmitting || e.tuning || e.zendLoopt {
 		e.mu.Unlock()
 		return
 	}
-	e.tuning = true
+	e.tuning, e.zendLoopt = true, true
+	duur := clampTuneSec(e.cfg.TuneSec)
+	e.txBegin, e.txDuur = time.Now(), time.Duration(duur)*time.Second
 	stop := make(chan struct{})
 	e.txStop = stop
 	aout, dev, f, lvl := e.aout, e.cfg.AudioOut, e.cfg.TxFreq+60, e.cfg.TxLevel
 	e.mu.Unlock()
 	go func() {
 		r := aout.Rate()
-		x := make([]float64, 15*r)
+		x := make([]float64, duur*r)
 		for i := range x {
 			x[i] = lvl * math.Sin(2*math.Pi*f*float64(i)/float64(r))
 		}
-		e.rig.PTT(true)
-		aout.Play(dev, x, stop)
-		e.pttUit()
+		if aan, _ := e.zetPTTAan(stop); aan {
+			aout.Play(dev, x, stop)
+			e.pttUit()
+		}
 		e.mu.Lock()
-		e.tuning = false
-		e.txStop = nil
+		e.tuning, e.zendLoopt = false, false
+		if e.txStop == stop {
+			e.txStop = nil
+		}
 		e.mu.Unlock()
 	}()
+}
+
+// zendBezig: loopt er een uitzending (of ruimt die nog op)? Dan mag er geen
+// nieuwe beginnen.
+func (e *Engine) zendBezig() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.transmitting || e.tuning || e.zendLoopt
 }
 
 func adifField(k, v string) string {
@@ -531,6 +682,7 @@ func (e *Engine) State() map[string]any {
 		"utc":  now.UTC().Format("15:04:05"),
 		"mode": e.cfg.Mode, "bw": curProfile().Bandwidth(),
 		"transmitting": e.transmitting, "tuning": e.tuning,
+		"txBegin": e.txBegin.UnixMilli(), "txDuur": e.txDuur.Milliseconds(),
 		"txLevel": e.cfg.TxLevel, "autoALC": e.cfg.AutoALC, "alcInfo": e.alcInfo, "rigALC": e.rig.KanALC(),
 		"rf":     e.rfStand(),
 		"versie": Versie,
@@ -540,7 +692,7 @@ func (e *Engine) State() map[string]any {
 		"post":   e.postStand(),
 		"melden": e.cfg.Melden, "band": e.cfg.Band, "dialHz": freq, "rigStatus": rigStatus, "rigOK": rigOK,
 		"meters": mt,
-		"level":  e.level, "audioErr": e.audioErr, "demo": e.cfg.DemoMode, "myCall": e.cfg.MyCall, "myGrid": e.cfg.MyGrid,
+		"level":  e.level, "audioErr": e.audioErr, "geenAudio": e.geenAudio(now), "demo": e.cfg.DemoMode, "myCall": e.cfg.MyCall, "myGrid": e.cfg.MyGrid,
 		"rigModel": e.cfg.RigModel,
 		"bandNiet": e.bandenNiet(),
 	}
@@ -602,6 +754,12 @@ func (e *Engine) ZetBand(naam string) {
 // de band er vrijwel zeker niet op: dan een begrijpelijke melding, en de knop
 // van die band gaat grijs tot de set hem wel aanneemt.
 func (e *Engine) zetFreq(hz int64) {
+	// Vangrail: nooit afstemmen terwijl er gezonden wordt, langs welke weg
+	// de opdracht ook komt. De bediening weigert het al eerder, met uitleg.
+	if e.zendBezig() {
+		log.Printf("afstemmen naar %d Hz overgeslagen: er wordt gezonden", hz)
+		return
+	}
 	e.mu.Lock()
 	band := e.cfg.Band
 	e.mu.Unlock()
@@ -748,7 +906,7 @@ func (e *Engine) volgBand() {
 	}
 	c := *e.cfg
 	e.mu.Unlock()
-	saveConfig(&c)
+	e.bewaar(&c)
 	if wissel != "" {
 		e.Halt()
 		e.applyConfig()
@@ -764,4 +922,59 @@ func (e *Engine) rfStand() map[string]any {
 	}
 	pct, ok := e.rig.Vermogen()
 	return map[string]any{"kan": e.rig.KanVermogen() && ok, "pct": pct, "max": e.cfg.maxWatt()}
+}
+
+// laatPoortLos geeft de CAT-poort vrij voor een ander programma. Eerst gaat
+// de zender uit: bij CAT-PTT kan dat alleen over deze poort, en sluiten we
+// hem terwijl de set zendt, dan krijgt KOGGE Chat hem niet meer op ontvangst.
+// Bevestigt de set het loslaten niet, dan blijft de poort open.
+func (e *Engine) laatPoortLos() (bool, string) {
+	if ok, msg := e.maakPoortVrij(); !ok {
+		return false, msg
+	}
+	e.rig.mu.Lock()
+	e.rig.Status, e.rig.OK = "CAT losgelaten - de poort is vrij voor een ander programma", false
+	e.rig.mu.Unlock()
+	e.mu.Lock()
+	poort := e.cfg.Port
+	e.mu.Unlock()
+	e.setNotice("CAT losgelaten: " + nietsOf(poort, "de poort") + " is nu vrij voor een ander programma")
+	return true, ""
+}
+
+// maakPoortVrij stopt het zenden en sluit daarna de CAT-poort. Bevestigt de
+// set het loslaten van de PTT niet, dan blijft de poort open (false + melding):
+// bij CAT-PTT is dat de enige weg om hem nog op ontvangst te krijgen. Gebruikt
+// door "poort loslaten" en door de CAT-test in de instellingen.
+func (e *Engine) maakPoortVrij() (bool, string) {
+	e.Halt()
+	if e.rig.Transmitting() {
+		return false, tr(huidigeTaal(), "De set heeft het loslaten van de PTT niet bevestigd. De poort blijft open, zodat KOGGE Chat hem nog op ontvangst kan zetten. Zet de set zo nodig met de hand op ontvangst en probeer het opnieuw.")
+	}
+	e.rig.Close()
+	return true, ""
+}
+
+// herstelTxNiveau zet bij de start een onmogelijk laag zendniveau terug.
+//
+// Onder alcMinNiveau (5%) komt de regeling nooit; zo'n waarde kan alleen uit
+// een oude versie stammen, waarin de regeling doorliep tot er niets meer
+// overbleef als de set geen vermogen meldde. Alles daarboven is een echte
+// stand: een set met een hoge USB MOD Level (zoals een IC-7300 op de
+// fabrieksinstelling) heeft aan 6 tot 8% al genoeg. Die terugzetten naar 25%
+// zou de set ruim drie keer te hard aansturen (19-12-2026).
+func (e *Engine) herstelTxNiveau() {
+	e.mu.Lock()
+	if e.cfg.AutoALC && e.cfg.TxLevel > 0 && e.cfg.TxLevel < alcMinNiveau {
+		oud := e.cfg.TxLevel
+		e.cfg.TxLevel = alcGeenVermogenBodem
+		c := *e.cfg
+		e.mu.Unlock()
+		e.bewaar(&c)
+		e.setNotice(fmt.Sprintf("Het zendniveau stond op %.0f%%, te laag om nog iets uit te sturen; "+
+			"teruggezet op %.0f%%. Kijk of de set nu wel vermogen meldt.",
+			oud*100, alcGeenVermogenBodem*100))
+		return
+	}
+	e.mu.Unlock()
 }

@@ -289,6 +289,17 @@ func (l *ChatLink) MsgBlocks(nBytes int) int {
 	return (nBytes + 4 + bs - 1) / bs
 }
 
+// MaxProefHerhaal: zo vaak wordt een proefuitzending hoogstens herhaald.
+const MaxProefHerhaal = 3
+
+// MaxBerichtBytes: het lengteveld in de berichtkop is tien bits breed (spec
+// v1.5), dus de ingepakte inhoud mag hoogstens 1023 bytes zijn. Gewone tekst
+// komt daar nooit aan; 400 tekens Chinees of Japans wel (19-12-2026).
+const MaxBerichtBytes = 1023
+
+// ErrTeLang: het bericht past niet in één berichtkop.
+var ErrTeLang = fmt.Errorf("het bericht is te lang; maak het korter")
+
 // SendText zet een tekstbericht klaar.
 func (l *ChatLink) SendText(s string) error {
 	if l.outData != nil {
@@ -297,7 +308,11 @@ func (l *ChatLink) SendText(s string) error {
 	if l.state != StConnected {
 		return fmt.Errorf("geen verbinding")
 	}
-	l.outData = packMessage(MsgText, s, nil, 0)
+	pk := packMessage(MsgText, s, nil, 0)
+	if len(pk)-4 > MaxBerichtBytes || len(s) > 0xFFFF {
+		return ErrTeLang
+	}
+	l.outData = pk
 	l.outSent, l.round, l.outKind = 0, nil, "tekst"
 	return nil
 }
@@ -309,6 +324,9 @@ func (l *ChatLink) SendImageData(comp []byte, sizeIdx int) error {
 	}
 	if l.state != StConnected {
 		return fmt.Errorf("geen verbinding")
+	}
+	if len(comp) > MaxBerichtBytes {
+		return ErrTeLang
 	}
 	l.outData = packMessage(MsgImage, "", comp, sizeIdx)
 	l.outSent, l.round, l.outKind = 0, nil, "foto"
@@ -328,9 +346,18 @@ func (l *ChatLink) StuurUitzending(data []byte, soort string, sizeIdx, herhaal, 
 	if l.state != StIdle {
 		return fmt.Errorf("eerst de verbinding verbreken")
 	}
+	// hoogstens drie keer: zoveel biedt het scherm aan, en de bediening mag de
+	// zender niet langer laten werken dan de gebruiker koos (19-12-2026)
 	if herhaal < 1 {
 		herhaal = 1
 	}
+	if herhaal > MaxProefHerhaal {
+		herhaal = MaxProefHerhaal
+	}
+	// Een nieuw bericht krijgt een volgend rondenummer. Anders lijkt een
+	// tweede proefuitzending vlak na de eerste voor elke ontvanger een
+	// herhaling van ronde 0 en wordt hij weggegooid (19-12-2026).
+	l.roundID = (l.roundID + 1) & 3
 	// data is al een kant-en-klaar berichtblok (zie PakProef)
 	l.outData = append([]byte(nil), data...)
 	l.outSent, l.round, l.outKind = 0, nil, soort
@@ -637,9 +664,14 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 	if h.To != l.myHash {
 		return
 	}
-	l.lastSNR = snr
-	l.peerSNR = h.SNR
-	l.PeerFreq = b.Freq
+	// Frequentie en rapport pas overnemen als de burst bij ons gesprek hoort:
+	// een derde station dat verbinding vraagt terwijl wij bezet zijn, mag de
+	// frequentie van het lopende gesprek niet verzetten (19-12-2026).
+	neem := func() {
+		l.lastSNR = snr
+		l.peerSNR = h.SNR
+		l.PeerFreq = b.Freq
+	}
 	switch h.Type {
 	case TypeConn:
 		call, grid := "", ""
@@ -652,6 +684,7 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 		if l.state == StConnected && h.From != l.peerHash {
 			return // al bezet met een ander station
 		}
+		neem()
 		l.peer, l.peerHash, l.peerGrid = call, h.From, grid
 		l.sess = h.Sess
 		l.state = StConnected
@@ -662,6 +695,7 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 		l.reply(now)
 	case TypeConnAck:
 		if l.state == StCalling && h.From == l.peerHash {
+			neem()
 			if len(b.Blocks) > 0 && b.Got[0] {
 				if c, g := parseIDBlock(b.Blocks[0]); c != "" {
 					l.peer, l.peerGrid = c, g
@@ -680,9 +714,19 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 		if l.state != StConnected || h.From != l.peerHash {
 			return
 		}
+		neem()
 		l.handleAck(h)
 		if h.Type == TypeData {
 			l.handleData(h, b)
+		}
+		// Een kale bevestiging vraagt niets. Hebben we zelf niets te
+		// versturen, dan geen antwoord: anders blijven twee verbonden
+		// stations elkaar eindeloos bevestigingen sturen en is het kanaal
+		// continu bezet (gevonden 19-12-2026). Wel stoppen met wachten.
+		if h.Type == TypeAck && l.outData == nil && !l.needConnAck {
+			l.waiting = false
+			l.retries = 0
+			return
 		}
 		l.reply(now)
 	}
@@ -856,7 +900,10 @@ func (l *ChatLink) Tick(now float64, busy bool) []int {
 				l.emit(ChatEvent{Kind: "tx", Text: desc})
 				return syms
 			}
-			l.waiting = l.state != StIdle
+			// Op een kale bevestiging komt geen antwoord (zie OnBurst), dus
+			// daarna ook niet wachten: anders volgt na de wachttijd een
+			// herhaling en uiteindelijk "geen antwoord, verbinding gesloten".
+			l.waiting = l.state != StIdle && desc != "ACK"
 			l.deadline = now + l.Cfg.Timeout
 			l.emit(ChatEvent{Kind: "tx", Text: desc})
 			return syms

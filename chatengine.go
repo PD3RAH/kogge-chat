@@ -30,20 +30,37 @@ type pendingBurst struct {
 	attempts int
 }
 
+// Sloten in de chatlaag, altijd in deze volgorde te pakken:
+//
+//	pollMu -> mu -> Engine.mu
+//
+// mu beschermt de verbinding (link) en alles wat de interface leest. De
+// ARQ-toestandsmachine in link is zelf niet thread-safe: de planner (Tick,
+// OnBurst) en de webinterface, de postbus en het baken (SendText, Connect,
+// Beacon) komen er allemaal aan, dus elke aanroep op link gebeurt onder mu.
+// pollMu beschermt de zoek- en wachttoestand van de planner. Die wordt alleen
+// door Poll gebruikt en door Configure teruggezet; het zware DSP-werk (zoeken
+// en decoderen) gebeurt onder pollMu maar buiten mu, zodat de interface
+// daar nooit op hoeft te wachten.
 type ChatEngine struct {
 	mu   sync.Mutex
 	eng  *Engine
 	link *modem.ChatLink
 	prof modem.ChatProfile
 
+	busyLevel float64   // onder mu: gelezen door Status
+	waiting   bool      // onder mu: wacht op een vrij kanaal
+	wachtTot  time.Time // tot wanneer hoogstens op een vrij kanaal gewacht wordt
+
+	pollMu     sync.Mutex
 	searched   int64 // tot welk sample is al gezocht
 	pend       []*pendingBurst
 	txUntil    time.Time
-	busyLevel  float64
 	busySince  time.Time // sinds wanneer staat er een uitzending te wachten
-	waiting    bool      // wacht op een vrij kanaal
 	noiseLvl   float64
 	lastSearch time.Time
+	senseIn    []complex128 // werkbuffers voor senseChannel
+	senseOut   []complex128
 
 	outSeq int              // volgnummer van eigen uitgaande berichten
 	msgs   []map[string]any // berichten van het lopende gesprek, voor het scherm
@@ -87,6 +104,11 @@ func NewChatEngine(e *Engine) *ChatEngine {
 
 // Configure (her)start de chatlaag.
 func (c *ChatEngine) Configure(cfg *Config) {
+	// eerst de planner stilzetten, dan pas de verbinding vervangen: anders
+	// werkt een lopende Poll nog met de oude verbinding en de oude
+	// zoektoestand verder
+	c.pollMu.Lock()
+	defer c.pollMu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.prof = modem.ChatProfileByName(cfg.Mode)
@@ -194,7 +216,11 @@ func (c *ChatEngine) Status() map[string]any {
 	blkOK, blkBad := c.link.Blocks()
 	var heard []map[string]any
 	now := c.now()
-	cfg := c.eng.cfg
+	// een kopie onder e.mu: /api/config kan de instellingen intussen
+	// vervangen (volgorde c.mu -> e.mu is toegestaan)
+	c.eng.mu.Lock()
+	cfg := *c.eng.cfg
+	c.eng.mu.Unlock()
 	dial := cfg.dialHz()
 	for _, h := range c.link.Heard {
 		if now-h.At < 1800 {
@@ -224,8 +250,9 @@ func (c *ChatEngine) Status() map[string]any {
 		"state": st[c.link.State()], "peer": c.link.Peer(), "level": c.link.Level(),
 		"peerSnr": c.link.PeerSNR(), "sending": c.link.Sending(), "heard": heard,
 		"bw": c.prof.Bandwidth(), "profile": c.prof.Name, "busy": c.busyLevel > 2.0,
-		"waiting": c.waiting,
-		"freq":    c.eng.cfg.ChatFreq, "txFreq": c.txFreq(),
+		"waiting":  c.waiting,
+		"wachtNog": wachtNog(c.waiting, c.wachtTot),
+		"freq":     cfg.ChatFreq, "txFreq": c.txFreq(),
 		"snr": c.link.MySNR(), "peerGrid": c.link.PeerGrid(),
 		"blocksOK": blkOK, "blocksBad": blkBad,
 	}
@@ -235,23 +262,26 @@ func (c *ChatEngine) Status() map[string]any {
 
 // Poll wordt elke ~100 ms aangeroepen vanuit de scheduler.
 func (c *ChatEngine) Poll() {
+	c.pollMu.Lock()
+	defer c.pollMu.Unlock()
 	c.mu.Lock()
 	if c.link == nil {
 		c.mu.Unlock()
 		return
 	}
-	link := c.link
 	prof := c.prof
 	c.mu.Unlock()
 
-	_ = prof
 	now := c.now()
 	// kanaalgevoel: is er signaal in onze band?
-	busy := c.senseChannel()
+	busy := c.senseChannel(prof)
+	c.mu.Lock()
+	pending := c.link.Pending(now)
+	c.mu.Unlock()
 	// Beleefd zijn mag, maar niet eindeloos: op een volle band kan er altijd
 	// iets in je venster staan. Staat er een uitzending klaar en is het kanaal
 	// al maxBusyWait seconden bezet, dan gaat hij er toch uit.
-	if busy && link.Pending(now) {
+	if busy && pending {
 		if c.busySince.IsZero() {
 			c.busySince = time.Now()
 		}
@@ -261,46 +291,78 @@ func (c *ChatEngine) Poll() {
 	} else if !busy {
 		c.busySince = time.Time{}
 	}
-	c.waiting = busy && link.Pending(now)
+	c.mu.Lock()
+	c.waiting = busy && pending
+	if c.waiting {
+		c.wachtTot = c.busySince.Add(maxBusyWait)
+	}
+	c.mu.Unlock()
 	if time.Now().Before(c.txUntil) {
 		busy = true
 	}
-	// zoeken naar bursts
-	c.search()
-	c.processPending()
+	// Tune, auto-ALC of een burst die nog opruimt: de verbinding wacht, net
+	// als bij een bezet kanaal, in plaats van eroverheen te zenden
+	if c.eng.zendBezig() {
+		busy = true
+	}
+	// zoeken naar bursts; dit is het zware werk en gebeurt buiten mu
+	c.search(prof)
+	c.processPending(prof)
 
-	if syms := link.Tick(now, busy); syms != nil {
-		c.transmit(syms)
+	if syms, f0 := c.volgendeBurst(now, busy); syms != nil {
+		c.transmit(syms, f0)
 	}
 }
 
 // maxBusyWait: zo lang wacht het programma hoogstens op een vrij kanaal.
-const maxBusyWait = 20 * time.Second
+// Langer dan de langste burst die het protocol kent (CHAT-N, 24 blokken:
+// 146 s), zodat een station nooit dwars door het bericht van een ander gesprek
+// heen zendt; een vaste draaggolf blokkeert het zenden hoogstens zo lang
+// (19-12-2026; was 20 s).
+const maxBusyWait = 150 * time.Second
 
-// senseChannel meet of er energie in de chatband staat.
-func (c *ChatEngine) senseChannel() bool {
+// senseNF: lengte van de FFT voor het kanaalgevoel (ongeveer 170 ms bij 12 kHz).
+const senseNF = 2048
+
+// senseVenster is het Hann-venster voor het kanaalgevoel; vast, dus één keer
+// uitgerekend in plaats van tien keer per seconde.
+var senseVenster = func() []float64 {
+	w := make([]float64, senseNF)
+	for i := range w {
+		w[i] = 0.5 - 0.5*math.Cos(2*math.Pi*float64(i)/senseNF)
+	}
+	return w
+}()
+
+// senseChannel meet of er energie in de chatband staat. Wordt alleen vanuit
+// Poll aangeroepen (onder pollMu); de buffers zijn daarom van de chatlaag
+// zelf en worden hergebruikt.
+func (c *ChatEngine) senseChannel(prof modem.ChatProfile) bool {
 	e := c.eng
+	nf := senseNF
+	if c.senseIn == nil {
+		c.senseIn = make([]complex128, nf)
+		c.senseOut = make([]complex128, nf)
+	}
+	in, out := c.senseIn, c.senseOut
+	// Luisteren waar we gaan zenden: bij een verbinding is dat de frequentie
+	// van het tegenstation, niet de ingestelde (19-12-2026). Volgorde c.mu -> e.mu.
+	c.mu.Lock()
+	chatFreq := c.txFreq()
+	c.mu.Unlock()
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	// vermogen in de band vs. de rest van het spectrum, via een korte FFT
-	const nf = 2048
-	if e.total < nf {
+	if e.total < int64(nf) {
+		e.mu.Unlock()
 		return false
 	}
-	buf := make([]float64, nf)
 	for i := 0; i < nf; i++ {
-		buf[i] = e.ring[(e.total-int64(nf)+int64(i))%ringLen]
+		in[i] = complex(e.ring[(e.total-int64(nf)+int64(i))%ringLen]*senseVenster[i], 0)
 	}
-	f := modem.NewFFT(nf)
-	in := make([]complex128, nf)
-	out := make([]complex128, nf)
-	for i := range buf {
-		in[i] = complex(buf[i]*(0.5-0.5*math.Cos(2*math.Pi*float64(i)/nf)), 0)
-	}
-	f.Transform(out, in)
-	df := float64(modem.FS) / nf
-	lo := int((e.cfg.ChatFreq - 20) / df)
-	hi := int((e.cfg.ChatFreq + c.prof.Bandwidth() + 20) / df)
+	e.mu.Unlock()
+	modem.FFTPlan(nf).Transform(out, in)
+	df := float64(modem.FS) / float64(nf)
+	lo := int((chatFreq - 20) / df)
+	hi := int((chatFreq + prof.Bandwidth() + 20) / df)
 	if lo < 1 {
 		lo = 1
 	}
@@ -323,18 +385,24 @@ func (c *ChatEngine) senseChannel() bool {
 	}
 	outBand := (total - inBand) / float64(nTot-nIn)
 	avg := inBand / float64(nIn)
-	c.busyLevel = avg / (outBand + 1e-30)
-	return c.busyLevel > 2.5
+	niveau := avg / (outBand + 1e-30)
+	c.mu.Lock()
+	c.busyLevel = niveau
+	c.mu.Unlock()
+	return niveau > senseDrempel
 }
 
+// senseDrempel: verhouding tussen het vermogen in de eigen band en daarbuiten
+// waarboven het kanaal als bezet geldt (listen-before-talk).
+const senseDrempel = 2.5
+
 // search zoekt nieuwe preambles in de audio die nog niet onderzocht is.
-func (c *ChatEngine) search() {
+func (c *ChatEngine) search(prof modem.ChatProfile) {
 	if time.Since(c.lastSearch) < 700*time.Millisecond {
 		return
 	}
 	c.lastSearch = time.Now()
 	e := c.eng
-	prof := c.prof
 	hdrSym := modem.ChatKopKlaarSymbolen()
 	// om een preamble te vinden is alleen de preamble zelf nodig; het venster mag
 	// dus kort zijn, maar we mogen niet voorbij het nog onvolledige deel markeren
@@ -359,6 +427,7 @@ func (c *ChatEngine) search() {
 	if x == nil {
 		return
 	}
+	e.blank(x)
 	// Over de hele doorlaatband zoeken: je hoeft niet op de ander af te stemmen,
 	// het programma vindt elk station tussen 250 Hz en 2500 Hz.
 	// De kandidaatfrequentie is die van toon 0, dus de bovengrens laat ruimte
@@ -407,7 +476,8 @@ func (c *ChatEngine) search() {
 
 // txFreq geeft de frequentie waarop we nu zenden. Zodra er een tegenstation in
 // beeld is, zenden we op diens frequentie: zo hoeft niemand af te stemmen en
-// blijft het hele QSO op één plek in de band staan.
+// blijft het hele QSO op één plek in de band staan. Aanroepen met c.mu vast:
+// de verbinding wordt hier gelezen.
 func (c *ChatEngine) txFreq() float64 {
 	if c.link != nil && c.link.State() != modem.StIdle && c.link.PeerFreq > 0 {
 		f := c.link.PeerFreq
@@ -415,6 +485,8 @@ func (c *ChatEngine) txFreq() float64 {
 			return f
 		}
 	}
+	c.eng.mu.Lock()
+	defer c.eng.mu.Unlock()
 	return c.eng.cfg.ChatFreq
 }
 
@@ -432,9 +504,8 @@ func absDiff(a, b int) int {
 }
 
 // processPending decodeert bursts zodra er genoeg audio is.
-func (c *ChatEngine) processPending() {
+func (c *ChatEngine) processPending(prof modem.ChatProfile) {
 	e := c.eng
-	prof := c.prof
 	e.mu.Lock()
 	total := e.total
 	e.mu.Unlock()
@@ -460,6 +531,7 @@ func (c *ChatEngine) processPending() {
 		if x == nil {
 			continue
 		}
+		e.blank(x)
 		cand := modem.ChatCand{Start: prof.NSPS, Freq: p.freq}
 		b := modem.DecodeBurst(x, prof, cand)
 		if chatDebug {
@@ -483,31 +555,40 @@ func (c *ChatEngine) processPending() {
 		}
 		p.done = true
 		c.mu.Lock()
-		link := c.link
-		c.mu.Unlock()
-		if link != nil {
-			link.OnBurst(b, c.now())
+		if c.link != nil {
+			c.link.OnBurst(b, c.now())
 		}
+		c.mu.Unlock()
 	}
 	c.pend = keep
 }
 
 // transmit speelt een burst af.
-func (c *ChatEngine) transmit(syms []int) {
+func (c *ChatEngine) transmit(syms []int, f0 float64) {
 	c.mu.Lock()
 	prof := c.prof
 	c.mu.Unlock()
 	e := c.eng
 	e.mu.Lock()
+	// Loopt er al een uitzending (Tune, auto-ALC, of een vorige burst die
+	// nog opruimt), dan niet daaroverheen zenden. Tick krijgt in dat geval
+	// al "bezet" en zou hier niet moeten komen; dit is de vangrail.
+	if e.transmitting || e.tuning || e.zendLoopt {
+		e.mu.Unlock()
+		log.Printf("chatburst overgeslagen: er loopt al een uitzending")
+		return
+	}
 	dev, lvl := e.cfg.AudioOut, e.cfg.TxLevel
-	f0 := c.txFreq()
 	aout := e.aout
 	demo := e.cfg.DemoMode
 	stop := make(chan struct{})
 	e.txStop = stop
-	e.transmitting = true
+	e.transmitting, e.zendLoopt = true, true
 	e.mu.Unlock()
 	dur := time.Duration(float64(len(syms)) / prof.Baud() * float64(time.Second))
+	e.mu.Lock()
+	e.txBegin, e.txDuur = time.Now(), dur
+	e.mu.Unlock()
 	c.txUntil = time.Now().Add(dur + 700*time.Millisecond)
 	// doorgeven dat we in de lucht zijn, als de melder aanstaat
 	e.mu.Lock()
@@ -519,11 +600,14 @@ func (c *ChatEngine) transmit(syms []int) {
 	}
 	go func() {
 		sig := modem.ModulateChat(prof, syms, f0, aout.Rate(), lvl)
+		zenden := true
 		if !demo {
 			e.rig.StartALCMeting()
-			if err := e.rig.PTT(true); err != nil {
+			aan, err := e.zetPTTAan(stop)
+			if err != nil {
 				e.setNotice("PTT: " + err.Error())
 			}
+			zenden = aan
 		}
 		if demo {
 			e.mu.Lock()
@@ -533,10 +617,12 @@ func (c *ChatEngine) transmit(syms []int) {
 				sim.InjectChat(syms, f0, prof)
 			}
 		}
-		if err := aout.Play(dev, sig, stop); err != nil {
-			e.setNotice("Audio-uitgang: " + err.Error())
+		if zenden {
+			if err := aout.Play(dev, sig, stop); err != nil {
+				e.setNotice("Audio-uitgang: " + err.Error())
+			}
 		}
-		if !demo {
+		if !demo && zenden {
 			time.Sleep(40 * time.Millisecond)
 			e.pttUit()
 			// pas NA de burst bijregelen; tijdens zou een niveausprong
@@ -544,8 +630,10 @@ func (c *ChatEngine) transmit(syms []int) {
 			e.regelALCNaBurst(dur)
 		}
 		e.mu.Lock()
-		e.transmitting = false
-		e.txStop = nil
+		e.transmitting, e.zendLoopt = false, false
+		if e.txStop == stop {
+			e.txStop = nil
+		}
 		e.mu.Unlock()
 	}()
 }
@@ -568,6 +656,16 @@ func (c *ChatEngine) Connect(call, grid string) {
 		}
 	}
 	c.link.Connect(call, grid, c.now())
+}
+
+// StopUitzending breekt een lopende proefuitzending als geheel af (Stop TX).
+// Een gewone verbinding blijft staan; daarvoor is er Verbreken.
+func (c *ChatEngine) StopUitzending() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.link != nil {
+		c.link.StopUitzending()
+	}
 }
 
 func (c *ChatEngine) Disconnect() {
@@ -700,4 +798,49 @@ func (c *ChatEngine) GehoordNu(binnen time.Duration) map[string]bool {
 		}
 	}
 	return out
+}
+
+// blankDrempel: een sample telt als stoorpuls boven 4,5 maal de robuuste
+// ruisschatting. Dezelfde waarde als in het grote KOGGE-programma. Gemeten met
+// twintig stoorpulsen in een burst: CHAT-W vond zonder blanker 1 van de 25
+// bursts terug, met blanker 25 van de 25; in ruis zonder pulsen, met fading,
+// frequentieafwijking of een buurstation veranderde er niets.
+const blankDrempel = 4.5
+
+// blank drukt stoorpulsen weg in een zoek- of decodeervenster, als de
+// gebruiker de blanker aan heeft staan. Het venster is een kopie uit de
+// ringbuffer, dus de waterval en de opname zien het origineel.
+func (e *Engine) blank(x []float64) {
+	e.mu.Lock()
+	aan := e.cfg.Blanker
+	e.mu.Unlock()
+	if aan {
+		modem.Blank(x, blankDrempel)
+	}
+}
+
+// wachtNog: hoeveel hele seconden de uitzending nog hoogstens op een vrij
+// kanaal wacht (voor de aftelling op het scherm). 0 als er niet gewacht wordt.
+func wachtNog(wacht bool, tot time.Time) int {
+	if !wacht {
+		return 0
+	}
+	d := time.Until(tot)
+	if d <= 0 {
+		return 0
+	}
+	return int((d + time.Second - 1) / time.Second)
+}
+
+// volgendeBurst vraagt de verbinding om de volgende burst en geeft ook de
+// toonfrequentie waarop die uit moet. Die frequentie wordt vóór Tick
+// vastgelegd: een DISC wist de verbinding (en daarmee de frequentie van het
+// tegenstation) al bij het maken van de burst, en moet toch op de frequentie
+// van het gesprek de lucht in, anders hoort het tegenstation hem niet
+// (19-12-2026).
+func (c *ChatEngine) volgendeBurst(now float64, busy bool) ([]int, float64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	f0 := c.txFreq()
+	return c.link.Tick(now, busy), f0
 }

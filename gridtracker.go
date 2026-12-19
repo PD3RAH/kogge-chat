@@ -174,7 +174,7 @@ func (g *GridTracker) StuurStatus(dialHz int64, mode, dxCall, mijnCall, mijnGrid
 
 // StuurDecode meldt een gehoord station. De tekst ziet eruit als een
 // FT8-regel, want daar rekenen de luisteraars op: "CQ PD3RAH JO22" of
-// "PD3RAH G0ABC IO91".
+// "PD3RAH Q0ABC IO91".
 func (g *GridTracker) StuurDecode(utc time.Time, snr int, dt float64, hz int, tekst string) {
 	g.mu.Lock()
 	mode := g.mode

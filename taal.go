@@ -29,6 +29,11 @@ var vertalingen = map[string]map[string]string{
 		"wacht op de set...":                                                                                                          "waiting for the radio...",
 		"verbonden":                                                                                                                   "connected",
 		"geen CAT":                                                                                                                    "no CAT",
+		"het bericht is te lang; maak het korter":                                                                                     "the message is too long; please shorten it",
+		"Niet tijdens het zenden. Wacht tot de uitzending klaar is, of druk op Stop TX.":                                              "Not while transmitting. Wait until the transmission has finished, or press Stop TX.",
+		"Dit bericht wordt nu verstuurd en kan niet meer worden tegengehouden. Druk op Verbreken als je de verbinding wilt beëindigen.":                                                                     "This message is being sent now and can no longer be stopped. Press Disconnect if you want to end the connection.",
+		"De set heeft het loslaten van de PTT niet bevestigd. De poort blijft open, zodat KOGGE Chat hem nog op ontvangst kan zetten. Zet de set zo nodig met de hand op ontvangst en probeer het opnieuw.": "The radio did not confirm that PTT was released. The port stays open so KOGGE Chat can still switch it back to receive. If needed, switch the radio to receive by hand and try again.",
+		"Instellingen konden niet worden opgeslagen": "Settings could not be saved",
 	},
 	"de": {
 		"Smal (CHAT-N) aangezet: op HF haalt dat ruim 4 dB meer uit hetzelfde vermogen.":                                              "Schmal (CHAT-N) eingeschaltet: auf KW holt das gut 4 dB mehr aus derselben Leistung.",
@@ -46,6 +51,11 @@ var vertalingen = map[string]map[string]string{
 		"wacht op de set...":                                                                                                          "warte auf das Gerät...",
 		"verbonden":                                                                                                                   "verbunden",
 		"geen CAT":                                                                                                                    "kein CAT",
+		"het bericht is te lang; maak het korter":                                                                                     "die Nachricht ist zu lang; bitte kürzen",
+		"Niet tijdens het zenden. Wacht tot de uitzending klaar is, of druk op Stop TX.":                                              "Nicht während des Sendens. Warte, bis die Aussendung fertig ist, oder drücke TX stopp.",
+		"Dit bericht wordt nu verstuurd en kan niet meer worden tegengehouden. Druk op Verbreken als je de verbinding wilt beëindigen.":                                                                     "Diese Nachricht wird gerade gesendet und kann nicht mehr aufgehalten werden. Drücke Trennen, wenn du die Verbindung beenden willst.",
+		"De set heeft het loslaten van de PTT niet bevestigd. De poort blijft open, zodat KOGGE Chat hem nog op ontvangst kan zetten. Zet de set zo nodig met de hand op ontvangst en probeer het opnieuw.": "Das Gerät hat das Lösen der PTT nicht bestätigt. Der Port bleibt offen, damit KOGGE Chat es noch auf Empfang schalten kann. Schalte das Gerät bei Bedarf von Hand auf Empfang und versuche es erneut.",
+		"Instellingen konden niet worden opgeslagen": "Einstellungen konnten nicht gespeichert werden",
 	},
 }
 
@@ -81,6 +91,7 @@ func (e *Engine) zetTaalKopie(taal string) {
 		taal = "nl"
 	}
 	e.taalKopie.Store(taal)
+	globaleTaal.Store(taal)
 }
 
 // vert vertaalt een tekst of opmaakregel naar de taal van de gebruiker.

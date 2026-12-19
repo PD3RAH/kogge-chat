@@ -243,7 +243,15 @@ func (winOut) Play(dev string, x []float64, stop <-chan struct{}) error {
 		select {
 		case <-stop:
 			pWaveOutReset.Call(h)
+			// Na een reset meldt de driver de buffer normaal binnen enkele
+			// milliseconden klaar. Is het apparaat net weggevallen (USB eruit),
+			// dan komt die melding soms nooit: niet eindeloos wachten, anders
+			// keert Play niet terug. De zendbewaking laat de PTT dan los.
+			tot := time.Now().Add(resetWacht)
 			for hdr.Flags&whdrDone == 0 {
+				if time.Now().After(tot) {
+					return errors.New("audio-uitgang reageert niet meer na stoppen")
+				}
 				time.Sleep(2 * time.Millisecond)
 			}
 			return nil
@@ -252,5 +260,8 @@ func (winOut) Play(dev string, x []float64, stop <-chan struct{}) error {
 	}
 	return nil
 }
+
+// resetWacht: zo lang wacht Play na een reset hoogstens op de driver.
+const resetWacht = 2 * time.Second
 
 func (winOut) Rate() int { return audioRate }

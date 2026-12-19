@@ -432,8 +432,12 @@ func FindBursts(x []float64, p ChatProfile, fmin, fmax float64, thr float64, max
 	if nb < 1 {
 		return nil
 	}
+	// Het spectrogram in één aaneengesloten blok: één allocatie in plaats van
+	// één per frame (bij een venster van een paar seconden zijn dat er
+	// duizenden, en dat merkt de garbage collector tijdens live ontvangst).
 	S := make([][]float64, nfr)
-	fft := NewFFT(g.nfft)
+	slab := make([]float64, nfr*nb)
+	fft := FFTPlan(g.nfft)
 	in := make([]complex128, g.nfft)
 	outf := make([]complex128, g.nfft)
 	for t := 0; t < nfr; t++ {
@@ -444,7 +448,7 @@ func FindBursts(x []float64, p ChatProfile, fmin, fmax float64, thr float64, max
 			in[i] = 0
 		}
 		fft.Transform(outf, in)
-		row := make([]float64, nb)
+		row := slab[t*nb : (t+1)*nb : (t+1)*nb]
 		for b := 0; b < nb; b++ {
 			c := outf[b0+b]
 			row[b] = real(c)*real(c) + imag(c)*imag(c)
@@ -473,9 +477,10 @@ func FindBursts(x []float64, p ChatProfile, fmin, fmax float64, thr float64, max
 	}
 	// absolute ondergrens: in stilte (of waar de burst al voorbij is) mag de
 	// verhouding niet meetellen, anders ontstaan kandidaten uit het niets
+	// De mediaan van B; een selectie in plaats van een volledige sortering
+	// geeft exact hetzelfde element voor een fractie van het werk.
 	lv := append([]float64(nil), B...)
-	sort.Float64s(lv)
-	floor := 0.25 * lv[len(lv)/2]
+	floor := 0.25 * nthKleinste(lv, len(lv)/2)
 	M := A
 	for i := range M {
 		if B[i] < floor {
@@ -1014,4 +1019,49 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// nthKleinste geeft het element dat op plaats k zou staan als a oplopend
+// gesorteerd was (k telt vanaf 0). De volgorde van a wordt daarbij door
+// elkaar gehaald. Hoare-selectie met de middelste waarde van drie als spil:
+// gemiddeld lineair, en zonder toeval, zodat de uitkomst altijd gelijk is
+// aan die van sort.Float64s(a); a[k].
+func nthKleinste(a []float64, k int) float64 {
+	lo, hi := 0, len(a)-1
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		if a[mid] < a[lo] {
+			a[mid], a[lo] = a[lo], a[mid]
+		}
+		if a[hi] < a[lo] {
+			a[hi], a[lo] = a[lo], a[hi]
+		}
+		if a[hi] < a[mid] {
+			a[hi], a[mid] = a[mid], a[hi]
+		}
+		spil := a[mid]
+		i, j := lo, hi
+		for i <= j {
+			for a[i] < spil {
+				i++
+			}
+			for a[j] > spil {
+				j--
+			}
+			if i <= j {
+				a[i], a[j] = a[j], a[i]
+				i++
+				j--
+			}
+		}
+		switch {
+		case k <= j:
+			hi = j
+		case k >= i:
+			lo = i
+		default:
+			return a[k]
+		}
+	}
+	return a[k]
 }

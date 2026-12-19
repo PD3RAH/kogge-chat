@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,7 +71,8 @@ type Config struct {
 	// roepnaam, geen logboek, geen telling.
 	UpdateKijken bool   `json:"updateKijken"`
 	UpdateURL    string `json:"updateURL"`
-	UpdateGezien string `json:"updateGezien"` // deze versie is weggeklikt
+	UpdateGezien string `json:"updateGezien"`
+	NieuwsGezien string `json:"nieuwsGezien"` // deze versie is weggeklikt
 
 	Melden      bool   `json:"melden"`
 	MeldURL     string `json:"meldURL"`
@@ -106,12 +108,15 @@ type Config struct {
 	TxEven   bool    `json:"txEven"`
 	AutoSeq  bool    `json:"autoSeq"`
 	Watchdog int     `json:"watchdog"` // minuten
+	TuneSec  int     `json:"tuneSec"`  // zo lang zendt Tune hoogstens, in seconden
 	HoldTx   bool    `json:"holdTx"`
 
-	DemoMode  bool `json:"demoMode"`
-	Blanker   bool `json:"blanker"`   // stoorpulsblanker
-	Notch     bool `json:"notch"`     // automatische draaggolf-onderdrukking
-	Averaging bool `json:"averaging"` // herhaalde uitzendingen optellen
+	DemoMode bool `json:"demoMode"`
+	// ToonActief: de lijst "Nu in de lucht" ophalen van de stationskaart
+	ToonActief bool `json:"toonActief"`
+	Blanker    bool `json:"blanker"`   // stoorpulsblanker
+	Notch      bool `json:"notch"`     // automatische draaggolf-onderdrukking
+	Averaging  bool `json:"averaging"` // herhaalde uitzendingen optellen
 
 	// KOGGE-CHAT
 	ChatFreq   float64 `json:"chatFreq"`   // audiofrequentie van de laagste toon
@@ -187,8 +192,8 @@ func defaultConfig() *Config {
 		DataMode: true, SetMode: true,
 		Band: "20m", Bands: defaultBands(),
 		RxFreq: 1500, TxFreq: 1500, TxLevel: 0.5, TxEven: false, AutoSeq: true, AutoALC: true,
-		Watchdog: 6, DemoMode: false, HoldTx: true, Mode: "CHAT-W", Blanker: true, Notch: true, Averaging: true,
-		AutoProfile: true, VolgBand: true, Thema: "dag", Taal: "nl",
+		Watchdog: 6, TuneSec: standaardTuneSec, DemoMode: false, ToonActief: true, HoldTx: true, Mode: "CHAT-W", Blanker: true, Notch: true, Averaging: true,
+		AutoProfile: true, VolgBand: true, Thema: "dag", Taal: "",
 		MeldURL:  standaardMeldURL,
 		ChatFreq: 1000, ChatLevel: -1, ChatImg: 1, ChatImgKB: 600,
 	}
@@ -239,7 +244,9 @@ func loadConfig() *Config {
 	if c.normalise() {
 		// meteen terugschrijven, anders blijft er een onbruikbare
 		// instelling in het bestand staan
-		saveConfig(c)
+		if err := saveConfig(c); err != nil {
+			log.Printf("instellingen opslaan: %v", err)
+		}
 	}
 	return c
 }
@@ -302,11 +309,52 @@ func kortGenoeg(s string, n int) string {
 // standaardUpdateURL wijst naar het versiebestand op de website van de modus.
 const standaardUpdateURL = "https://koggemode.org/versie.json"
 
+// saveConfig schrijft de instellingen weg. Eerst naar een tijdelijk bestand
+// naast config.json, en pas als dat helemaal gelukt is wordt het oude
+// vervangen. Een volle schijf of een stroomstoring halverwege laat zo nooit
+// een half bestand achter; de fout komt terug zodat het scherm hem kan tonen.
 func saveConfig(c *Config) error {
 	cfgMu.Lock()
 	defer cfgMu.Unlock()
-	b, _ := json.MarshalIndent(c, "", "  ")
-	return os.WriteFile(filepath.Join(appDir(), "config.json"), b, 0o644)
+	b, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return schrijfVeilig(filepath.Join(appDir(), "config.json"), b)
+}
+
+// schrijfVeilig vervangt pad pas door de nieuwe inhoud als die volledig op
+// schijf staat (tijdelijk bestand, Sync, dan hernoemen).
+func schrijfVeilig(pad string, b []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(pad), filepath.Base(pad)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(tmp, pad)
+	}
+	if err != nil {
+		os.Remove(tmp)
+	}
+	return err
+}
+
+// bewaar slaat de instellingen op en meldt het op het scherm als dat niet
+// lukt: de wijziging werkt dan nu wel, maar is na een herstart weg.
+func (e *Engine) bewaar(c *Config) error {
+	err := saveConfig(c)
+	if err != nil {
+		e.setNotice("Instellingen konden niet worden opgeslagen: " + err.Error())
+	}
+	return err
 }
 
 func (c *Config) dialHz() int64 {
@@ -390,7 +438,9 @@ var rigPresets = []RigPreset{
 	{"Elecraft", "K4", "kenwood", 38400, 1, 0, 0, "", "6", false, "", "Elecraft spreekt de Kenwood-taal. " + nKenwood},
 	{"Elecraft", "KX2 / KX3", "kenwood", 38400, 1, 0, 0, "", "6", false, "", "Elecraft spreekt de Kenwood-taal. DATA A = modus 6. " + nKenwood},
 
-	{"FlexRadio", "FLEX-6000-serie (SmartSDR CAT)", "kenwood", 9600, 1, 0, 0, "", "", false, "", "SmartSDR maakt zelf een virtuele COM-poort die de Kenwood-taal spreekt; kies die poort hier."},
+	// MD9 = DIGU bij SmartSDR CAT. Met gewoon USB (MD2) zet een PGXL-eindtrap
+	// zich in klasse AAB en gaat MEffA uit; met DIGU blijft hij in AB.
+	{"FlexRadio", "FLEX-6000-serie (SmartSDR CAT)", "kenwood", 9600, 1, 0, 0, "", "9", false, "", "SmartSDR maakt zelf een virtuele COM-poort die de Kenwood-taal spreekt; kies die poort hier. KOGGE zet de set in DIGU."},
 
 	{"Xiegu", "G90", "icom", 19200, 1, 0x70, 0, "", "", false, "", "Xiegu praat CI-V met adres 70. Geen ALC-meter."},
 	{"Xiegu", "X6100 / X6200", "icom", 19200, 1, 0x70, 0, "", "", false, "", "Xiegu praat CI-V met adres 70. Geen ALC-meter."},
@@ -418,6 +468,11 @@ func presetVoor(model string) RigPreset {
 // dan sloeg het programma de hele chatlaag over en gebeurde er bij CQ niets.
 func (c *Config) normalise() bool {
 	changed := false
+	// Tune: een oud bestand kent dit veld niet (0) -> standaard; anders
+	// binnen 3 s en 2 min houden
+	if t := clampTuneSec(c.TuneSec); t != c.TuneSec {
+		c.TuneSec, changed = t, true
+	}
 	if c.MeldURL == "" || oudMeldadres(c.MeldURL) {
 		c.MeldURL, changed = standaardMeldURL, true
 	}
@@ -464,4 +519,19 @@ func (c Config) maxWatt() int {
 		return c.MaxW
 	}
 	return maxWattVan(c.RigModel)
+}
+
+// standaardTuneSec: zo lang zendt Tune als er niets is ingesteld.
+const standaardTuneSec = 15
+
+func clampTuneSec(s int) int {
+	switch {
+	case s <= 0:
+		return standaardTuneSec
+	case s < 3:
+		return 3
+	case s > 120:
+		return 120
+	}
+	return s
 }

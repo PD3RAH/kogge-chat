@@ -122,7 +122,7 @@ func (b *Bakenronde) beurtje() {
 	// niet tussendoor zenden: een lopend gesprek of een uitzending gaat voor
 	e.mu.Lock()
 	call := e.cfg.MyCall
-	bezig := e.transmitting
+	bezig := e.transmitting || e.tuning || e.zendLoopt
 	e.mu.Unlock()
 	if call == "" {
 		b.meld("geen roepnaam ingevuld")

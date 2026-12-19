@@ -14,9 +14,9 @@ func TestIDBlokHeenEnTerug(t *testing.T) {
 	gevallen := []struct{ call, grid, wilCall, wilGrid string }{
 		{"PD3RAH", "JO22ns", "PD3RAH", "JO22ns"},
 		{"pd3rah", "jo22NS", "PD3RAH", "JO22ns"},
-		{"PA0AAA", "JO22", "PA0AAA", "JO22"},
-		{"G0ABC/M", "IO91wm", "G0ABC/M", "IO91wm"},
-		{"VK9XYZ/QRP", "RH10", "VK9XYZ/QRP", "RH10"},
+		{"QA0AAA", "JO22", "QA0AAA", "JO22"},
+		{"Q0ABC/M", "IO91wm", "Q0ABC/M", "IO91wm"},
+		{"QK9XYZ/QRP", "RH10", "QK9XYZ/QRP", "RH10"},
 		{"PD3RAH", "", "PD3RAH", ""},
 	}
 	for _, g := range gevallen {

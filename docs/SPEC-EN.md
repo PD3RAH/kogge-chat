@@ -50,7 +50,7 @@ A burst is a freely timed transmission; no clock synchronisation is required.
 
 - **Preamble**: a fixed 4-FSK sequence of 48 symbols, selected for low time/frequency
   sidelobes (worst sidelobe 11 out of 48). The receiver searches for it continuously in an
-  80 s ring buffer across the **entire passband, 250–2500 Hz**; a coarse search at half the
+  40 s ring buffer (search window at most 30 s) across the **entire passband, 250–2500 Hz**; a coarse search at half the
   tone spacing followed by a fine search yields both time and frequency. Tuning to the other
   station is therefore unnecessary: a full-band search costs 17 ms per second of audio
   (CHAT-W) and 9 ms (CHAT-N), and runs every 700 ms.
@@ -93,6 +93,27 @@ number of data blocks (5) · rate level (3) · flags (4) · signal report (6) ·
 blocks in the round (5) · round number (2) · acknowledgement bitmap (16) ·
 round of the bitmap (2) · reserved (10).
 
+
+**Short header (49 bits)**, only for DATA and ACK inside a running contact, with its own CRC-16
+seed (0xA5A5 instead of 0xFFFF):
+
+| Bits | Field |
+|---|---|
+| 0–2 | type (DATA or ACK only) |
+| 3–7 | session tag (5 bits, from both call-sign hashes and the session number) |
+| 8–11 | sequence number of the first data block (4 bits) |
+| 12–16 | number of data blocks in this burst (5 bits) |
+| 17–20 | number of blocks in the round, minus one (4 bits) |
+| 21–23 | rate level (3 bits) |
+| 24–25 | round number (2 bits) |
+| 26–41 | acknowledgement bitmap (16 bits) |
+| 42–43 | round of the bitmap (2 bits) |
+| 44–47 | signal report in 2 dB steps, −16 to +14 (4 bits) |
+| 48 | flag: last round of this message |
+
+The short header has no reserved bits; any type other than DATA or ACK in the short form is
+rejected.
+
 The **identification block** (in CQ, CONN and CONNACK) holds callsign and locator as a single
 number in base 39 over the alphabet A–Z, 0–9, `/` and space, with 0 as the end marker: fifteen
 characters in 80 bits. Level 5 offers less room than plain text would need, and the packing
@@ -118,7 +139,8 @@ the full callsign is in the first message of a link, so length is not a constrai
    (*piggyback*). Only the missing blocks are repeated (*selective repeat*).
 4. **Listen before transmit** — before each transmission the program measures the power in its
    own band against the power beside it; if the channel is busy it waits. That keeps two
-   stations from transmitting over each other.
+   stations from transmitting over each other. The wait is capped at 150 s, longer than the
+   longest burst (CHAT-N, 24 blocks: 146 s), so a steady carrier cannot block forever.
 5. **Disconnect** — DISC, or a time-out after the configured number of attempts.
 6. **Short header** — inside a running contact the header may take the short 49-bit form (see
    3). It carries no callsigns but a five-bit session mark derived from both callsigns and the

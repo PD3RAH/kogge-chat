@@ -10,6 +10,8 @@ zoals een berichtendienst op je telefoon — op HF en even goed op VHF en UHF. H
 
 ![KOGGE Chat in de dagstand, verbonden met een (gesimuleerd) station](docs/images/main.png)
 
+**Nieuw: [KOGGE Monitor](https://github.com/PD3RAH/kogge-monitor)** — luister via een online SDR mee met je eigen KOGGE Chat-uitzendingen en zie wat er werkelijk aankomt (bèta, Windows).
+
 **CAT voor bijna elke transceiver:** Icom (CI-V), Yaesu, Kenwood, Elecraft, FlexRadio en Xiegu
 rechtstreeks, en vrijwel elke andere set via Hamlib (rigctld). PTT via CAT, RTS, DTR of VOX.
 
@@ -20,9 +22,9 @@ English: [README.md](README.md) · Website: [koggemode.org](https://koggemode.or
 **Nodig:** Windows 10 of 11 (64-bit), Edge of Chrome, de USB-audio van je set of een geluidskaart,
 eventueel een CAT-verbinding.
 
-1. Download `KOGGE-Chat-Setup-3.4.9.exe` bij **[Releases](../../releases)**.
+1. Download `KOGGE-Chat-Setup-3.5.0.exe` bij **[Releases](../../releases)**.
 2. *(Optioneel)* controleer het bestand in PowerShell met
-   `Get-FileHash .\KOGGE-Chat-Setup-3.4.9.exe -Algorithm SHA256` en vergelijk met de SHA-256 bij de release.
+   `Get-FileHash .\KOGGE-Chat-Setup-3.5.0.exe -Algorithm SHA256` en vergelijk met de SHA-256 bij de release.
 3. Dubbelklik op het installatiebestand.
 4. Toont Windows **"Uw pc wordt beschermd"** (SmartScreen)? Het installatieprogramma is niet
    digitaal ondertekend. Klik op **Meer informatie** en daarna **Toch uitvoeren**.
@@ -31,10 +33,10 @@ eventueel een CAT-verbinding.
 5. Sta wijzigingen toe (UAC). Het programma komt in `C:\Program Files\KOGGE Chat`.
 6. Kies eerst de taal (Nederlands, English, Deutsch, Français, Español) en volg dan de stappen:
    *Welkom → Licentie (MIT) → Map → Installeren → Voltooien*.
-   ![Welkomstscherm](docs/images/install-3-welcome.png)
-   ![Licentie](docs/images/install-4-licence.png)
-   ![Installatiemap](docs/images/install-5-folder.png)
-   ![Installatie voltooid](docs/images/install-6-finish.png)
+   ![Welkomstscherm](docs/images/install-3-welcome-en.png)
+   ![Licentie](docs/images/install-4-licence-en.png)
+   ![Installatiemap](docs/images/install-5-folder-en.png)
+   ![Installatie voltooid](docs/images/install-6-finish-en.png)
 7. Start **KOGGE Chat** via het Startmenu of het bureaublad.
 
 Verwijderen: *Instellingen → Apps → KOGGE Chat → Verwijderen*. Instellingen en logboek blijven in
@@ -71,6 +73,8 @@ Het programma zelf is Nederlands, Engels en Duits (*Instellingen → Weergave �
 | ![Dag](docs/images/main.png) | ![Nacht](docs/images/night.png) |
 
 ![Instellingen](docs/images/settings.png)
+
+De plaatjes zijn gemaakt in de demo-modus met testroepnamen; `PA3TEST` is een gesimuleerd station. De installatieplaatjes tonen de Engelse taalkeuze.
 
 ## Een nieuwe mode, geen vork
 

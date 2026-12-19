@@ -41,7 +41,17 @@ type UpdateInfo struct {
 
 // Updater kijkt af en toe of er een nieuwere versie is en onthoudt wat hij
 // vond. De engine geeft dat door aan het venster.
+// Nieuws is één kort bericht van de website: een kopregel per taal en een
+// link. Het staat in hetzelfde versiebestand, dus er komt geen extra
+// contact met de server bij.
+type Nieuws struct {
+	Datum string            `json:"datum"`
+	Kop   map[string]string `json:"kop"`
+	URL   string            `json:"url"`
+}
+
 type Updater struct {
+	nieuws   Nieuws
 	mu       sync.Mutex
 	cfg      func() *Config
 	bewaar   func(func(*Config))
@@ -126,8 +136,15 @@ func (u *Updater) Kijk(ctx context.Context) (bool, error) {
 		return false, err
 	}
 
+	var nws Nieuws
+	if deel, ok := alles["nieuws"]; ok {
+		if json.Unmarshal(deel, &nws) != nil || !geldigNieuws(nws) {
+			nws = Nieuws{}
+		}
+	}
 	nieuwer := VergelijkVersie(info.Versie, Versie) > 0
 	u.mu.Lock()
+	u.nieuws = nws
 	u.nu, u.gevonden, u.gekeken, u.fout = info, nieuwer, time.Now(), ""
 	u.mu.Unlock()
 	return nieuwer, nil
@@ -160,10 +177,14 @@ func (u *Updater) Stand() map[string]any {
 		uit["gekeken"] = u.gekeken.UTC().Format("2006-01-02 15:04")
 	}
 	if u.fout != "" {
-		uit["fout"] = u.fout
+		uit["fout"] = vertaalMelding(huidigeTaal(), u.fout)
 	}
 	if u.bijBezig || u.bijFout != "" || u.bijKlaar {
-		uit["bij"] = map[string]any{"bezig": u.bijBezig, "pct": u.bijPct, "fout": u.bijFout, "klaar": u.bijKlaar}
+		uit["bij"] = map[string]any{"bezig": u.bijBezig, "pct": u.bijPct, "fout": vertaalMelding(huidigeTaal(), u.bijFout), "klaar": u.bijKlaar}
+	}
+	if n := u.nieuws; n.Datum != "" {
+		gezien := u.cfg().NieuwsGezien
+		uit["nieuws"] = map[string]any{"datum": n.Datum, "kop": n.Kop, "url": n.URL, "nieuw": n.Datum > gezien}
 	}
 	if !u.gevonden {
 		return uit
@@ -223,4 +244,24 @@ func (u *Updater) zetBijFout(err error) {
 	u.mu.Lock()
 	u.bijFout, u.bijKlaar = kortFout(err.Error()), false
 	u.mu.Unlock()
+}
+
+// geldigNieuws: een datum als 2026-12-15 en een link naar de eigen website.
+// Zo kan een gekaapt versiebestand de gebruiker niet naar een vreemde site
+// sturen.
+func geldigNieuws(n Nieuws) bool {
+	if len(n.Datum) != 10 || n.Datum[4] != '-' || n.Datum[7] != '-' {
+		return false
+	}
+	return strings.HasPrefix(n.URL, "https://koggemode.org/") || strings.HasPrefix(n.URL, "https://www.koggemode.org/")
+}
+
+// NieuwsGezien onthoudt dat de gebruiker het bericht geopend heeft.
+func (u *Updater) NieuwsGezien() {
+	u.mu.Lock()
+	d := u.nieuws.Datum
+	u.mu.Unlock()
+	if d != "" {
+		u.bewaar(func(c *Config) { c.NieuwsGezien = d })
+	}
 }

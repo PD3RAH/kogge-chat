@@ -42,8 +42,15 @@
       </button>
     </div>
     <div class="hrow">
+      <a class="hbtn klein kaartknop" id="btnKaart" href="https://koggemode.org/spot/" target="_blank" rel="noopener"
+         title="De stationskaart op koggemode.org: wie is er nu in de lucht, op welke band">Stationskaart ↗</a>
+      <a class="hbtn klein" id="btnNieuws" href="https://koggemode.org/werk.html" target="_blank" rel="noopener" hidden>Nieuws</a>
+      <select id="hdrTaal" class="taalkeus" title="Taal · Language · Sprache" data-noi18n>
+        <option value="nl">NL</option><option value="en">EN</option><option value="de">DE</option>
+      </select>
       <span class="hdrrig" id="hdrRig" title="Gekozen transceiver"></span>
       <div class="pill" id="rigPill"><span class="dot" id="rigDot"></span><span id="rigStatus">geen CAT</span></div>
+      <button class="updatepil hidden" id="updatePil" type="button" title="Er staat een nieuwe versie klaar; klik voor meer">Update klaar</button>
       <div class="verbwimpel hidden" id="verbWimpel"></div>
     </div>
   </div>
@@ -65,7 +72,7 @@
     <span class="chip" id="widthChip">CHAT-W</span>
     <span class="bandtxt" id="bandTxt">—</span>
     <span class="scheid"></span>
-    <span class="lbl">kHz</span><input id="qsyKHz" spellcheck="false"><button class="sbtn" id="qsySet">Zet</button>
+    <span class="lbl">kHz</span><input autocomplete="off" spellcheck="false" id="qsyKHz" spellcheck="false"><button class="sbtn" id="qsySet">Zet</button>
     <span class="lbl">stap</span>
     <span class="steprow"><button class="sbtn" id="stepDn">‹</button><span id="stepTxt">10 Hz</span><button class="sbtn" id="stepUp">›</button></span>
     <span class="spacer"></span>
@@ -82,6 +89,12 @@
     <div class="wfstack">
       <canvas id="wf"></canvas>
       <canvas id="wfOver"></canvas>
+      <div class="txbalk hidden" id="txBalk"><i id="txBalkVul"></i><span id="txBalkTxt"></span></div>
+      <div class="geenaudio hidden" id="geenAudio">
+        <b id="geenAudioKop">Er komt geen audio binnen</b>
+        <span id="geenAudioTxt">Staat de set aan en is de USB-kabel erin? Klopt de audio-ingang onder Instellingen → Audio?</span>
+        <button class="sbtn" id="geenAudioIn">Audio-instellingen</button>
+      </div>
     </div>
   </div>
   <div class="wflegenda">
@@ -109,54 +122,9 @@
         <div class="trow"><span>Jouw rapport daar</span><b id="peerSnrTxt">—</b></div>
         <div class="trow"><span>Hier ontvangen</span><b id="mySnrTxt">—</b></div>
         <div class="trow"><span>Blokken</span><b id="blkTxt">—</b></div>
-        <div class="trow hidden" id="chatWait"><span>Kanaal</span><b class="warn">bezet — wacht op een gat</b></div>
+        <div class="trow hidden" id="chatWait"><span>Kanaal</span><b class="warn"><span>bezet — wacht op een gat</span> <span id="chatWaitNog" data-noi18n></span></b></div>
         <div class="chatprog hidden" id="chatProg"><div class="bar"><div id="chatProgFill"></div></div><span id="chatProgTxt"></span></div>
         <div class="trow2"><button class="sbtn wide" id="btnTune">Tune</button><button class="sbtn wide danger" id="btnHalt">Stop TX</button></div>
-      </section>
-      <section class="blok meterpanel">
-        <h2 class="kop">Zender<span class="spacer"></span><span id="meterTijd"></span></h2>
-        <div class="bars" id="meterBars">
-          <div class="brow"><span>PO</span><div class="bbar"><i id="barPO"></i></div><b id="valPO">--</b></div>
-          <div class="brow"><span>SWR</span><div class="bbar zswr"><i id="barSWR"></i></div><b id="valSWR">--</b></div>
-          <div class="brow"><span>ALC</span><div class="bbar zalc" title="streep: doel van Auto-ALC (10%)"><i id="barALC"></i></div><b id="valALC">--</b></div>
-          <div class="brow"><span>Id</span><div class="bbar"><i id="barId"></i></div><b id="valId">--</b></div>
-        </div>
-        <div class="metervoet"><span>oranje streep = doel van de Auto-ALC</span><span class="vd" id="vdTxt">Vd --</span></div>
-        <div class="meterwaarschuwing hidden" id="meterWaarschuwing"></div>
-      </section>
-    </div>
-
-    <section class="kolom midden">
-      <h2 class="kop"><span id="gesprekKop">Ontvangen</span><span class="hint">klik een roepnaam om er verbinding mee te maken</span>
-        <span class="spacer"></span><button class="sbtn" id="btnClearRx">Wissen</button></h2>
-      <div id="chatLog" class="rxtext" data-noi18n></div>
-      <div class="verbindrij">
-        <input id="chatCall" spellcheck="false" placeholder="PA3TEST" maxlength="11" aria-label="Roepnaam">
-        <button class="bbtn" id="chatConnect">Verbinden</button>
-        <button class="bbtn danger" id="chatDisconnect">Verbreken</button>
-        <span class="spacer"></span>
-        <div class="qsorow">
-          <input id="qCall" readonly class="hidden">
-          <span class="lbl">Loc</span><input id="qGrid" readonly class="w70">
-          <span class="lbl">snt</span><input id="qSnt" readonly class="w60">
-          <span class="lbl">rcv</span><input id="qRcv" readonly class="w60">
-          <button class="bbtn" id="btnLogNow">LOG QSO</button>
-        </div>
-      </div>
-      <div class="fkeys" id="macroBar"></div>
-      <div class="sendrow">
-        <textarea id="chatText" rows="1" placeholder="Typ je bericht — Enter verstuurt, Shift+Enter nieuwe regel" maxlength="400"></textarea>
-        <button class="bbtn" id="chatPost" title="Bericht achterlaten voor een station dat nu niet in de lucht is">Postbus…<span id="postTel" class="telbal hidden">0</span></button>
-        <button class="bbtn" id="chatProef" title="Proefuitzending zonder tegenstation">Proef…</button>
-        <button class="bbtn amber" id="chatSend">Zend</button>
-      </div>
-    </section>
-
-    <div class="kolom rechts">
-      <section class="blok sigpanel">
-        <h2 class="kop">Gehoord<span class="hint">klik om te verbinden</span><span class="spacer"></span><button class="sbtn" id="chatCQ">CQ</button></h2>
-        <div class="gehoord" id="chatHeard" data-noi18n></div>
-        <div class="empty" id="sigEmpty">Nog geen stations gehoord.<br>Druk op CQ of wacht af.</div>
       </section>
       <section class="blok audio sliders">
         <h2 class="kop">Audio</h2>
@@ -174,8 +142,59 @@
         </div>
         <div class="alcinfo hidden" id="alcInfo"></div>
       </section>
+    </div>
+
+    <section class="kolom midden">
+      <h2 class="kop"><span id="gesprekKop">Ontvangen</span><span class="hint">klik een roepnaam om er verbinding mee te maken</span>
+        <span class="spacer"></span><button class="sbtn" id="btnClearRx">Wissen</button></h2>
+      <div id="chatLog" class="rxtext" data-noi18n></div>
+      <div class="verbindrij">
+        <input autocomplete="off" spellcheck="false" id="chatCall" spellcheck="false" placeholder="roepnaam" maxlength="11" aria-label="Roepnaam">
+        <button class="bbtn" id="chatConnect">Verbinden</button>
+        <button class="bbtn danger" id="chatDisconnect">Verbreken</button>
+        <span class="spacer"></span>
+        <div class="qsorow">
+          <input autocomplete="off" spellcheck="false" id="qCall" readonly class="hidden">
+          <span class="lbl">Loc</span><input autocomplete="off" spellcheck="false" id="qGrid" readonly class="w70">
+          <span class="lbl">snt</span><input autocomplete="off" spellcheck="false" id="qSnt" readonly class="w60">
+          <span class="lbl">rcv</span><input autocomplete="off" spellcheck="false" id="qRcv" readonly class="w60">
+          <button class="bbtn" id="btnLogNow">LOG QSO</button>
+        </div>
+      </div>
+      <div class="fkeys" id="macroBar"></div>
+      <div class="sendrow">
+        <textarea id="chatText" rows="1" placeholder="Typ je bericht — Enter verstuurt, Shift+Enter nieuwe regel" maxlength="400"></textarea>
+        <button class="bbtn" id="chatPost" title="Bericht achterlaten voor een station dat nu niet in de lucht is">Postbus…<span id="postTel" class="telbal hidden">0</span></button>
+        <button class="bbtn" id="chatProef" title="Proefuitzending zonder tegenstation">Proef…</button>
+        <button class="bbtn amber" id="chatSend">Zend</button>
+      </div>
+      <section class="blok meterpanel horizontaal">
+        <h2 class="kop">Zender<span class="spacer"></span><span id="meterTijd"></span></h2>
+        <div class="bars" id="meterBars">
+          <div class="brow"><span>PO</span><div class="bbar"><i id="barPO"></i></div><b id="valPO">--</b></div>
+          <div class="brow"><span>SWR</span><div class="bbar zswr"><i id="barSWR"></i></div><b id="valSWR">--</b></div>
+          <div class="brow"><span>ALC</span><div class="bbar zalc" title="streep: doel van Auto-ALC (10%)"><i id="barALC"></i></div><b id="valALC">--</b></div>
+          <div class="brow"><span>Id</span><div class="bbar"><i id="barId"></i></div><b id="valId">--</b></div>
+        </div>
+        <div class="metervoet"><span class="alcuitleg">oranje streep = doel van de Auto-ALC</span><span class="vd" id="vdTxt">Vd --</span></div>
+        <div class="meterwaarschuwing hidden" id="meterWaarschuwing"></div>
+      </section>
+    </section>
+
+    <div class="kolom rechts">
+      <section class="blok sigpanel">
+        <h2 class="kop">Gehoord<span class="hint">klik om te verbinden</span><span class="spacer"></span><button class="sbtn" id="chatCQ">CQ</button></h2>
+        <div class="gehoord" id="chatHeard" data-noi18n></div>
+        <div class="empty" id="sigEmpty">Nog geen stations gehoord.<br>Druk op CQ of wacht af.</div>
+      </section>
+      <section class="blok actiefpanel" id="actiefPanel">
+        <h2 class="kop">Nu in de lucht<span class="hint">van de stationskaart · klik om af te stemmen</span><span class="spacer"></span><button class="sbtn" id="btnActiefVers" title="Lijst opnieuw ophalen">↻</button></h2>
+        <div id="actiefLijst" class="actieflijst" data-noi18n></div>
+        <div class="wachthint" id="actiefHint">Nog niemand gezien in het afgelopen halfuur.</div>
+      </section>
       <section class="blok wachtpanel">
-        <h2 class="kop">Staat klaar<span class="spacer"></span><button class="sbtn" id="btnPostOpen">Postbus…</button></h2>
+        <h2 class="kop">Staat klaar<span class="spacer"></span><button class="sbtn" id="btnSkedOpen" title="Een afspraak (sked) met een station: het programma waarschuwt op tijd en zet de band goed">Sked…</button><button class="sbtn" id="btnPostOpen">Postbus…</button></h2>
+        <div id="skedLijst" class="wachtlijst skedlijst" data-noi18n></div>
         <div id="wachtLijst" class="wachtlijst" data-noi18n></div>
         <div class="wachthint" id="wachtHint">Niets klaargezet. Met de postbus laat je een bericht
           achter voor een station dat nu niet in de lucht is; het programma levert het zelf af
@@ -192,12 +211,20 @@
   </div>
 </main>
 
-<div id="updatebalk" class="updatebalk hidden">
-  <b>Nieuwe versie</b><span id="updateTekst"></span>
-  <button class="small" id="btnBijwerken" type="button" title="Installer ophalen, controleren en starten; je instellingen blijven staan">Nu bijwerken</button>
-  <span id="bijStand" class="bijstand"></span>
-  <a id="updateLink" class="ghost small" href="#" target="_blank" rel="noopener">Ophalen</a>
-  <button class="ghost small" id="updateWeg" type="button">Later</button>
+<div id="updateDlg" class="modal hidden">
+  <div class="dialog smal">
+    <div class="dhead"><h2>Nieuwe versie</h2><button class="x" id="updateClose">×</button></div>
+    <div class="sbody">
+      <p class="wintro" id="updateTekst"></p>
+      <p class="muted small">Met Nu bijwerken haalt het programma de installer op, controleert hem en start hem; je instellingen blijven staan. KOGGE Chat sluit daarbij af.</p>
+      <p class="bijstand" id="bijStand"></p>
+    </div>
+    <div class="dfoot">
+      <button class="ghost" id="updateWeg" type="button">Later</button>
+      <a id="updateLink" class="ghost knoplink" href="#" target="_blank" rel="noopener">Ophalen</a>
+      <button class="primary" id="btnBijwerken" type="button" title="Installer ophalen, controleren en starten; je instellingen blijven staan">Nu bijwerken</button>
+    </div>
+  </div>
 </div>
 <div id="statusbar"><span id="demoBadge" class="demobadge hidden">DEMO-MODUS — geen transceiver, gesimuleerde band</span><span id="statusMsg"></span><span class="spacer"></span><span class="muted">Gemaakt door Richard Hendriksen, <b class="maker">PD3RAH</b> · <span id="verTxt">KOGGE Chat</span> · <a class="gpl" href="/licentie" target="_blank" title="Vrije software onder de MIT-licentie, zonder enige garantie">MIT</a></span></div>
 <div id="toasts"></div>
@@ -216,8 +243,8 @@
         doorgeeft. Een bericht blijft een week staan en wordt hooguit twintig keer geprobeerd, met
         drie minuten tussen twee pogingen.</div>
       <div class="grid2">
-        <label>Voor<input id="postAan" maxlength="12" placeholder="PA3TEST"></label>
-        <label>Bericht<input id="postTekst" maxlength="300" placeholder="Hoi Jan, ben er vanavond weer. 73"></label>
+        <label>Voor<input autocomplete="off" spellcheck="false" id="postAan" maxlength="12" placeholder="PA3TEST"></label>
+        <label>Bericht<input autocomplete="off" spellcheck="false" id="postTekst" maxlength="300" placeholder="Hoi Jan, ben er vanavond weer. 73"></label>
       </div>
       <div class="row"><button class="primary" id="postZet">In de postbus leggen</button>
         <span id="postRes" class="muted"></span></div>
@@ -234,7 +261,7 @@
       <p class="wintro">Hiermee gaat een regel tekst de lucht in zonder tegenstation. Handig om met
         een online ontvanger ver weg te horen of je doorkomt: zet daar een KOGGE Monitor achter en
         kijk wat hij ervan maakt. Er wordt niets bevestigd en niets op verzoek herhaald.</p>
-      <label>Tekst<input id="proefTekst" maxlength="120" placeholder="PROEF PD3RAH JO22ns"></label>
+      <label>Tekst<input autocomplete="off" spellcheck="false" id="proefTekst" maxlength="120" placeholder="PROEF PD3RAH JO22ns"></label>
       <div class="grid3">
         <label>Zendwijze<select id="proefNiveau">
           <option value="0" selected>niveau 0 — gevoeligst</option>
@@ -296,6 +323,44 @@
   </div>
 </div>
 
+<div id="skedDlg" class="modal hidden">
+  <div class="dialog smal">
+    <div class="dhead"><h2>Skeds</h2><button class="x" id="skedClose">×</button></div>
+    <div class="sbody">
+      <p class="wintro">Een sked is een afspraak met een station. Vijf minuten van tevoren waarschuwt het programma; op het afgesproken tijdstip zet het de band (en de frequentie, als je die invult) alvast goed. Tijden zijn in UTC.</p>
+      <div id="skedRijen" class="skedrijen" data-noi18n></div>
+      <div class="grid2">
+        <label>Datum (UTC)<input autocomplete="off" spellcheck="false" type="date" id="skedDatum"></label>
+        <label>Tijd (UTC)<input autocomplete="off" spellcheck="false" type="time" id="skedTijd"></label>
+      </div>
+      <div class="grid3">
+        <label>Roepnaam<input autocomplete="off" spellcheck="false" type="text" id="skedCall" maxlength="11" placeholder="PE1DEMO"></label>
+        <label>Band<select id="skedBand"></select></label>
+        <label>Frequentie in kHz (mag leeg)<input autocomplete="off" spellcheck="false" type="text" id="skedKHz" placeholder="7053.0"></label>
+      </div>
+      <label>Notitie<input autocomplete="off" spellcheck="false" type="text" id="skedNotitie" maxlength="80" placeholder="bijv. test met de nieuwe antenne"></label>
+    </div>
+    <div class="dfoot">
+      <button class="ghost" id="skedKlaar">Sluiten</button>
+      <button class="primary" id="skedBewaar">Sked toevoegen</button>
+    </div>
+  </div>
+</div>
+
+<div id="qsoRapDlg" class="modal hidden">
+  <div class="dialog smal">
+    <div class="dhead"><h2 id="qsoRapKop">Verslag van de verbinding</h2><button class="x" id="qsoRapClose">×</button></div>
+    <div class="sbody">
+      <table class="qsorap" id="qsoRapTabel" data-noi18n></table>
+      <p class="muted small">Handig voor een testverslag van je set: kopieer het en plak het in een e-mail, op een forum of in het feedbackformulier.</p>
+    </div>
+    <div class="dfoot">
+      <button class="ghost" id="qsoRapSluit">Sluiten</button>
+      <button class="primary" id="qsoRapKopie">Kopiëren</button>
+    </div>
+  </div>
+</div>
+
 <div id="poortDlg" class="modal hidden">
   <div class="dialog">
     <div class="dhead"><h2>Poort vrijmaken</h2><button class="x" id="poortClose">×</button></div>
@@ -349,12 +414,12 @@
           <label>Model<select id="wzModel"></select></label>
           <label>COM-poort<div class="inrow"><select id="wzPort"></select><button class="ghost small" id="wzPorts" title="Vernieuwen">↻</button></div></label>
           <label>Baudrate<select id="wzBaud"><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
-          <label class="w-civ">CI-V-adres (hex)<input id="wzCiv" maxlength="2"></label>
+          <label class="w-civ">CI-V-adres (hex)<input autocomplete="off" spellcheck="false" id="wzCiv" maxlength="2"></label>
           <label>PTT<select id="wzPtt">
             <option value="cat">via CAT</option><option value="rts">RTS</option>
             <option value="dtr">DTR</option><option value="vox">VOX</option></select></label>
-          <label class="w-rigctld">rigctld-adres<input id="wzRigHost" placeholder="127.0.0.1"></label>
-          <label class="w-rigctld">rigctld-poort<input id="wzRigPort" placeholder="4532"></label>
+          <label class="w-rigctld">rigctld-adres<input autocomplete="off" spellcheck="false" id="wzRigHost" placeholder="127.0.0.1"></label>
+          <label class="w-rigctld">rigctld-poort<input autocomplete="off" spellcheck="false" id="wzRigPort" placeholder="4532"></label>
         </div>
         <div class="note" id="wzNote"></div>
         <div class="row">
@@ -397,8 +462,8 @@
     </div>
     <div class="sbody" id="s-station">
       <div class="grid2">
-        <label>Roepnaam<input id="cfgCall" spellcheck="false" placeholder="PD3RAH" maxlength="11"></label>
-        <label>Locator<input id="cfgGrid" spellcheck="false" placeholder="JO22xx" maxlength="6"></label>
+        <label>Roepnaam<input autocomplete="off" spellcheck="false" id="cfgCall" spellcheck="false" placeholder="PD3RAH" maxlength="11"></label>
+        <label>Locator<input autocomplete="off" spellcheck="false" id="cfgGrid" spellcheck="false" placeholder="JO22xx" maxlength="6"></label>
       </div>
       <p class="muted small">Roepnamen tot 11 tekens, zoals PD3RAH/P, werken zonder beperking: de roepnaam gaat als korte sleutel over de lucht en wordt bij het verbinden voluit uitgewisseld.</p>
     </div>
@@ -421,10 +486,10 @@
         <label>COM-poort<div class="inrow"><select id="cfgPort"></select><button class="ghost small" id="refreshPorts" title="Vernieuwen">↻</button></div></label>
         <label>Baudrate<select id="cfgBaud"><option>4800</option><option>9600</option><option>19200</option><option>38400</option><option>57600</option><option>115200</option></select></label>
         <label>Stopbits<select id="cfgStop"><option value="1">1</option><option value="2">2</option></select></label>
-        <label class="p-icom p-civ">CI-V-adres (hex)<input id="cfgCiv" maxlength="2"></label>
-        <label class="p-rigctld">rigctld-adres<input id="cfgRigHost" placeholder="127.0.0.1"></label>
-        <label class="p-rigctld">rigctld-poort<input id="cfgRigPort" placeholder="4532"></label>
-        <label title="Het vermogen bij RF PWR op 100 %. Leeg laten = volgens het gekozen model.">Max. vermogen (W)<input id="cfgMaxW" inputmode="numeric" maxlength="4" placeholder="volgens model"></label>
+        <label class="p-icom p-civ">CI-V-adres (hex)<input autocomplete="off" spellcheck="false" id="cfgCiv" maxlength="2"></label>
+        <label class="p-rigctld">rigctld-adres<input autocomplete="off" spellcheck="false" id="cfgRigHost" placeholder="127.0.0.1"></label>
+        <label class="p-rigctld">rigctld-poort<input autocomplete="off" spellcheck="false" id="cfgRigPort" placeholder="4532"></label>
+        <label title="Het vermogen bij RF PWR op 100 %. Leeg laten = volgens het gekozen model.">Max. vermogen (W)<input autocomplete="off" spellcheck="false" id="cfgMaxW" inputmode="numeric" maxlength="4" placeholder="volgens model"></label>
       </div>
       <div class="note p-rigctld">Hamlib praat met vrijwel elke transceiver. Start
         <code>rigctld</code> met het model en de poort van jouw set, bijvoorbeeld
@@ -435,6 +500,7 @@
       <div class="grid3">
         <label>PTT-methode<select id="cfgPtt"><option value="cat">CAT-commando</option><option value="rts">RTS</option><option value="dtr">DTR</option><option value="vox">VOX</option></select></label>
         <label>PTT-poort (RTS/DTR)<select id="cfgPttPort"></select></label>
+        <label title="Zo lang zendt Tune hoogstens. Eerder stoppen: nog eens op Tune drukken, of Stop TX.">Tune-duur<select id="cfgTuneSec"><option value="5">5 s</option><option value="10">10 s</option><option value="15">15 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select></label>
         <div class="chkcol">
           <label class="chk"><input type="checkbox" id="cfgSetMode"> Mode instellen bij bandwissel</label>
           <label class="chk"><input type="checkbox" id="cfgData"> Data-mode (USB-D / DATA-U)</label>
@@ -470,8 +536,9 @@
         Op de kaartserver komt daar een wereldkaart uit: wie zendt er nu, en wie hoort wie.
         Dit staat standaard uit.</p>
       <label class="chk big"><input type="checkbox" id="cfgMelden"> Mijn uitzendingen en wat ik hoor doorgeven</label>
+      <label class="chk big"><input type="checkbox" id="cfgToonActief"> Lijst "Nu in de lucht" tonen (haalt elke minuut de actieve stations op van de stationskaart; er wordt niets van jou meegestuurd)</label>
       <div class="grid2">
-        <label>Adres van de kaartserver<input id="cfgMeldURL" placeholder="https://koggemode.org/spot/spot.php"></label>
+        <label>Adres van de kaartserver<input autocomplete="off" spellcheck="false" id="cfgMeldURL" placeholder="https://koggemode.org/spot/spot.php"></label>
         <label>Sleutel (alleen als de server erom vraagt)<input id="cfgMeldSleutel" autocomplete="off"></label>
       </div>
       <div class="note">Wat er verstuurd wordt: je roepnaam, je locator, de frequentie, de modus,
@@ -510,16 +577,16 @@
 
       <label class="chk big"><input type="checkbox" id="cfgEqsl"> eQSL.cc — elk contact meteen opsturen</label>
       <div class="grid3">
-        <label>Roepnaam bij eQSL<input id="cfgEqslCall" placeholder="PD3RAH"></label>
-        <label>Wachtwoord<input id="cfgEqslPass" type="password"></label>
-        <label>QTH-nickname<input id="cfgEqslNick" placeholder="zoals in je eQSL-profiel"></label>
+        <label>Roepnaam bij eQSL<input autocomplete="off" spellcheck="false" id="cfgEqslCall" placeholder="PD3RAH"></label>
+        <label>Wachtwoord<input autocomplete="off" spellcheck="false" id="cfgEqslPass" type="password"></label>
+        <label>QTH-nickname<input autocomplete="off" spellcheck="false" id="cfgEqslNick" placeholder="zoals in je eQSL-profiel"></label>
       </div>
       <div class="row"><button class="ghost small" data-logtest="eqsl">Nakijken</button>
         <button class="ghost small" data-logup="eqsl">Hele logboek opsturen</button></div>
 
       <label class="chk big"><input type="checkbox" id="cfgQrz"> QRZ.com-logboek — elk contact meteen opsturen</label>
       <div class="grid2">
-        <label>API-sleutel van je logboek<input id="cfgQrzKey" placeholder="ABCD-0A0B-1C1D-2E2F"></label>
+        <label>API-sleutel van je logboek<input autocomplete="off" spellcheck="false" id="cfgQrzKey" placeholder="ABCD-0A0B-1C1D-2E2F"></label>
         <div class="note">De sleutel staat op qrz.com bij je logboek onder Settings. Opsturen via de
           API kan alleen met een XML- of hoger abonnement bij QRZ.</div>
       </div>
@@ -528,8 +595,8 @@
 
       <label class="chk big"><input type="checkbox" id="cfgLotw"> Logbook of the World — via TQSL ondertekenen en opsturen</label>
       <div class="grid2">
-        <label>Pad naar tqsl.exe<input id="cfgTqslPad" placeholder="C:\Program Files (x86)\TrustedQSL\tqsl.exe"></label>
-        <label>Stationslocatie in TQSL<input id="cfgTqslLoc" placeholder="zoals je die in TQSL noemde"></label>
+        <label>Pad naar tqsl.exe<input autocomplete="off" spellcheck="false" id="cfgTqslPad" placeholder="C:\Program Files (x86)\TrustedQSL\tqsl.exe"></label>
+        <label>Stationslocatie in TQSL<input autocomplete="off" spellcheck="false" id="cfgTqslLoc" placeholder="zoals je die in TQSL noemde"></label>
       </div>
       <div class="note">LoTW neemt alleen ondertekende bestanden aan, en ondertekenen kan alleen TQSL
         met jouw certificaat. KOGGE Chat roept daarom TQSL aan; je certificaat blijft waar het hoort.</div>
@@ -538,9 +605,9 @@
 
       <label class="chk big"><input type="checkbox" id="cfgGt"> GridTracker en andere programma's meeluisteren laten (WSJT-X-berichten over UDP)</label>
       <div class="grid3">
-        <label>Adres<input id="cfgGtHost" placeholder="127.0.0.1"></label>
-        <label>Poort<input type="number" id="cfgGtPoort" placeholder="2237"></label>
-        <label>Modusnaam in de berichten<input id="cfgGtMode" placeholder="KOGGE"></label>
+        <label>Adres<input autocomplete="off" spellcheck="false" id="cfgGtHost" placeholder="127.0.0.1"></label>
+        <label>Poort<input autocomplete="off" spellcheck="false" type="number" id="cfgGtPoort" placeholder="2237"></label>
+        <label>Modusnaam in de berichten<input autocomplete="off" spellcheck="false" id="cfgGtMode" placeholder="KOGGE"></label>
       </div>
       <div class="note">Dit is dezelfde UDP-taal die WSJT-X spreekt. Alles wat KOGGE Chat hoort gaat
         als "decode" de deur uit, en een afgerond contact als "QSO logged". Hoort GridTracker niets,
@@ -587,7 +654,8 @@
 
     <div class="sbody hidden" id="s-misc">
       <label class="chk big"><input type="checkbox" id="cfgBlanker"> Stoorpulsblanker — drukt korte, harde pulsen weg (onweer, schrikdraad, schakelstoring)</label>
-      <label class="chk big"><input type="checkbox" id="cfgNotch"> Automatisch notchfilter — verwijdert constante draaggolven en fluittonen vóór het decoderen</label>
+      <!-- notchfilter nog niet gemeten: vinkje verborgen tot het echt werkt -->
+      <label class="chk big" hidden><input type="checkbox" id="cfgNotch"> Automatisch notchfilter — verwijdert constante draaggolven en fluittonen vóór het decoderen</label>
       <label class="chk big"><input type="checkbox" id="cfgAutoProfile"> Modus volgt de band — smal op HF (ruim 4 dB gevoeliger), breed op VHF en hoger (sneller)</label>
       <label class="chk big"><input type="checkbox" id="cfgVolgBand"> Band volgt de set — draai je de set naar een andere band, dan springt de bandknop mee</label>
       <label class="chk big"><input type="checkbox" id="cfgBeacon"> Automatisch CQ uitzenden zolang je niet verbonden bent (elke paar minuten)</label>
@@ -600,7 +668,7 @@
           <option value="3">vast niveau 3</option>
           <option value="4">vast niveau 4 — snelst</option>
         </select></label>
-        <label>Chatfrequentie (Hz)<input type="number" id="cfgChatFreq" min="300" max="2400" step="10"></label>
+        <label>Chatfrequentie (Hz)<input autocomplete="off" spellcheck="false" type="number" id="cfgChatFreq" min="300" max="2400" step="10"></label>
       </div>
       <p class="muted small">De chatfrequentie is de laagste toon van je signaal; het volledige venster is 480 Hz (breed) of 187,5 Hz (smal) breed. Kies met de waterval een plek waar niemand zit.</p>
       <p class="muted small">Logboek (ADIF): <span id="logPath2"></span></p>
@@ -608,7 +676,7 @@
       <label class="chk big"><input type="checkbox" id="cfgUpdate"> Melden wanneer er een nieuwe
         versie klaarstaat</label>
       <div class="grid2">
-        <label>Waar het versiebestand staat<input id="cfgUpdateURL"
+        <label>Waar het versiebestand staat<input autocomplete="off" spellcheck="false" id="cfgUpdateURL"
           placeholder="https://koggemode.org/versie.json"></label>
         <label>&nbsp;<button class="ghost" id="btnUpdateNu" type="button">Nu kijken</button></label>
       </div>
@@ -720,15 +788,15 @@
           <option value="ervaring">Ervaring op de band</option>
           <option value="compliment">Compliment</option>
         </select></label>
-        <label>Roepnaam<input id="enqCall" maxlength="16" placeholder="PD3RAH"></label>
-        <label>E-mail (mag leeg)<input id="enqMail" maxlength="120" placeholder="voor een antwoord"></label>
+        <label>Roepnaam<input autocomplete="off" spellcheck="false" id="enqCall" maxlength="16" placeholder="PD3RAH"></label>
+        <label>E-mail (mag leeg)<input autocomplete="off" spellcheck="false" id="enqMail" maxlength="120" placeholder="voor een antwoord"></label>
       </div>
       <div class="grid3">
-        <label>Transceiver<input id="enqRig" maxlength="80" placeholder="bijv. IC-7300"></label>
-        <label>Computer<input id="enqPc" maxlength="120" placeholder="processor, geheugen"></label>
-        <label>Besturingssysteem<input id="enqOs" maxlength="80" placeholder="bijv. Windows 11 24H2"></label>
+        <label>Transceiver<input autocomplete="off" spellcheck="false" id="enqRig" maxlength="80" placeholder="bijv. IC-7300"></label>
+        <label>Computer<input autocomplete="off" spellcheck="false" id="enqPc" maxlength="120" placeholder="processor, geheugen"></label>
+        <label>Besturingssysteem<input autocomplete="off" spellcheck="false" id="enqOs" maxlength="80" placeholder="bijv. Windows 11 24H2"></label>
       </div>
-      <label>Foutmelding of foutcode (als die er is)<input id="enqFout" maxlength="300"
+      <label>Foutmelding of foutcode (als die er is)<input autocomplete="off" spellcheck="false" id="enqFout" maxlength="300"
         placeholder="bijv. COM4 openen mislukt: The system cannot find the file specified."></label>
       <label>Je bericht<textarea id="enqTekst" rows="6" maxlength="4000"
         placeholder="Schrijf hier wat je kwijt wilt…"></textarea></label>

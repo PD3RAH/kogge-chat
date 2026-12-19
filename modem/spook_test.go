@@ -1,53 +1,44 @@
-// KOGGE Chat - chatmode voor de korte golf
+// KOGGE Monitor - meeluisteren met KOGGE Chat
 // Copyright (c) 2026 Richard A. Hendriksen, PD3RAH
 // Vrije software onder de MIT-licentie; zie het bestand LICENSE.
 
 package modem
 
-import (
-	"math/rand"
-	"testing"
-)
+import "testing"
 
-// TestSpookkoppen meet hoeveel willekeurige bitpatronen die door de CRC van
-// het kopblok komen de aannemelijkheidstoets nog passeren. Dat is precies het
-// soort kop dat als spookstation in de monitor verschijnt: de lijstdecoder
-// probeert er acht per burst, en een monitor die een hele band afzoekt
-// verwerpt er duizenden per kwartier, dus een paar procent is te veel.
-func TestSpookkoppen(t *testing.T) {
-	rng := rand.New(rand.NewSource(1))
-	const n = 500000
-
-	door := 0
-	for i := 0; i < n; i++ {
-		b := make([]uint8, ChatHdrBits)
-		for j := range b {
-			b[j] = uint8(rng.Intn(2))
-		}
-		if h := ParseHdr(b); hdrPlausible(h, b) {
-			door++
-		}
+// Een kort kopblok van een onbekende verbinding zonder één goed datablok is
+// een spook (ruis door de CRC); met een goed blok, of van een bekende
+// verbinding, is het een echte burst.
+func TestKortKopSpook(t *testing.T) {
+	kort := ChatHdr{Kort: true, Type: TypeData, Merk: 20, NData: 1, RoundN: 12, Level: 3}
+	burst := func(goed bool) *ChatBurst {
+		return &ChatBurst{Hdr: kort.KortBits(), Blocks: [][]uint8{make([]uint8, 8)}, Got: []bool{goed}, Freq: 1568, SNR: -16.7}
 	}
-	deel := 100 * float64(door) / n
-	t.Logf("lang kopblok: %d van %d (%.4f%%)", door, n, deel)
-	if deel > 0.01 {
-		t.Errorf("te veel spookkoppen in het lange kopblok: %.4f%%", deel)
+	prof := ChatProfileByName("CHAT-N")
+
+	m := NewMonitor()
+	if r := m.OnBurst(burst(false), prof); !r.Spook {
+		t.Fatal("onbekend merk zonder goede blokken werd niet als spook gezien")
+	}
+	if r := m.OnBurst(burst(true), prof); r.Spook {
+		t.Fatal("onbekend merk met een goed blok werd weggegooid")
 	}
 
-	door = 0
-	for i := 0; i < n; i++ {
-		b := make([]uint8, ChatKortBits)
-		for j := range b {
-			b[j] = uint8(rng.Intn(2))
-		}
-		h := ParseKortHdr(b)
-		if KortKan(h.Type) && hdrPlausible(h, b) {
-			door++
+	// bekende verbinding: het merk hoort bij een paar dat de monitor kent
+	m2 := NewMonitor()
+	van, aan := CallHash16("PA3TEST"), CallHash16("PE1DEMO")
+	sess := 0
+	for s := 0; s < 64; s++ {
+		if Merk(van, aan, s) == 20 {
+			sess = s
+			break
 		}
 	}
-	deel = 100 * float64(door) / n
-	t.Logf("kort kopblok: %d van %d (%.4f%%)", door, n, deel)
-	if deel > 2 {
-		t.Errorf("te veel spookkoppen in het korte kopblok: %.4f%%", deel)
+	if Merk(van, aan, sess) != 20 {
+		t.Skip("geen sessienummer gevonden dat merk 20 geeft")
+	}
+	m2.merken[20] = [2]uint32{van, aan}
+	if r := m2.OnBurst(burst(false), prof); r.Spook {
+		t.Fatal("burst van een bekende verbinding werd als spook weggegooid")
 	}
 }

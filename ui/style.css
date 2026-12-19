@@ -1,3 +1,5 @@
+/* het attribuut hidden moet altijd winnen, ook van display:flex in een klasse */
+[hidden]{display:none!important}
 /* KOGGE Chat 3.3 — huisstijl D+: zeekaartblauw met signaaloranje.
    Twee standen: dag (licht, standaard) en nacht (donker). De oude
    donkerblauw-met-amber blijft als basis staan voor de nachtstand. */
@@ -904,3 +906,75 @@ a.knoplink{display:inline-flex;align-items:center;text-decoration:none}
 body.nacht .steuncert{background:linear-gradient(135deg,#2a2212,#221b0e);color:#f0e2c6;border-color:#8a6420}
 body.nacht .steuncert b{color:#f6d36b}
 body.nacht .steuncert a{color:#8cc0ff}
+
+/* --- 3.5: nu in de lucht, geen audio, skeds, verslag ---------------------- */
+.actiefpanel { display: flex; flex-direction: column; min-height: 0; }
+.actieflijst { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; overflow: auto; max-height: 150px; }
+.actieflijst .ar { display: flex; align-items: baseline; gap: 8px; font-size: 13px; padding: 4px 6px;
+  border-radius: 6px; cursor: pointer; }
+.actieflijst .ar:hover { background: var(--panel2); }
+.actieflijst .ar b { min-width: 72px; color: var(--oranje); font-family: var(--mono, monospace); }
+.actieflijst .ar .fq { font-family: var(--mono, monospace); }
+.actieflijst .ar .st { margin-left: auto; font-size: 11px; color: var(--dim2); white-space: nowrap; }
+.geenaudio { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  background: #0b1a33ee; border: 1px solid #f59e0b; color: #fff; border-radius: 10px;
+  padding: 14px 18px; display: flex; flex-direction: column; gap: 8px; align-items: center;
+  text-align: center; max-width: 440px; font-size: 13px; z-index: 3; }
+.geenaudio b { color: #fbbf24; font-size: 15px; }
+.skedlijst .wr .aan { color: var(--oranje); }
+.skedlijst .wr.nu .aan { color: #dc2626; }
+.skedrijen { display: flex; flex-direction: column; gap: 4px; }
+.skedrijen .sr { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 6px 8px;
+  border: 1px solid var(--line2); border-radius: 6px; }
+.skedrijen .sr .wg { margin-left: auto; }
+.qsorap { border-collapse: collapse; width: 100%; font-size: 13px; }
+.qsorap td { padding: 5px 8px; border-bottom: 1px solid var(--line2); }
+.qsorap td:first-child { color: var(--dim); width: 45%; }
+.qsorap td:last-child { font-family: var(--mono, monospace); }
+/* rechterkolom: blokken niet samenknijpen, liever scrollen */
+.kolom.rechts > section { flex-shrink: 0; }
+.geenaudio .sbtn { background: #f59e0b; border-color: #f59e0b; color: #1a0d03; font-weight: 600; }
+
+/* update: een rustig knopje in de kopbalk in plaats van een zwevende balk */
+.updatepil { border: 0; border-radius: 999px; padding: 5px 12px; font: 600 12.5px var(--sans);
+  background: #fbbf24; color: #1a0d03; cursor: pointer; white-space: nowrap; }
+.updatepil:hover { filter: brightness(1.08); }
+.updatepil.hidden { display: none; }
+#updateDlg .bijstand:empty { display: none; }
+#updateDlg .bijstand { font-weight: 600; }
+#updateDlg a.ghost { background: var(--panel2); border: 1px solid var(--line2); border-radius: 7px; padding: 6px 13px;
+  color: var(--text); text-decoration: none; display: inline-flex; align-items: center; }
+#updateDlg a.ghost:hover { border-color: var(--amber); }
+
+/* 3.5: zender als horizontale strook onder de zendregel; audio links */
+.kolom.midden .meterpanel.horizontaal{flex-shrink:0;border-top:1px solid var(--line2);padding-top:8px;gap:6px}
+.meterpanel.horizontaal .kop{font-size:15px}
+.meterpanel.horizontaal .bars{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 22px}
+.meterpanel.horizontaal .metervoet{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 22px;align-items:start}
+/* de uitleg van de oranje streep hoort onder de ALC-meter, de spanning onder Id */
+.meterpanel.horizontaal .metervoet .alcuitleg{grid-column:3}
+.meterpanel.horizontaal .metervoet .vd{grid-column:4;text-align:right}
+#chatCall::placeholder{color:var(--dim2);font-weight:400;text-transform:none;opacity:.8}
+.kolom.links > section{flex-shrink:0}
+
+/* 3.5.1: taalkeus en kaartknop in de kop */
+.hbtn.klein{padding:3px 10px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center}
+#hdrTaal{width:auto;min-width:52px;padding:2px 6px;font-weight:600;border-radius:6px}
+
+/* knop Nieuws: gewoon, of oranje met een stipje als er iets nieuws is */
+#btnNieuws{text-decoration:none;position:relative}
+header #btnNieuws.nieuw,#btnNieuws.nieuw{background:#f58c1e;border-color:#f58c1e;color:#fff}
+header #btnNieuws.nieuw:hover{background:#ff9d33;border-color:#fff}
+#btnNieuws.nieuw::after{content:"";position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;
+  background:#fff;border:2px solid #f58c1e}
+
+/* voortgang van de uitzending, onderaan in de waterval */
+.txbalk{position:absolute;left:0;right:0;bottom:0;height:18px;background:rgba(0,0,0,.55);pointer-events:none;z-index:3}
+.txbalk i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#c0392b,#f58c1e)}
+.txbalk span{position:relative;display:block;text-align:center;font-size:11.5px;line-height:18px;color:#fff;font-weight:600;text-shadow:0 1px 2px #000;font-variant-numeric:tabular-nums}
+.actieflijst .ar.vers b::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#2ecc71;margin-right:5px;vertical-align:1px}
+
+/* zendlampje: het streepje bovenaan pulseert rustig zolang er wordt uitgezonden */
+@keyframes zendlamp{0%,100%{opacity:1}50%{opacity:.45}}
+#progFill.tx{animation:zendlamp 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){#progFill.tx{animation:none}}

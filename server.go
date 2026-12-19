@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"kogge/modem"
+	"log"
 	"mime"
 	"net"
 	"net/http"
@@ -97,6 +98,14 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
+	// een melding of foutmelding voor het scherm in de taal van de gebruiker
+	if m, ok := v.(map[string]any); ok {
+		for _, k := range []string{"msg", "fout", "err"} {
+			if t, ok := m[k].(string); ok && t != "" {
+				m[k] = vertaalMelding(huidigeTaal(), t)
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(v)
 }
@@ -121,6 +130,53 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 	mux.HandleFunc("/licentie", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, licentieTekst)
+	})
+	// skeds: afspraken met stations, bewaard in skeds.json naast config.json
+	mux.HandleFunc("/api/skeds", func(w http.ResponseWriter, r *http.Request) {
+		pad := filepath.Join(appDir(), "skeds.json")
+		if r.Method == http.MethodPost {
+			var d struct {
+				Skeds []map[string]string `json:"skeds"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&d); err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			if len(d.Skeds) > 50 {
+				d.Skeds = d.Skeds[:50]
+			}
+			b, err := json.MarshalIndent(d, "", "  ")
+			if err == nil {
+				err = schrijfVeilig(pad, b)
+			}
+			if err != nil {
+				// niet "gelukt" melden als de afspraak niet bewaard is
+				log.Printf("skeds opslaan: %v", err)
+				writeJSON(w, map[string]any{"ok": false, "msg": vertaalMelding(huidigeTaal(), "De afspraken konden niet worden opgeslagen: "+err.Error())})
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true})
+			return
+		}
+		b, err := os.ReadFile(pad)
+		if err != nil {
+			writeJSON(w, map[string]any{"skeds": []any{}})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(b)
+	})
+	// Nu in de lucht: stations van de stationskaart
+	mux.HandleFunc("/api/actief", func(w http.ResponseWriter, r *http.Request) {
+		e.mu.Lock()
+		aan, meld, eigen := e.cfg.ToonActief, e.cfg.MeldURL, e.cfg.MyCall
+		e.mu.Unlock()
+		if !aan {
+			writeJSON(w, map[string]any{"uit": true})
+			return
+		}
+		lijst, fout := haalActief(meld, eigen)
+		writeJSON(w, map[string]any{"stations": lijst, "fout": fout, "minuten": actiefMinuten})
 	})
 	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("KOGGECHAT")) })
 	mux.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, e.State()) })
@@ -152,7 +208,10 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 		e.cfg.Thema = v.Thema
 		c := *e.cfg
 		e.mu.Unlock()
-		saveConfig(&c)
+		if err := e.bewaar(&c); err != nil {
+			writeJSON(w, map[string]any{"ok": false, "msg": vertaalMelding(huidigeTaal(), "Instellingen konden niet worden opgeslagen: "+err.Error())})
+			return
+		}
 		writeJSON(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
@@ -179,10 +238,19 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 			}
 			e.Halt()
 			e.mu.Lock()
+			// een scherm dat de taal niet meestuurt, mag de gekozen taal niet wissen
+			if c.Taal == "" {
+				c.Taal = e.cfg.Taal
+			}
 			*e.cfg = c
 			e.mu.Unlock()
-			saveConfig(&c)
+			// geen e.bewaar: het scherm toont de fout zelf, anders staat hij er twee keer
+			err := saveConfig(&c)
 			e.applyConfig()
+			if err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": vertaalMelding(huidigeTaal(), "Instellingen konden niet worden opgeslagen: "+err.Error())})
+				return
+			}
 			writeJSON(w, map[string]bool{"ok": true})
 			return
 		}
@@ -200,23 +268,35 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 		var c Config
 		json.NewDecoder(r.Body).Decode(&c)
 		rc := &RigCtl{}
-		e.rig.Close()
+		// meldingen in de taal van het scherm (letterlijk, op vorm, of als foutmelding)
+		vt := func(nl string) string {
+			if t := vertaalMelding(huidigeTaal(), nl); t != nl {
+				return t
+			}
+			return vertaalFout(huidigeTaal(), nl, 0)
+		}
+		// De test opent de poort opnieuw, dus de lopende verbinding gaat
+		// dicht; eerst de zender los (bij CAT-PTT kan dat alleen over die poort).
+		if ok, msg := e.maakPoortVrij(); !ok {
+			writeJSON(w, map[string]any{"ok": false, "msg": msg})
+			return
+		}
 		defer e.applyConfig()
 		if err := rc.Open(c); err != nil {
-			writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+			writeJSON(w, map[string]any{"ok": false, "msg": vt(err.Error())})
 			return
 		}
 		defer rc.Close()
 		if !rc.HasCAT() {
-			writeJSON(w, map[string]any{"ok": true, "msg": "Geen CAT gekozen; poort voor PTT is wel geopend."})
+			writeJSON(w, map[string]any{"ok": true, "msg": vt("Geen CAT gekozen; poort voor PTT is wel geopend.")})
 			return
 		}
 		rc.Poll()
 		if !rc.OK {
-			writeJSON(w, map[string]any{"ok": false, "msg": rc.Status})
+			writeJSON(w, map[string]any{"ok": false, "msg": vt(rc.Status)})
 			return
 		}
-		writeJSON(w, map[string]any{"ok": true, "msg": fmt.Sprintf("Verbonden! Dialfrequentie %.3f kHz", float64(rc.FreqHz)/1e3)})
+		writeJSON(w, map[string]any{"ok": true, "msg": vt(fmt.Sprintf("Verbonden! Dialfrequentie %.3f kHz", float64(rc.FreqHz)/1e3))})
 	})
 	// ---- postbus -----------------------------------------------------------
 	mux.HandleFunc("/api/postbus", func(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +322,10 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 		}
 		switch req.Actie {
 		case "weg":
-			e.post.Weg(req.ID)
+			if err := e.post.Weg(req.ID); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": tr(huidigeTaal(), err.Error()), "items": e.post.Lijst()})
+				return
+			}
 			writeJSON(w, map[string]any{"ok": true, "items": e.post.Lijst()})
 		default:
 			if _, err := e.post.Zet(req.Aan, req.Tekst); err != nil {
@@ -273,9 +356,12 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 			writeJSON(w, map[string]any{"ok": false, "msg": "chatmodus staat niet aan"})
 			return
 		}
-		req.Tekst = strings.TrimSpace(req.Tekst)
-		if len(req.Tekst) > 120 {
-			req.Tekst = req.Tekst[:120]
+		req.Tekst = kortGenoeg(strings.TrimSpace(req.Tekst), 120) // tekens, geen bytes
+		if req.Herhaal < 1 {
+			req.Herhaal = 1
+		}
+		if req.Herhaal > modem.MaxProefHerhaal {
+			req.Herhaal = modem.MaxProefHerhaal
 		}
 		if req.Niveau < 0 || req.Niveau >= modem.ChatNumLevels() {
 			req.Niveau = 0
@@ -424,18 +510,22 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 			}
 			writeJSON(w, map[string]any{"ok": true})
 		case "los":
-			e.rig.Close()
-			e.rig.mu.Lock()
-			e.rig.Status, e.rig.OK = "CAT losgelaten - de poort is vrij voor een ander programma", false
-			e.rig.mu.Unlock()
-			e.setNotice("CAT losgelaten: " + nietsOf(e.cfg.Port, "de poort") + " is nu vrij voor een ander programma")
+			if ok, msg := e.laatPoortLos(); !ok {
+				writeJSON(w, map[string]any{"ok": false, "msg": msg})
+				return
+			}
 			writeJSON(w, map[string]any{"ok": true})
 		case "pak":
+			// opnieuw openen sluit eerst de huidige poort: zender eerst los
+			if ok, msg := e.maakPoortVrij(); !ok {
+				writeJSON(w, map[string]any{"ok": false, "msg": msg})
+				return
+			}
 			e.mu.Lock()
 			c := *e.cfg
 			e.mu.Unlock()
 			if err := e.rig.Open(c); err != nil {
-				writeJSON(w, map[string]any{"ok": false, "msg": err.Error(), "soort": poortFout(err)})
+				writeJSON(w, map[string]any{"ok": false, "msg": vertaalMelding(huidigeTaal(), err.Error()), "soort": poortFout(err)})
 				return
 			}
 			writeJSON(w, map[string]any{"ok": true})
@@ -491,15 +581,17 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 			return
 		}
 		res := handleCmd(e, req.Cmd, req.F, req.On, req.N, req.Hz, req.Text, req.Ev)
-		writeJSON(w, map[string]any{"ok": res == "", "msg": res})
+		// meldingen in de taal van het scherm
+		writeJSON(w, map[string]any{"ok": res == "", "msg": vertaalMelding(huidigeTaal(), res)})
 		hub.Broadcast("state", e.State())
 	})
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return "", err
 	}
-	go http.Serve(ln, mux)
-	return fmt.Sprintf("http://127.0.0.1:%d/", ln.Addr().(*net.TCPAddr).Port), nil
+	echtePoort := ln.Addr().(*net.TCPAddr).Port
+	go http.Serve(ln, lokaalAlleen(echtePoort, mux))
+	return fmt.Sprintf("http://127.0.0.1:%d/", echtePoort), nil
 }
 
 func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text string, evRaw json.RawMessage) string {
@@ -507,7 +599,7 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		e.mu.Lock()
 		c := *e.cfg
 		e.mu.Unlock()
-		saveConfig(&c)
+		e.bewaar(&c)
 	}
 	switch cmd {
 	case "halt":
@@ -521,7 +613,7 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		e.cfg.AutoALC = on
 		cfg := *e.cfg
 		e.mu.Unlock()
-		saveConfig(&cfg)
+		e.bewaar(&cfg)
 	case "rfPwr":
 		// het vermogen van de set, in procenten van het maximum
 		if err := e.rig.ZetVermogen(clampF(f, 0, 100)); err != nil {
@@ -535,6 +627,11 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 	case "dial":
 		// afstemmen met de knop of het kHz-vak: de dialfrequentie van de
 		// huidige band verschuift mee en wordt bewaard.
+		// Niet onder vermogen: dan schakelen relais en tuner terwijl de
+		// eindtrap aanstaat.
+		if e.zendBezig() {
+			return errNietTijdensZenden
+		}
 		// ruim genoeg voor 23 cm, want de IC-9700 komt tot 1300 MHz
 		if hz < 1_000_000 || hz > 1_400_000_000 {
 			return "frequentie buiten bereik"
@@ -559,7 +656,22 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		if e.chat != nil {
 			e.chat.LogNow()
 		}
+	case "taal":
+		switch text {
+		case "nl", "en", "de":
+		default:
+			return "onbekende taal"
+		}
+		e.mu.Lock()
+		e.cfg.Taal = text
+		c := *e.cfg
+		e.mu.Unlock()
+		e.zetTaalKopie(text)
+		e.bewaar(&c)
 	case "band":
+		if e.zendBezig() {
+			return errNietTijdensZenden
+		}
 		e.ZetBand(text)
 		save()
 	case "mode":
@@ -605,6 +717,10 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		}
 		return ""
 
+	case "nieuwsGezien":
+		if e.upd != nil {
+			e.upd.NieuwsGezien()
+		}
 	case "updateWeg":
 		e.upd.Wegklikken()
 		return ""
@@ -738,3 +854,7 @@ func zendtijd(prof modem.ChatProfile, blokken int) (int, float64) {
 	}
 	return bursts, sec
 }
+
+// errNietTijdensZenden: band of frequentie wisselen terwijl er gezonden wordt
+// laat relais en tuner onder vermogen schakelen; dat kan de eindtrap kosten.
+const errNietTijdensZenden = "Niet tijdens het zenden. Wacht tot de uitzending klaar is, of druk op Stop TX."

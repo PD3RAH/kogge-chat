@@ -1,0 +1,46 @@
+# Teksten die in elke taal hetzelfde blijven: roepnamen, eenheden, merk- en
+# programmanamen, voorbeelden en adressen. Zie tools/taalcheck.py.
+-- dB
+10 Hz
+1000 Hz
+480 Hz
+ABCD-0A0B-1C1D-2E2F
+ALC
+Alt+0
+Alt+9
+Auto-ALC
+C:\Program Files (x86)\TrustedQSL\tqsl.exe
+CHAT-W
+CQ
+DTR
+Feedback
+Hamlib (rigctld)
+IC-7300
+IC-9700
+Id
+JO22ns
+JO22xx
+KOGGE
+LOG QSO
+MIT
+PA3TEST
+PD3RAH
+PE1DEMO
+PO
+PTT
+QTH-nickname
+RTS
+RX
+SWR
+TX 1000 Hz
+USB Audio CODEC
+USB-D
+UTC
+VOX
+Vd --
+https://koggemode.org/spot/spot.php
+https://koggemode.org/versie.json
+rcv
+rigctld
+rigctld -l
+rigctld -m 1035 -r COM4 -s 38400

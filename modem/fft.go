@@ -4,7 +4,10 @@
 
 package modem
 
-import "math"
+import (
+	"math"
+	"sync"
+)
 
 // FFT is een mixed-radix FFT (factoren 4,2,3,5 en algemeen) met vooraf berekende wortels.
 type FFT struct {
@@ -44,6 +47,21 @@ func NewFFT(n int) *FFT {
 		}
 	}
 	return f
+}
+
+// fftPlannen bewaart per lengte één plan. Een plan is na NewFFT alleen nog
+// leesbaar (Transform schrijft niets in f), dus meerdere goroutines - chat,
+// monitor, kanaalgevoel - mogen hetzelfde plan tegelijk gebruiken. Dat scheelt
+// bij elke zoekslag het opnieuw uitrekenen van n wortels.
+var fftPlannen sync.Map // int -> *FFT
+
+// FFTPlan geeft een gedeeld, alleen-lezen FFT-plan voor lengte n.
+func FFTPlan(n int) *FFT {
+	if f, ok := fftPlannen.Load(n); ok {
+		return f.(*FFT)
+	}
+	f, _ := fftPlannen.LoadOrStore(n, NewFFT(n))
+	return f.(*FFT)
 }
 
 // Transform berekent out = DFT(in). out en in mogen niet overlappen.

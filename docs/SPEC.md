@@ -48,7 +48,7 @@ Een burst is een vrij getimede uitzending; er is geen klok-synchronisatie nodig.
 
 - **Preamble**: vaste 4-FSK-reeks van 48 symbolen, gezocht op lage tijd/frequentie-nevenpieken
   (slechtste nevenpiek 11 van 48). De ontvanger zoekt hem doorlopend in een ringbuffer van
-  80 s over de **hele doorlaatband, 250–2500 Hz**; een grove zoektocht per halve toonafstand
+  40 s (zoekvenster hoogstens 30 s) over de **hele doorlaatband, 250–2500 Hz**; een grove zoektocht per halve toonafstand
   gevolgd door een fijnzoek levert tijd én frequentie. Afstemmen op het tegenstation is dus
   niet nodig: een zoekslag over de volle band kost 17 ms per seconde audio (CHAT-W) en 9 ms
   (CHAT-N), en loopt elke 700 ms.
@@ -101,6 +101,26 @@ sessie, ACK en DISC dragen geen datablokken en staan met het niveauveld op nul, 
 past het volgnummer plus het aantal blokken binnen de ronde. Een versie die de reservebits in
 gebruik neemt, breekt daarmee de verenigbaarheid met oudere ontvangers.
 
+**Kort kopblok (49 bits)**, alleen voor DATA en ACK binnen een lopende verbinding, met een eigen
+CRC-16-beginwaarde (0xA5A5 in plaats van 0xFFFF):
+
+| Bits | Veld |
+|---|---|
+| 0–2 | type (alleen DATA of ACK) |
+| 3–7 | sessiemerk (5 bits, uit beide roepnaamhashes en het sessienummer) |
+| 8–11 | volgnummer van het eerste datablok (4 bits) |
+| 12–16 | aantal datablokken in deze burst (5 bits) |
+| 17–20 | aantal blokken in de ronde, min één (4 bits) |
+| 21–23 | snelheidsniveau (3 bits) |
+| 24–25 | rondenummer (2 bits) |
+| 26–41 | bevestigingsbitmap (16 bits) |
+| 42–43 | ronde van de bitmap (2 bits) |
+| 44–47 | signaalrapport in stappen van 2 dB, −16 tot +14 (4 bits) |
+| 48 | vlag: laatste ronde van dit bericht |
+
+Het korte kopblok heeft geen reservebits; elk ander type dan DATA of ACK in de korte vorm wordt
+geweigerd.
+
 Het **identificatieblok** (in CQ, CONN en CONNACK) bevat roepnaam en locator als één getal in
 grondtal 39 over het alfabet A–Z, 0–9, `/` en spatie, met 0 als eindteken: vijftien tekens in
 80 bits. Dat is nodig omdat niveau 5 minder ruimte biedt dan platte tekst zou vragen, en het
@@ -127,7 +147,8 @@ geen beperking is.
    (*piggyback*). Alleen de ontbrekende blokken worden herhaald (*selective repeat*).
 4. **Luisteren voor zenden** — vóór elke uitzending meet het programma het vermogen in de eigen
    band tegenover dat ernaast; is het kanaal bezet, dan wacht het. Zo rijden twee stations niet
-   over elkaar heen.
+   over elkaar heen. Het wachten duurt hoogstens 150 s, langer dan de langste burst (CHAT-N,
+   24 blokken: 146 s), zodat een vaste draaggolf het zenden niet eeuwig kan blokkeren.
 5. **Verbreken** — DISC, of een time-out na het ingestelde aantal pogingen.
 6. **Kort kopblok** — binnen een lopende verbinding mag het kopblok in de korte vorm van
    49 bits (zie 3). Het draagt geen roepnamen maar een vijfbits sessiemerk dat uit beide

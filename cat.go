@@ -403,8 +403,28 @@ func openRig(c Config) (Rig, Port, error) {
 }
 
 func (rc *RigCtl) Open(c Config) error {
+	// eerst io: een lopende uitvraag of bandwissel maakt zijn transactie af
+	// voordat de poort dichtgaat (volgorde altijd io, dan mu)
+	rc.io.Lock()
+	defer rc.io.Unlock()
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
+	// Staat de set (misschien) nog te zenden over CAT, dan eerst loslaten:
+	// na het sluiten kan dat niet meer, en lukt het heropenen niet, dan
+	// blijft hij zenden. Lukt loslaten niet, dan de poort niet aanraken.
+	if rc.transmitting && rc.rig != nil && rc.cfg.PTTMethod == "cat" {
+		var err error
+		for i := 0; i < 3; i++ {
+			if err = rc.rig.PTT(false); err == nil {
+				break
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+		if err != nil {
+			return fmt.Errorf("de set heeft het loslaten van de PTT niet bevestigd; de poort blijft open: %v", err)
+		}
+		rc.transmitting = false
+	}
 	rc.closeLocked()
 	rc.cfg = c
 	rc.rfBekend, rc.rfFout, rc.geenRF, rc.pollTel = false, 0, false, 0
@@ -418,6 +438,9 @@ func (rc *RigCtl) Open(c Config) error {
 		if c.PTTPort != "" && c.PTTPort != c.Port {
 			pp, err := OpenSerial(c.PTTPort, 9600, 1)
 			if err != nil {
+				// de CAT-poort is al open: weer dicht, anders blijft hij
+				// bezet en lukt opnieuw verbinden niet
+				rc.closeLocked()
 				rc.Status = "PTT-poort: " + err.Error()
 				return err
 			}
@@ -425,6 +448,7 @@ func (rc *RigCtl) Open(c Config) error {
 		} else if port == nil {
 			pp, err := OpenSerial(c.Port, 9600, 1)
 			if err != nil {
+				rc.closeLocked()
 				rc.Status = "PTT-poort: " + err.Error()
 				return err
 			}
@@ -445,6 +469,16 @@ func (rc *RigCtl) Open(c Config) error {
 }
 
 func (rc *RigCtl) closeLocked() {
+	// Bij PTT via RTS of DTR de lijn eerst zelf laag zetten. De meeste
+	// drivers doen dat ook bij het sluiten, maar niet allemaal; een lijn die
+	// hoog blijft staan houdt de zender aan. Bij CAT-PTT kan dat hier niet
+	// (dat vraagt een transactie over de lijn); daar laat Halt de PTT los
+	// voordat er gesloten wordt.
+	if rc.cfg.PTTMethod == "rts" || rc.cfg.PTTMethod == "dtr" {
+		if err := rc.setLineLocked(false); err == nil {
+			rc.transmitting = false
+		}
+	}
 	if rc.rig != nil {
 		rc.rig.Close()
 	}
@@ -455,6 +489,8 @@ func (rc *RigCtl) closeLocked() {
 }
 
 func (rc *RigCtl) Close() {
+	rc.io.Lock()
+	defer rc.io.Unlock()
 	rc.mu.Lock()
 	defer rc.mu.Unlock()
 	rc.closeLocked()
@@ -482,14 +518,24 @@ func (rc *RigCtl) PTT(on bool) (err error) {
 	rc.wantTX = true
 	method, rig := rc.cfg.PTTMethod, rc.rig
 	rc.mu.Unlock()
+	// gestuurd: de opdracht is echt naar de set of de lijn gegaan. Dan kan
+	// de set aan staan, ook als het antwoord verloren ging.
+	gestuurd := false
 	defer func() {
 		rc.mu.Lock()
 		rc.wantTX = false
-		// Lukt "uit" niet, dan staat de zender misschien nog aan: dan
-		// blijft de vlag staan, zodat de zendlamp rood blijft.
-		if err == nil || on {
-			rc.transmitting = on && err == nil
+		switch {
+		case on && gestuurd:
+			// Ook bij een fout: het commando kan zijn aangekomen terwijl
+			// alleen het antwoord zoekraakte (RF in de USB-kabel). Dan
+			// "misschien aan", zodat PTTUit het echt probeert, tot drie
+			// keer, en alarm slaat als het niet lukt.
+			rc.transmitting = true
+		case !on && err == nil:
+			rc.transmitting = false
 		}
+		// Lukt "uit" niet, dan blijft de vlag staan, zodat de zendlamp
+		// rood blijft.
 		rc.mu.Unlock()
 	}()
 	switch method {
@@ -499,10 +545,12 @@ func (rc *RigCtl) PTT(on bool) (err error) {
 		}
 		rc.io.Lock()
 		defer rc.io.Unlock()
+		gestuurd = true
 		return rig.PTT(on)
 	case "rts", "dtr":
 		rc.mu.Lock()
 		defer rc.mu.Unlock()
+		gestuurd = true
 		return rc.setLineLocked(on)
 	}
 	return nil
@@ -532,16 +580,24 @@ func (rc *RigCtl) PTTUit() error {
 	return err
 }
 
+// SetFreq zet frequentie (en zo ingesteld de mode). Het serieel verkeer gaat
+// via io, net als de uitvraag en de PTT, zodat de antwoorden van de set niet
+// door elkaar lopen.
 func (rc *RigCtl) SetFreq(hz int64) error {
+	rc.io.Lock()
+	defer rc.io.Unlock()
 	rc.mu.Lock()
-	defer rc.mu.Unlock()
-	if rc.rig == nil {
+	rig, zetMode, mode := rc.rig, rc.cfg.SetMode, rc.cfg.DataMode
+	rc.mu.Unlock()
+	if rig == nil {
 		return nil
 	}
-	err := rc.rig.SetFreq(hz)
-	if err == nil && rc.cfg.SetMode {
-		err = rc.rig.SetMode(rc.cfg.DataMode)
+	err := rig.SetFreq(hz)
+	if err == nil && zetMode {
+		err = rig.SetMode(mode)
 	}
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
 	if err != nil {
 		rc.Status, rc.OK = err.Error(), false
 	} else {
@@ -559,7 +615,14 @@ func (rc *RigCtl) Poll() {
 	if rig == nil || want {
 		return
 	}
-	rc.io.Lock()
+	// Is de vorige peiling nog bezig - een set die niet antwoordt, kost per
+	// vraag een hele time-out - dan deze overslaan in plaats van in de rij te
+	// gaan staan. De planner start elke 250 ms tot 1,5 s een peiling; zonder
+	// deze rem stapelen ze zich op achter rc.io, en een PTT-opdracht moet dan
+	// achter al die wachtende peilingen aansluiten.
+	if !rc.io.TryLock() {
+		return
+	}
 	// Tijdens zenden de frequentie niet opvragen: die verandert toch niet, en
 	// elke CI-V-transactie minder is tijd die naar de meters kan. Dat scheelt
 	// genoeg om tijdens een burst een echte ALC-piek te kunnen vangen.

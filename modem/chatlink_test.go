@@ -138,13 +138,13 @@ func TestChatConversation(t *testing.T) {
 		return s
 	}
 	a := mk("PD3RAH", "JO22")
-	b := mk("PA1ABC", "JO21")
+	b := mk("QA1ABC", "JO21")
 	sts := []*simSt{a, b}
 
 	var pkts []simPkt
 	tnow := 0.0
 	step := 0.1
-	a.link.Connect("PA1ABC", "", tnow)
+	a.link.Connect("QA1ABC", "", tnow)
 
 	textSent := false
 	derdeSent := false
