@@ -8,16 +8,15 @@ Er is geen code of tabel uit WSJT-X, VARA of een ander bestaand programma gebrui
 Ontwerper: Richard A. Hendriksen, PD3RAH · Licentie: MIT  
 Referentie-implementatie: `modem/` (Go) in de broncode van KOGGE Chat.
 
-Deze uitvoering werkt met de Icom IC-7300 en IC-9700. Dezelfde modus zit ook in het grote
-KOGGE-programma (vanaf versie 4.0), dat daarnaast de berichtmodi KOGGE-30/15/10 heeft; beide
-programma's praten met elkaar.
+Het programma stuurt vrijwel elke transceiver aan via CAT: Icom, Yaesu, Kenwood, Elecraft,
+FlexRadio en Xiegu rechtstreeks, andere sets via Hamlib (rigctld).
 
 KOGGE Chat is een **verbinding tussen twee stations** waarin vrije tekst heen en weer gaat,
 zoals een berichtendienst op een telefoon. Er is geen UTC-klok en geen vaste periode:
 een station zendt wanneer het iets te zeggen heeft. Een bericht
 wordt samengeperst tot een klein pakketje, in één of meer bursts uitgezonden, aan de andere kant
 uitgepakt en getoond; het antwoord gaat dezelfde weg terug. Techniek uit RTTY (doorlopende
-FSK-stroom, geen klok) en VARAC (verbinding met bevestiging en herhaling) in één modus, maar met
+FSK-stroom, geen klok) en VarAC (verbinding met bevestiging en herhaling) in één modus, maar met
 de codering en de decoder van KOGGE.
 
 ### 1. Bandbreedte
@@ -34,7 +33,7 @@ Het IARU Region 1-bandplan staat in de segmenten voor smalbandige digimodes (o.a
 4-FSK, toonafstand gelijk aan de baudrate (orthogonaal, niet-coherente detectie mogelijk).
 
 Boven de korte golf geldt hetzelfde: de smalbandsegmenten op 2 m (144,150–144,400 MHz), 70 cm
-(432,000–432,100 MHz) en 23 cm (rond 1296,600 MHz) bieden dezelfde ruimte of minder, en alle
+(432,000–432,100 MHz) en 23 cm (rond 1296,600 MHz) bieden minstens 500 Hz (op 2 m zelfs 2700 Hz), en alle
 drie de profielen passen erin. De modus ziet alleen een audiokanaal en merkt het verschil niet;
 wat verandert zijn de condities, en daar is de pilotstructuur op berekend.
 
@@ -69,7 +68,10 @@ Een burst is een vrij getimede uitzending; er is geen klok-synchronisatie nodig.
   niveau 0 niets, niveau 5 zeventig procent en niveau 6 achtentachtig; op −11 dB respectievelijk
   69, 97 en 98 procent. Boven niveau 5 is niet het blok meer de zwakste schakel maar de kop.
   De snelheidsaanpassing gebruikt alleen 0..4; 5 en 6 worden per bursttype gekozen.
-- **Pilots**: elke 16 datasymbolen één bekend symbool, voor frequentie- en faseschatting.
+- **Pilots**: elke 16 symbolen één bekend symbool, voor frequentie- en faseschatting. Ze zitten in
+  elke symboolstroom, dus in het kopblok én in elk datablok; de stroom begint met een pilot
+  (positie 0, 17, 34, …). Een kopblok of datablok van 256 symbolen is met pilots 272 symbolen
+  lang. Bij verweving houdt elke stroom zijn eigen pilots.
 - **Verweving**: kop en eerste datablok staan niet achter elkaar maar om en om; even symbolen
   zijn kop, oneven zijn blok. Een burst wordt er geen symbool langer van, want beide zijn even
   lang. Een korte fading-dip raakt nu beide stromen half in plaats van één helemaal, en daar
@@ -102,7 +104,8 @@ past het volgnummer plus het aantal blokken binnen de ronde. Een versie die de r
 gebruik neemt, breekt daarmee de verenigbaarheid met oudere ontvangers.
 
 **Kort kopblok (49 bits)**, alleen voor DATA en ACK binnen een lopende verbinding, met een eigen
-CRC-16-beginwaarde (0xA5A5 in plaats van 0xFFFF):
+CRC-16-beginwaarde (0xA5A5 in plaats van 0xFFFF). De 49 bits plus CRC-16 worden polar-gecodeerd
+met N=256 (128 symbolen, met pilots 136), de helft van het lange kopblok:
 
 | Bits | Veld |
 |---|---|
@@ -128,8 +131,10 @@ levert meteen twee tekens meer dan de oude vorm. Past het niet, dan gaat eerst d
 de locator eraf (zes tekens worden vier), dan de locator zelf, en pas als laatste de staart van
 de roepnaam.
 
-Types: CQ, CONN, CONNACK, DATA, ACK, DISC, PING. Roepnamen gaan als 16-bits hash over de lucht
-(FNV-1a); de volledige roepnaam staat in het eerste bericht van een verbinding, zodat lengte
+Types: CQ, CONN, CONNACK, DATA, ACK, DISC, PING. Roepnamen gaan als 16-bits hash over de lucht:
+de roepnaam in hoofdletters, zonder spaties aan begin en eind, gaat door 32-bits FNV-1a
+(beginwaarde 2166136261, priemgetal 16777619); dat wordt naar 16 bits gevouwen met
+`(h ^ (h >> 16)) & 0xFFFF`, en een uitkomst 0 wordt 1, zodat hash 0 nooit een echt station is; de volledige roepnaam staat in het eerste bericht van een verbinding, zodat lengte
 geen beperking is.
 
 ### 4. Protocol
@@ -142,7 +147,9 @@ geen beperking is.
    blijft zo op één plek in de band staan zonder dat iemand afstemt. Daaruit kiest elke kant een
    snelheidsniveau voor wat hij zélf uitzendt (adaptief, drempels Es/N0 6,0 / 7,5 / 9,0 / 10,5 dB).
 3. **Gegevens** — een bericht wordt in blokken van (afhankelijk van het niveau) 14 tot 46 bytes
-   geknipt en in **rondes van maximaal 16 blokken** verzonden. De kop van elke burst draagt de
+   geknipt en in **rondes van maximaal 16 blokken** verzonden. Het kopblok staat tot 24 datablokken
+   per burst toe, maar binnen een verbinding gaan er dus hoogstens 16 in één burst; 17 tot 24 zijn
+   ruimte voor later en een ontvanger moet ze kunnen lezen. De kop van elke burst draagt de
    bevestigingsbitmap van de tegenrichting mee, dus bevestigen kost geen extra uitzending
    (*piggyback*). Alleen de ontbrekende blokken worden herhaald (*selective repeat*).
 4. **Luisteren voor zenden** — vóór elke uitzending meet het programma het vermogen in de eigen
@@ -165,10 +172,10 @@ geen beperking is.
 ### 5. Tekstcompressie
 
 Tekst gaat niet als ASCII over de lucht maar door een eigen compressor: LZ77 met een ingebouwd
-woordenboek van ongeveer 3,5 kB (Nederlandse en Engelse amateurzinnen, veelgebruikte woorden,
+woordenboek van ongeveer 5,4 kB (Nederlandse en Engelse amateurzinnen, veelgebruikte woorden,
 afkortingen, lettertrigrammen), gevolgd door een adaptieve binaire rekencoder (bereikscodering,
 zoals in LZMA). Gemeten over negen typische zinnen: **3,10 bits per teken** in plaats van 7 à 8.
-Een zin van 70 tekens past zo in 21–28 bytes, één datablok.
+Een zin van 70 tekens past zo in 21–28 bytes: vanaf niveau 2 (30 bytes per blok) één datablok.
 
 ### 6. Gemeten prestaties (simulatie)
 
@@ -183,7 +190,8 @@ modus:
 | **CHAT-M** | −12 dB | −13 dB | 7,9 s |
 | **CHAT-N** | −14 dB | −14 dB | 12,6 s |
 
-Elke stap omlaag in snelheid levert twee decibel op. Wat misgaat wordt herhaald, dus een paar dB
+Elke stap naar een smaller profiel (W → M → N) levert twee decibel op; binnen een profiel scheelt
+elk snelheidsniveau ongeveer één decibel (zie de tabel hieronder). Wat misgaat wordt herhaald, dus een paar dB
 lager werkt ook nog, alleen trager.
 
 **Bursts van vier blokken,** per snelheidsniveau:
@@ -238,5 +246,3 @@ toestaat — onder meer 3580–3590, 10140–10150 en 14070–14089 kHz. Niet in
 die zijn voor CW. Controleer altijd het bandplan en de bepalingen van je machtiging, en spreek
 een frequentie af met het tegenstation.
 
-KOGGE Chat 1.0 is uitwisselbaar met de chatmodus van KOGGE 4.0 en niet met de berichtmodi
-KOGGE-30/15/10.
