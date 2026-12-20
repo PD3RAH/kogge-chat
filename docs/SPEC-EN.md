@@ -35,7 +35,8 @@ the IARU Region 1 band plan allows **500 Hz at most**. All three profiles stay i
 possible).
 
 The same holds above HF: the narrowband segments on 2 m (144.150–144.400 MHz), 70 cm
-(432.000–432.100 MHz) and 23 cm (around 1296.600 MHz) offer at least 500 Hz (2700 Hz on 2 m), and all
+(432.000–432.100 MHz) and 23 cm (around 1296.600 MHz) offer at least 500 Hz (2700 Hz on 2 m and around 1296.600 MHz, 500 Hz on 70 cm; the lowest
+25 kHz of 432 MHz are for EME), and all
 three profiles fit inside them. The mode only sees an audio channel and does not notice the
 difference; what changes are the conditions, and the pilot structure is designed for that.
 

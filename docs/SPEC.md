@@ -33,7 +33,8 @@ Het IARU Region 1-bandplan staat in de segmenten voor smalbandige digimodes (o.a
 4-FSK, toonafstand gelijk aan de baudrate (orthogonaal, niet-coherente detectie mogelijk).
 
 Boven de korte golf geldt hetzelfde: de smalbandsegmenten op 2 m (144,150–144,400 MHz), 70 cm
-(432,000–432,100 MHz) en 23 cm (rond 1296,600 MHz) bieden minstens 500 Hz (op 2 m zelfs 2700 Hz), en alle
+(432,000–432,100 MHz) en 23 cm (rond 1296,600 MHz) bieden minstens 500 Hz (2700 Hz op 2 m en rond 1296,600 MHz, 500 Hz op 70 cm; de onderste
+25 kHz van 432 MHz zijn voor EME), en alle
 drie de profielen passen erin. De modus ziet alleen een audiokanaal en merkt het verschil niet;
 wat verandert zijn de condities, en daar is de pilotstructuur op berekend.
 
