@@ -48,6 +48,8 @@ A burst is a freely timed transmission; no clock synchronisation is required.
 [ preamble 48 symbols ] [ header 256 symbols ] [ 0..24 data blocks of 256 symbols + pilots ]
 ```
 
+![Structure of a KOGGE Chat burst](images/burst-structure-en.png)
+
 - **Preamble**: a fixed 4-FSK sequence of 48 symbols, selected for low time/frequency
   sidelobes (worst sidelobe 11 out of 48). The receiver searches for it continuously in an
   40 s ring buffer (search window at most 30 s) across the **entire passband, 250–2500 Hz**; a coarse search at half the

@@ -46,6 +46,8 @@ Een burst is een vrij getimede uitzending; er is geen klok-synchronisatie nodig.
 [ preamble 48 symbolen ] [ kopblok 256 symbolen ] [ 0..24 datablokken à 256 symbolen + pilots ]
 ```
 
+![Opbouw van een KOGGE Chat-burst](images/burst-opbouw-nl.png)
+
 - **Preamble**: vaste 4-FSK-reeks van 48 symbolen, gezocht op lage tijd/frequentie-nevenpieken
   (slechtste nevenpiek 11 van 48). De ontvanger zoekt hem doorlopend in een ringbuffer van
   40 s (zoekvenster hoogstens 30 s) over de **hele doorlaatband, 250–2500 Hz**; een grove zoektocht per halve toonafstand
