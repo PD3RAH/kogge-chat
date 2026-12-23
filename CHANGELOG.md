@@ -1,5 +1,45 @@
 # Changelog
 
+## 3.5.1 — beta (2026-12)
+**Transmitter safety**
+- The audio output is checked *before* PTT is keyed. If the sound card is missing or cannot be
+  opened, the radio no longer clicks to transmit without audio, and you get a clear message.
+- If keying PTT fails, no audio is sent. PTT is always released afterwards, also after an error
+  or an internal crash in the transmit code.
+- A sound card that is no longer found (unplugged, renamed by Windows) gives an error instead of
+  silently falling back to the default Windows device.
+- A PTT command no longer waits behind a long series of meter readings; after a timeout the
+  remaining meter readings are skipped.
+
+**Hamlib (rigctld)**
+- Works with a real rigctld: reading values no longer runs into the timeout (the reply has no
+  `RPRT 0`). Only a valid `RPRT 0` counts as success; after a timeout the connection is renewed.
+
+**On the air**
+- ARQ: the session number is now also checked on long headers, so an acknowledgement or
+  disconnect from an earlier session can no longer mark a new message as delivered or end the
+  current contact.
+- Mailbox: delivery is tied to the mailbox message itself.
+- Auto-ALC only counts real ALC readings; a missing ALC meter no longer drives the level up.
+- Damaged compressed text is rejected instead of shown as a received message.
+
+**Interface**
+- *Heard* now also shows the station you are connected to, while messages come in.
+- CQ shows exactly what is transmitted, e.g. "sending: CQ PA3TEST JO22".
+- The log keeps the band and frequency from the start of the contact, also if you change band
+  during the contact.
+- "sending…" is translated; "delivered ✓" stays after a reload; the demo answers in the chosen language.
+- The *Help* tab is now in Dutch, English and German and follows the language at once.
+- New **Manual** button in the header: opens the manual as a readable page in your language.
+  The Start menu shortcut and the last installer page open the same page (no more Notepad).
+- Manuals updated.
+
+**Other**
+- ADIF log: one writer at a time, write errors are reported, `PROGRAMID` length fixed.
+- More robust Windows audio handling and settings changes.
+- Licence: the betas stay MIT; the first final version is planned under the European Union
+  Public Licence (EUPL) 1.2. See CONTRIBUTING.md.
+
 ## 3.5.0 — beta (2026-12) — important update
 **Security:** the local web interface now only accepts requests from this computer's own pages
 (Host and Origin are checked). In 3.4.9 and earlier, a malicious web page open in the same browser

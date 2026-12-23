@@ -44,10 +44,10 @@ Website: **[koggemode.org](https://koggemode.org)** · Nederlandse uitleg: [LEES
 **Requirements:** Windows 10 or 11 (64-bit), Microsoft Edge or Google Chrome (the interface opens
 as an app window), a sound card or the radio's USB audio, and optionally a CAT connection.
 
-1. Go to **[Releases](../../releases)** and download `KOGGE-Chat-Setup-3.5.0.exe`.
+1. Go to **[Releases](../../releases)** and download `KOGGE-Chat-Setup-3.5.1.exe`.
 2. *(Optional)* check the download. In PowerShell:
    ```powershell
-   Get-FileHash .\KOGGE-Chat-Setup-3.5.0.exe -Algorithm SHA256
+   Get-FileHash .\KOGGE-Chat-Setup-3.5.1.exe -Algorithm SHA256
    ```
    The result must match the SHA-256 published with the release.
 3. Double-click the installer.
