@@ -47,3 +47,17 @@ func TestOudeSessieDISCVerbreektNiet(t *testing.T) {
 		t.Fatal("DISC uit een oude sessie verbrak de verbinding")
 	}
 }
+
+// Het station waarmee we verbonden zijn, staat in "Gehoord" zodra er een
+// burst van hem binnenkomt, ook als we nooit een CQ van hem hoorden.
+func TestVerbondenStationInGehoord(t *testing.T) {
+	l := verbondenMetRonde()
+	l.peerGrid = "JO62"
+	b := ackVan(l, 2)
+	b.Freq, b.SNR = 994, -9
+	l.OnBurst(b, 42)
+	h, ok := l.Heard[l.peerHash]
+	if !ok || h.Call != "PE1DEMO" || h.At != 42 || h.Freq != 994 {
+		t.Fatalf("niet (goed) in Gehoord: %+v %v", h, ok)
+	}
+}

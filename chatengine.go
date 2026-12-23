@@ -73,8 +73,12 @@ type ChatEngine struct {
 	// gegevens van het lopende contact, voor het logboek
 	qsoCall, qsoGrid string
 	qsoStart         time.Time
-	qsoSent          int
-	qsoLogged        bool
+	// band en dialfrequentie bij het begin van het contact: wie tijdens een
+	// verbinding van band wisselt, logde anders de nieuwe band (23-12-2026)
+	qsoBand   string
+	qsoHz     int64
+	qsoSent   int
+	qsoLogged bool
 }
 
 // LogNow logt het lopende contact meteen, op verzoek van de gebruiker.
@@ -94,7 +98,7 @@ func (c *ChatEngine) logQSO() {
 	if c.link != nil {
 		rcvd = c.link.PeerSNR()
 	}
-	go c.eng.LogChat(c.qsoCall, c.qsoGrid, c.qsoSent, rcvd, c.qsoStart)
+	go c.eng.LogChat(c.qsoCall, c.qsoGrid, c.qsoSent, rcvd, c.qsoStart, c.qsoBand, c.qsoHz)
 	c.qsoCall = ""
 }
 
@@ -157,6 +161,11 @@ func (c *ChatEngine) onEvent(ev modem.ChatEvent) {
 	case "connect":
 		c.qsoCall, c.qsoGrid, c.qsoStart = ev.Call, ev.Grid, time.Now()
 		c.qsoSent, c.qsoLogged = ev.SNR, false
+		if c.eng != nil { // volgorde c.mu -> e.mu is toegestaan
+			c.eng.mu.Lock()
+			c.qsoBand, c.qsoHz = c.eng.cfg.Band, c.eng.cfg.dialHz()
+			c.eng.mu.Unlock()
+		}
 		c.eng.hub.Broadcast("chatev", map[string]any{"kind": ev.Kind, "text": ev.Text,
 			"call": ev.Call, "grid": ev.Grid, "snr": ev.SNR})
 	case "disconnect":

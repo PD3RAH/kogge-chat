@@ -647,14 +647,18 @@ func adifField(k, v string) string {
 // ------------------------------------------------------------ logboek
 
 // LogChat schrijft een chatcontact weg in het ADIF-logboek.
-func (e *Engine) LogChat(call, grid string, sent, rcvd int, start time.Time) {
+//
+// band en hz zijn die van het begin van het contact; leeg of 0 betekent: de
+// huidige stand nemen.
+func (e *Engine) LogChat(call, grid string, sent, rcvd int, start time.Time, band string, hz int64) {
 	call = strings.ToUpper(strings.TrimSpace(call))
 	if call == "" {
 		return
 	}
 	e.mu.Lock()
-	hz := e.cfg.dialHz()
-	band := e.cfg.Band
+	if band == "" || hz <= 0 {
+		band, hz = e.cfg.Band, e.cfg.dialHz()
+	}
 	prof := e.cfg.Mode
 	my, myGrid := strings.ToUpper(e.cfg.MyCall), strings.ToUpper(e.cfg.MyGrid)
 	e.mu.Unlock()
@@ -683,13 +687,13 @@ func (e *Engine) LogChat(call, grid string, sent, rcvd int, start time.Time) {
 	}
 	b.WriteString("<EOR>\n")
 
-	p := filepath.Join(docDir(), "koggechat_log.adi")
-	if _, err := os.Stat(p); os.IsNotExist(err) {
-		os.WriteFile(p, []byte("KOGGE Chat ADIF-logboek\n<ADIF_VER:5>3.1.4\n<PROGRAMID:11>KOGGE Chat\n<EOH>\n"), 0o644)
-	}
-	if f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-		f.WriteString(b.String())
-		f.Close()
+	// Eén schrijver tegelijk: twee contacten die vlak na elkaar gelogd worden,
+	// mogen niet allebei de kop schrijven of door elkaar heen schrijven. En
+	// mislukt het schrijven, dan geen "gelogd" maar een duidelijke melding
+	// (review 23-12-2026).
+	if err := e.schrijfADIF(b.String()); err != nil {
+		log.Printf("ADIF-logboek: %v", err)
+		e.setNotice("Het contact met " + call + " kon niet in het logboek worden geschreven: " + err.Error())
 	}
 	e.mu.Lock()
 	e.qsoLog = append(e.qsoLog, q)
@@ -701,6 +705,38 @@ func (e *Engine) LogChat(call, grid string, sent, rcvd int, start time.Time) {
 		e.gt.StuurGelogd(start, time.Now(), call, grid, hz, "KOGGE "+prof, q.Sent, q.Rcvd, my, myGrid)
 	}
 	go e.uploadQSO(rec)
+}
+
+// adifMu: het ADIF-bestand heeft één schrijver tegelijk.
+var adifMu sync.Mutex
+
+// adifKop: de kop van een nieuw logboek. PROGRAMID is 10 tekens lang.
+const adifKop = "KOGGE Chat ADIF-logboek\n<ADIF_VER:5>3.1.4\n<PROGRAMID:10>KOGGE Chat\n<EOH>\n"
+
+// schrijfADIF voegt een record toe aan het logboek en meldt elke fout.
+func (e *Engine) schrijfADIF(rec string) error {
+	adifMu.Lock()
+	defer adifMu.Unlock()
+	p := filepath.Join(docDir(), "koggechat_log.adi")
+	f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	if st, err := f.Stat(); err == nil && st.Size() == 0 {
+		if _, err := f.WriteString(adifKop); err != nil {
+			f.Close()
+			return err
+		}
+	}
+	if _, err := f.WriteString(rec); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // ------------------------------------------------------------ status

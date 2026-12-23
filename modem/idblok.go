@@ -45,6 +45,10 @@ var idIndex = func() map[byte]int {
 // Is het te lang, dan gaat eerst de verfijning van de locator eraf (zes
 // tekens worden vier), daarna de locator zelf, en pas als laatste de staart
 // van de roepnaam: zonder roepnaam heeft de hele uitzending geen zin.
+// IDTekst geeft precies wat een CQ als identificatie uitzendt: roepnaam en
+// locator, ingekort zoals het idblok dat doet. Voor op het scherm.
+func IDTekst(call, grid string) string { return idKort(call, grid) }
+
 func idKort(call, grid string) string {
 	call = strings.ToUpper(strings.TrimSpace(call))
 	grid = strings.ToUpper(strings.TrimSpace(grid))

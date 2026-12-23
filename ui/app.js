@@ -19,6 +19,8 @@ async function api(cmd, data = {}) {
   try {
     const r = await fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cmd, ...data }) });
     const j = await r.json();
+    // "OK:..." is een geslaagde opdracht met een mededeling erbij
+    if (!j.ok && /^OK:/.test(j.msg || "")) { j.ok = true; j.msg = j.msg.slice(3); }
     if (!j.ok && j.msg) toast(j.msg, "err");
     return j;
   } catch (e) { toast("Geen verbinding met KOGGE-kern", "err"); }
@@ -915,6 +917,7 @@ const SYSREGELS = [
   [/^snelheid niveau (\d+) \((\d+) bytes per blok\)$/, "speed level $1 ($2 bytes per block)", "Geschwindigkeit Stufe $1 ($2 Bytes pro Block)"],
   [/^geen antwoord, poging (\d+)$/, "no answer, attempt $1", "keine Antwort, Versuch $1"],
   [/^verbinding verbroken$/, "disconnected", "Verbindung getrennt"],
+  [/^CQ wordt uitgezonden: (.*)$/, "sending: $1", "wird gesendet: $1"],
   [/^CQ wordt uitgezonden$/, "sending CQ", "CQ wird gesendet"],
   [/^proefuitzending gestart…$/, "test transmission started…", "Probeaussendung gestartet…"],
   [/^proefuitzending niet gestart: (.*)$/, "test transmission not started: $1", "Probeaussendung nicht gestartet: $1"],
@@ -1113,7 +1116,9 @@ $("#chatConnect").onclick = () => {
   api("chatConnect", { text: c });
 };
 $("#chatDisconnect").onclick = () => api("chatDisconnect");
-$("#chatCQ").onclick = () => api("chatCQ").then(r => { if (r && r.ok) chatSys("CQ wordt uitgezonden"); });
+// wat er uitgaat (roepnaam en locator), zodat je ziet wat er de lucht in gaat
+const cqRegel = r => r.msg ? "CQ wordt uitgezonden: " + r.msg : "CQ wordt uitgezonden";
+$("#chatCQ").onclick = () => api("chatCQ").then(r => { if (r && r.ok) chatSys(cqRegel(r)); });
 
 function sendChatText() {
   const t = $("#chatText").value.trim();
@@ -1159,7 +1164,7 @@ function fillMacro(tpl) {
     .replace(/%R%/g, (chatState.snr > -40 ? sgn(chatState.snr) : "?"));
 }
 function runMacro(m) {
-  if (m.act === "cq") api("chatCQ").then(r => { if (r && r.ok) chatSys("CQ wordt uitgezonden"); });
+  if (m.act === "cq") api("chatCQ").then(r => { if (r && r.ok) chatSys(cqRegel(r)); });
   else if (m.act === "conn") $("#chatConnect").click();
   else if (m.txt) {
     // staat het venster van de proefuitzending open, dan gaat de zin daarin

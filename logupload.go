@@ -181,7 +181,7 @@ func adifTijdelijk(records string) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	fmt.Fprint(f, "KOGGE Chat\n<ADIF_VER:5>3.1.4\n<PROGRAMID:11>KOGGE Chat\n<EOH>\n"+records)
+	fmt.Fprint(f, "KOGGE Chat\n<ADIF_VER:5>3.1.4\n<PROGRAMID:10>KOGGE Chat\n<EOH>\n"+records)
 	return f.Name(), nil
 }
 

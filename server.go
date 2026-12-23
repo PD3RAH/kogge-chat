@@ -784,6 +784,11 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		if err := e.chat.Beacon(); err != nil {
 			return err.Error()
 		}
+		// laat zien wat er werkelijk de lucht in gaat (vraag van DK5CR)
+		e.mu.Lock()
+		call, grid := e.cfg.MyCall, e.cfg.MyGrid
+		e.mu.Unlock()
+		return "OK:CQ " + modem.IDTekst(call, grid)
 	case "chatSend":
 		if e.chat == nil {
 			return "chatmodus staat niet aan"

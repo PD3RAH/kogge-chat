@@ -672,6 +672,14 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 		l.peerSNR = h.SNR
 		l.PeerFreq = b.Freq
 	}
+	// Het station waarmee we praten hoort ook in de lijst "Gehoord", en blijft
+	// erin zolang er bursts van hem komen. Eerder vulde alleen een CQ die
+	// lijst, zodat hij tijdens een gesprek leeg kon blijven (23-12-2026).
+	gehoord := func() {
+		if l.peer != "" {
+			l.Heard[l.peerHash] = HeardStation{l.peer, l.peerGrid, snr, now, b.Freq}
+		}
+	}
 	switch h.Type {
 	case TypeConn:
 		call, grid := "", ""
@@ -686,6 +694,7 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 		}
 		neem()
 		l.peer, l.peerHash, l.peerGrid = call, h.From, grid
+		gehoord()
 		l.sess = h.Sess
 		l.state = StConnected
 		l.resetTransfer()
@@ -702,6 +711,7 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 					l.peer, l.peerGrid = c, g
 				}
 			}
+			gehoord()
 			l.state = StConnected
 			l.adaptLevel()
 			l.emit(ChatEvent{Kind: "connect", Call: l.peer, Grid: l.peerGrid, SNR: snr})
@@ -723,6 +733,7 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 			return
 		}
 		neem()
+		gehoord()
 		l.handleAck(h)
 		if h.Type == TypeData {
 			l.handleData(h, b)
