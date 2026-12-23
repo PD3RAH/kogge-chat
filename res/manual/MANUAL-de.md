@@ -1,10 +1,10 @@
 # KOGGE Chat — Bedienungsanleitung (Beta)
 
-KOGGE Chat 3.4 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Andere Sprachen: [English](MANUAL-en.md) · [Nederlands](MANUAL-nl.md) · [Français](MANUAL-fr.md) · [Español](MANUAL-es.md)
 
-Das Programm lässt sich auf Deutsch umstellen: *Einstellungen → Anzeige → Sprache*.
+Das Programm lässt sich auf Deutsch umstellen: oben rechts in der Kopfzeile **DE** wählen (oder *Einstellungen → Anzeige → Sprache*).
 
 ## 1. Was es ist
 

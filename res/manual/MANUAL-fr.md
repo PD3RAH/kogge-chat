@@ -1,11 +1,11 @@
 # KOGGE Chat — mode d'emploi (bêta)
 
-KOGGE Chat 3.4 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Autres langues : [English](MANUAL-en.md) · [Nederlands](MANUAL-nl.md) · [Deutsch](MANUAL-de.md) · [Español](MANUAL-es.md)
 
 Le programme existe en néerlandais, anglais et allemand. Choisissez l'anglais :
-*Instellingen → Weergave → Taal → English*. Les noms de menus ci-dessous sont ceux de la version anglaise.
+**EN** dans le sélecteur de langue en haut à droite de la barre d'en-tête. Les noms de menus ci-dessous sont ceux de la version anglaise.
 
 ## 1. Présentation
 
@@ -39,7 +39,7 @@ KOGGE). Ce n'est ni du FT8, ni du PSK31, ni du VARA.
 Un court assistant demande :
 
 1. **Station** — indicatif et locator. Rien n'est émis sans ces deux informations.
-2. **Radio** — choisissez votre modèle, ou *none* et accordez à la main. Modèle absent ? Utilisez
+2. **Radio** — choisissez votre modèle, ou *No CAT* et accordez à la main. Modèle absent ? Utilisez
    Hamlib (rigctld), voir section 9.
 3. **Audio** — la carte son de la radio, entrée et sortie (souvent *USB Audio CODEC*).
 

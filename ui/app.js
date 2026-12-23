@@ -967,7 +967,13 @@ function onChatMsg(m) {
   if (m.mine) {
     const who = `<span class="c">${esc(S.myCall || (cfg && cfg.myCall) || "ik")}</span>`;
     const st = m.test ? "uitzenden" : "verzenden";
-    myLines[m.id] = rxLine("me", `<div class="rk">${who}${t}<span class="st">${st}…</span></div>` +
+    // al afgeleverd (bewaard bericht, na herladen of taalwissel): meteen zo tonen
+    if (m.klaar) {
+      rxLine("me", `<div class="rk">${who}${t}<span class="st ok">${m.test ? T("uitgezonden") : T("afgeleverd") + " ✓"}</span></div>` +
+        `<div class="m">${esc(m.text)}</div>`);
+      return;
+    }
+    myLines[m.id] = rxLine("me", `<div class="rk">${who}${t}<span class="st">${T(st)}…</span></div>` +
       `<div class="m">${esc(m.text)}</div>`);
     // onthouden dat dit een uitzending zonder tegenstation was; de
     // voortgangstekst overschrijft het woord anders

@@ -667,6 +667,14 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		c := *e.cfg
 		e.mu.Unlock()
 		e.zetTaalKopie(text)
+		// het demostation antwoordt in de taal van de bediening, ook na een
+		// wissel via de knop bovenin (die past de config niet opnieuw toe)
+		e.mu.Lock()
+		sim := e.sim
+		e.mu.Unlock()
+		if sim != nil {
+			sim.SetTaal(text)
+		}
 		e.bewaar(&c)
 	case "band":
 		if e.zendBezig() {

@@ -233,3 +233,7 @@ and the responsibility for the program are his.
 
 MIT — © 2026 Richard A. Hendriksen, PD3RAH. See [LICENSE](LICENSE)
 (Dutch translation: [LICENSE.nl.txt](LICENSE.nl.txt)).
+
+The beta versions are released under MIT. The first final release is planned to move to the
+**European Union Public Licence (EUPL) v1.2**; released betas stay MIT. Contributions: see
+[CONTRIBUTING.md](CONTRIBUTING.md).

@@ -108,3 +108,7 @@ verantwoordelijkheid voor het programma liggen bij hem.
 ## Licentie
 
 MIT — © 2026 Richard A. Hendriksen, PD3RAH.
+
+De bèta's vallen onder MIT. De eerste definitieve versie gaat naar de **European Union Public
+Licence (EUPL) v1.2**; uitgebrachte bèta's blijven MIT. Bijdragen: zie
+[CONTRIBUTING.md](CONTRIBUTING.md).
