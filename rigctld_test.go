@@ -13,7 +13,12 @@ import (
 	"testing"
 )
 
-// nepRigctld is een rigctld-nabootsing binnen de test, zodat de aansluiting
+// nepRigctld is een rigctld-nabootsing binnen de test. Hij antwoordt zoals
+// een echte rigctld in het gewone protocol: een opvraag geeft alleen de
+// waarde (geen RPRT 0), een zetopdracht geeft RPRT n.
+// Eerder stuurde deze nep ook na een opvraag RPRT 0; daardoor slaagden de
+// tests terwijl een echte rigctld steeds in de time-out liep (23-12-2026).
+// zodat de aansluiting
 // getoetst wordt zonder dat er Hamlib geinstalleerd hoeft te zijn.
 type nepRigctld struct {
 	ln       net.Listener
@@ -23,6 +28,8 @@ type nepRigctld struct {
 	ptt      int
 	geenData bool // zoals een set zonder datamode
 	geenALC  bool // zoals een set die die meter niet aanbiedt
+	raarPTT  string // als gezet: dit antwoord op T in plaats van RPRT 0
+	stilBij  string // als gezet: op deze opdracht niet antwoorden
 	gezien   []string
 }
 
@@ -63,7 +70,11 @@ func (n *nepRigctld) bedien(c net.Conn) {
 		n.mu.Lock()
 		n.gezien = append(n.gezien, cmd)
 		uit := n.doe(cmd)
+		stil := n.stilBij != "" && cmd == n.stilBij
 		n.mu.Unlock()
+		if stil {
+			continue
+		}
 		if _, err := c.Write([]byte(uit)); err != nil {
 			return
 		}
@@ -74,7 +85,7 @@ func (n *nepRigctld) doe(cmd string) string {
 	d := strings.Fields(cmd)
 	switch d[0] {
 	case "f":
-		return fmt.Sprintf("%d\nRPRT 0\n", n.freq)
+		return fmt.Sprintf("%d\n", n.freq)
 	case "F":
 		fmt.Sscanf(d[1], "%d", &n.freq)
 		return "RPRT 0\n"
@@ -86,30 +97,33 @@ func (n *nepRigctld) doe(cmd string) string {
 		return "RPRT 0\n"
 	case "T":
 		fmt.Sscanf(d[1], "%d", &n.ptt)
+		if n.raarPTT != "" {
+			return n.raarPTT
+		}
 		return "RPRT 0\n"
 	case "t":
-		return fmt.Sprintf("%d\nRPRT 0\n", n.ptt)
+		return fmt.Sprintf("%d\n", n.ptt)
 	case "l":
 		tx := n.ptt == 1
 		switch d[1] {
 		case "STRENGTH":
 			if tx {
-				return "0\nRPRT 0\n"
+				return "0\n"
 			}
-			return "-12\nRPRT 0\n" // 12 dB onder S9 = S7
+			return "-12\n" // 12 dB onder S9 = S7
 		case "RFPOWER_METER":
-			return "0.31\nRPRT 0\n"
+			return "0.31\n"
 		case "SWR":
-			return "1.4\nRPRT 0\n"
+			return "1.4\n"
 		case "ALC":
 			if n.geenALC {
 				return "RPRT -11\n"
 			}
-			return "0.12\nRPRT 0\n"
+			return "0.12\n"
 		case "ID_METER":
-			return "9.1\nRPRT 0\n"
+			return "9.1\n"
 		case "VD_METER":
-			return "13.4\nRPRT 0\n"
+			return "13.4\n"
 		}
 		return "RPRT -11\n"
 	}
@@ -253,5 +267,49 @@ func TestRigctldGeenVerbinding(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "rigctld") {
 		t.Errorf("de melding noemt rigctld niet: %v", err)
+	}
+}
+
+// Een PTT-bevestiging die geen geldige RPRT 0 is, mag nooit als gelukt
+// tellen: dan denkt het programma dat de zender los is terwijl dat niet zeker
+// is (review 23-12-2026).
+func TestRigctldOngeldigeBevestigingIsFout(t *testing.T) {
+	for _, raar := range []string{"RPRT abc\n", "OK\n", "1\n"} {
+		n := startNepRigctld(t)
+		r, err := openRigctld("127.0.0.1", n.poort())
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.mu.Lock()
+		n.raarPTT = raar
+		n.mu.Unlock()
+		if err := r.PTT(false); err == nil {
+			t.Errorf("antwoord %q op PTT uit telde als gelukt", raar)
+		}
+		r.Close()
+	}
+}
+
+// Na een time-out wordt de verbinding opnieuw opgezet, zodat een laat
+// antwoord niet bij de volgende vraag terechtkomt.
+func TestRigctldNaTimeoutSchoneVerbinding(t *testing.T) {
+	n := startNepRigctld(t)
+	r, err := openRigctld("127.0.0.1", n.poort())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	n.mu.Lock()
+	n.stilBij = "l SWR"
+	n.mu.Unlock()
+	if _, err := r.waarde("l SWR"); err == nil {
+		t.Fatal("geen antwoord moet een fout geven")
+	}
+	n.mu.Lock()
+	n.stilBij = ""
+	n.mu.Unlock()
+	f, err := r.GetFreq()
+	if err != nil || f != 14083000 {
+		t.Fatalf("na de time-out: frequentie %d, fout %v", f, err)
 	}
 }

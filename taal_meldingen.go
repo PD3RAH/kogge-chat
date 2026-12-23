@@ -218,6 +218,7 @@ var foutSjablonen = [][3]string{
 	{"de installer staat niet op %s; haal hem zelf op", "the installer is not on %s; download it yourself", "das Installationsprogramm liegt nicht auf %s; lade es selbst herunter"},
 	{"de server antwoordde met %s", "the server replied with %s", "der Server antwortete mit %s"},
 	{"geen antwoord van rigctld: %s", "no reply from rigctld: %s", "keine Antwort von rigctld: %s"},
+	{"onverwacht antwoord van rigctld: %s", "unexpected reply from rigctld: %s", "unerwartete Antwort von rigctld: %s"},
 	{"geen verbinding met rigctld op %s: %s", "no connection with rigctld on %s: %s", "keine Verbindung mit rigctld auf %s: %s"},
 	{"het versiebestand is niet te lezen", "the version file cannot be read", "die Versionsdatei ist nicht lesbar"},
 	{"het versiebestand noemt geen versie", "the version file gives no version", "die Versionsdatei nennt keine Version"},

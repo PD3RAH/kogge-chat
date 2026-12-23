@@ -64,62 +64,105 @@ func openRigctld(host string, poort int) (*rigctldRig, error) {
 	return r, nil
 }
 
-// vraag stuurt een commando en leest de antwoordregels tot en met RPRT.
-// Levert de regels vóór RPRT op, plus de foutcode uit RPRT.
-func (r *rigctldRig) vraag(cmd string) ([]string, int, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+// Het gewone rigctld-protocol kent twee soorten antwoorden:
+//   - een opvraag (f, t, l ALC ...) geeft bij succes alleen de waarde, op één
+//     regel en zonder RPRT; bij een fout alleen "RPRT -n";
+//   - een zetopdracht (F, M, T ...) geeft altijd "RPRT n", 0 bij succes.
+// Eerder werd bij elke opdracht doorgelezen tot RPRT; bij een echte rigctld
+// liep elke opvraag dan in de time-out (review 23-12-2026).
+//
+// Na een time-out of een onbegrijpelijk antwoord is niet meer zeker welk
+// antwoord bij welke vraag hoort. De verbinding wordt dan gesloten en bij de
+// volgende opdracht opnieuw opgezet, zodat een laat antwoord nooit voor een
+// volgende vraag (zoals PTT uit) wordt aangezien.
+
+// leesRPRT haalt de foutcode uit een RPRT-regel; alles wat geen geldige
+// RPRT-regel is, is een fout - nooit stilzwijgend succes.
+func leesRPRT(regel string) (int, error) {
+	if !strings.HasPrefix(regel, "RPRT ") {
+		return 0, fmt.Errorf("onverwacht antwoord van rigctld: %q", regel)
+	}
+	code, err := strconv.Atoi(strings.TrimSpace(regel[5:]))
+	if err != nil {
+		return 0, fmt.Errorf("onverwacht antwoord van rigctld: %q", regel)
+	}
+	return code, nil
+}
+
+// regel stuurt cmd en leest één antwoordregel. Moet onder r.mu.
+func (r *rigctldRig) regel(cmd string) (string, error) {
 	if r.conn == nil {
-		return nil, 0, fmt.Errorf("verbinding met rigctld is gesloten")
+		if r.adres == "" {
+			return "", fmt.Errorf("verbinding met rigctld is gesloten")
+		}
+		conn, err := net.DialTimeout("tcp", r.adres, 3*time.Second)
+		if err != nil {
+			return "", fmt.Errorf("geen verbinding met rigctld op %s: %v", r.adres, err)
+		}
+		r.conn = conn
+		r.rw = bufio.NewReadWriter(bufio.NewReader(conn), bufio.NewWriter(conn))
 	}
 	r.conn.SetDeadline(time.Now().Add(rigctldWacht))
 	if _, err := r.rw.WriteString(cmd + "\n"); err != nil {
-		return nil, 0, err
+		r.verbreek()
+		return "", err
 	}
 	if err := r.rw.Flush(); err != nil {
-		return nil, 0, err
+		r.verbreek()
+		return "", err
 	}
-	var regels []string
-	for {
-		regel, err := r.rw.ReadString('\n')
-		if err != nil {
-			return nil, 0, fmt.Errorf("geen antwoord van rigctld: %v", err)
-		}
-		regel = strings.TrimRight(regel, "\r\n")
-		if strings.HasPrefix(regel, "RPRT ") {
-			code, _ := strconv.Atoi(strings.TrimSpace(regel[5:]))
-			return regels, code, nil
-		}
-		regels = append(regels, regel)
-		if len(regels) > 32 { // zo lang is geen enkel antwoord
-			return regels, 0, nil
-		}
+	regel, err := r.rw.ReadString('\n')
+	if err != nil {
+		r.verbreek()
+		return "", fmt.Errorf("geen antwoord van rigctld: %v", err)
+	}
+	return strings.TrimRight(regel, "\r\n"), nil
+}
+
+// verbreek sluit de verbinding na een fout; de volgende opdracht zet hem
+// opnieuw op. Moet onder r.mu.
+func (r *rigctldRig) verbreek() {
+	if r.conn != nil {
+		r.conn.Close()
+		r.conn, r.rw = nil, nil
 	}
 }
 
 // waarde vraagt één getal op.
 func (r *rigctldRig) waarde(cmd string) (float64, error) {
-	regels, code, err := r.vraag(cmd)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	regel, err := r.regel(cmd)
 	if err != nil {
 		return 0, err
 	}
-	if code != 0 {
+	if strings.HasPrefix(regel, "RPRT ") {
+		code, err := leesRPRT(regel)
+		if err != nil {
+			r.verbreek()
+			return 0, err
+		}
 		return 0, fmt.Errorf("rigctld meldt fout %d op %q", code, cmd)
 	}
-	if len(regels) == 0 {
-		return 0, fmt.Errorf("leeg antwoord op %q", cmd)
-	}
-	v, err := strconv.ParseFloat(strings.TrimSpace(regels[0]), 64)
-	if err != nil {
-		return 0, fmt.Errorf("onbegrijpelijk antwoord %q op %q", regels[0], cmd)
+	v, err := strconv.ParseFloat(strings.TrimSpace(regel), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+		r.verbreek()
+		return 0, fmt.Errorf("onbegrijpelijk antwoord %q op %q", regel, cmd)
 	}
 	return v, nil
 }
 
-// zet stuurt een zetcommando en controleert alleen de foutcode.
+// zet stuurt een zetopdracht; alleen een geldige "RPRT 0" telt als gelukt.
 func (r *rigctldRig) zet(cmd string) error {
-	_, code, err := r.vraag(cmd)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	regel, err := r.regel(cmd)
 	if err != nil {
+		return err
+	}
+	code, err := leesRPRT(regel)
+	if err != nil {
+		r.verbreek()
 		return err
 	}
 	if code != 0 {
@@ -209,6 +252,7 @@ func (r *rigctldRig) MeterSet(tx bool) (Meters, error) {
 func (r *rigctldRig) Close() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.adres = "" // na Close niet meer opnieuw verbinden
 	if r.conn == nil {
 		return nil
 	}
