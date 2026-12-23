@@ -694,7 +694,8 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 		l.emit(ChatEvent{Kind: "connect", Call: l.peer, Grid: grid, SNR: snr})
 		l.reply(now)
 	case TypeConnAck:
-		if l.state == StCalling && h.From == l.peerHash {
+		// alleen het antwoord op ónze oproep, met ons sessienummer
+		if l.state == StCalling && h.From == l.peerHash && h.Sess == l.sess {
 			neem()
 			if len(b.Blocks) > 0 && b.Got[0] {
 				if c, g := parseIDBlock(b.Blocks[0]); c != "" {
@@ -707,11 +708,18 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 			l.reply(now)
 		}
 	case TypeDisc:
-		if h.From == l.peerHash {
+		// een DISC uit een eerdere sessie met hetzelfde station mag de
+		// huidige verbinding niet verbreken
+		if h.From == l.peerHash && h.Sess == l.sess {
 			l.closeLink("tegenstation heeft de verbinding verbroken")
 		}
 	case TypeData, TypeAck, TypePing:
-		if l.state != StConnected || h.From != l.peerHash {
+		// Ook het sessienummer moet kloppen. De korte kop controleert dat via
+		// het sessiemerk; bij de lange kop gebeurde dat niet, zodat een ACK
+		// uit een vorige sessie (zelfde ronde-ID, 2 bits) een nieuw bericht
+		// als afgeleverd kon markeren - fataal voor de postbus (review
+		// 23-12-2026).
+		if l.state != StConnected || h.From != l.peerHash || h.Sess != l.sess {
 			return
 		}
 		neem()
