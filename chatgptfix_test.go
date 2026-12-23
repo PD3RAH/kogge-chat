@@ -27,6 +27,7 @@ type nepCATSet struct {
 	ptt        bool
 	log        []string
 	uitFaalt   bool
+	aanFaalt   bool
 	dicht      bool
 	vertraging time.Duration
 }
@@ -60,6 +61,9 @@ func (n *nepCATSet) PTT(on bool) error {
 	}
 	return n.transactie(naam, func() error {
 		if !on && n.uitFaalt {
+			return errors.New("geen antwoord van de set")
+		}
+		if on && n.aanFaalt {
 			return errors.New("geen antwoord van de set")
 		}
 		n.ptt = on

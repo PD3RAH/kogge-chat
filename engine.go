@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync"
@@ -553,6 +554,49 @@ func (e *Engine) zetPTTAan(stop <-chan struct{}) (bool, error) {
 	return true, e.rig.PTT(true)
 }
 
+// zendVeilig speelt x af met de zender aan, in een vaste, veilige volgorde:
+//  1. eerst nagaan of de audio-uitgang er is en open kan - anders gaat de
+//     zender niet eens aan (een set die op zenden klikt zonder audio, zoals
+//     bij een verkeerd gekozen geluidskaart, 23-12-2026);
+//  2. dan de PTT aan; lukt dat niet, dan geen audio;
+//  3. afspelen, eventueel gevolgd door een korte staart;
+//  4. de PTT gaat altijd weer uit - ook bij een fout of een panic. Ook als
+//     alleen het antwoord op PTT-aan verloren ging, want dan kan de set
+//     toch zenden.
+//
+// gezonden zegt of er werkelijk audio de deur uit ging.
+func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan struct{}, staart time.Duration) (gezonden bool, err error) {
+	if err := controleerUitgang(aout, dev); err != nil {
+		return false, fmt.Errorf("audio-uitgang: %w", err)
+	}
+	aan, pttErr := e.zetPTTAan(stop)
+	if !aan {
+		return false, nil
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			log.Printf("panic tijdens zenden: %v\n%s", r, debug.Stack())
+			err = fmt.Errorf("interne fout tijdens zenden: %v", r)
+		}
+		e.pttMu.Lock()
+		e.pttUit()
+		e.pttMu.Unlock()
+	}()
+	if pttErr != nil {
+		return false, fmt.Errorf("PTT aan niet gelukt: %w", pttErr)
+	}
+	if err := aout.Play(dev, x, stop); err != nil {
+		return false, fmt.Errorf("audio-uitgang: %w", err)
+	}
+	if staart > 0 {
+		select {
+		case <-stop:
+		case <-time.After(staart):
+		}
+	}
+	return true, nil
+}
+
 func (e *Engine) Tune(on bool) {
 	if !on {
 		e.Halt()
@@ -576,9 +620,8 @@ func (e *Engine) Tune(on bool) {
 		for i := range x {
 			x[i] = lvl * math.Sin(2*math.Pi*f*float64(i)/float64(r))
 		}
-		if aan, _ := e.zetPTTAan(stop); aan {
-			aout.Play(dev, x, stop)
-			e.pttUit()
+		if _, err := e.zendVeilig(aout, dev, x, stop, 0); err != nil {
+			e.setNotice(err.Error())
 		}
 		e.mu.Lock()
 		e.tuning, e.zendLoopt = false, false

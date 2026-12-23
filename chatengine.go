@@ -623,15 +623,6 @@ func (c *ChatEngine) transmit(syms []int, f0 float64) {
 	}
 	go func() {
 		sig := modem.ModulateChat(prof, syms, f0, aout.Rate(), lvl)
-		zenden := true
-		if !demo {
-			e.rig.StartALCMeting()
-			aan, err := e.zetPTTAan(stop)
-			if err != nil {
-				e.setNotice("PTT: " + err.Error())
-			}
-			zenden = aan
-		}
 		if demo {
 			e.mu.Lock()
 			sim := e.sim
@@ -639,18 +630,20 @@ func (c *ChatEngine) transmit(syms []int, f0 float64) {
 			if sim != nil {
 				sim.InjectChat(syms, f0, prof)
 			}
-		}
-		if zenden {
 			if err := aout.Play(dev, sig, stop); err != nil {
 				e.setNotice("Audio-uitgang: " + err.Error())
 			}
-		}
-		if !demo && zenden {
-			time.Sleep(40 * time.Millisecond)
-			e.pttUit()
-			// pas NA de burst bijregelen; tijdens zou een niveausprong
-			// midden in het signaal geven
-			e.regelALCNaBurst(dur)
+		} else {
+			e.rig.StartALCMeting()
+			gezonden, err := e.zendVeilig(aout, dev, sig, stop, 40*time.Millisecond)
+			if err != nil {
+				e.setNotice(err.Error())
+			}
+			if gezonden {
+				// pas NA de burst bijregelen; tijdens zou een niveausprong
+				// midden in het signaal geven
+				e.regelALCNaBurst(dur)
+			}
 		}
 		e.mu.Lock()
 		e.transmitting, e.zendLoopt = false, false

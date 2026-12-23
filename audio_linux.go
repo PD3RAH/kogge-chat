@@ -278,6 +278,27 @@ type linOut struct{}
 
 func (linOut) Rate() int { return audioRate }
 
+// Check: is er een weergaveprogramma, en staat het gekozen apparaat in de
+// lijst? Een lege naam is het standaardapparaat.
+func (linOut) Check(dev string) error {
+	if _, err := weergaveCmd(dev); err != nil {
+		return err
+	}
+	if dev == "" {
+		return nil
+	}
+	_, outs := ListAudio()
+	if len(outs) == 0 {
+		return nil // lijst niet op te vragen: niet tegenhouden, Play meldt het wel
+	}
+	for _, n := range outs {
+		if n == dev {
+			return nil
+		}
+	}
+	return fmt.Errorf("audio-uitgang %q niet gevonden; is de set losgekoppeld of heeft Windows de naam veranderd? Kies hem opnieuw onder Instellingen → Audio", dev)
+}
+
 // Play speelt de monsters af en wacht tot ze de deur uit zijn. Komt er een
 // stopsein, dan breekt hij het afspelen meteen af; dat is wat er gebeurt als
 // je midden in een uitzending op stoppen drukt.

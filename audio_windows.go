@@ -100,7 +100,15 @@ func ListAudio() (ins, outs []string) {
 	return
 }
 
-func devID(name string, in bool) uintptr {
+// devID zoekt het apparaat op naam. Een lege naam betekent: de standaard-
+// geluidskaart van Windows. Een naam die er niet (meer) is, geeft een fout
+// in plaats van stilletjes de standaardkaart te nemen: dan zou de audio naar
+// de luidsprekers gaan terwijl de set op zenden staat, of zou er van de
+// verkeerde set geluisterd worden (23-12-2026).
+func devID(name string, in bool) (uintptr, error) {
+	if name == "" {
+		return waveMapper, nil
+	}
 	ins, outs := ListAudio()
 	l := outs
 	if in {
@@ -108,10 +116,13 @@ func devID(name string, in bool) uintptr {
 	}
 	for i, n := range l {
 		if n == name {
-			return uintptr(i)
+			return uintptr(i), nil
 		}
 	}
-	return waveMapper
+	if in {
+		return 0, fmt.Errorf("audio-ingang %q niet gevonden; is de set losgekoppeld of heeft Windows de naam veranderd? Kies hem opnieuw onder Instellingen → Audio", name)
+	}
+	return 0, fmt.Errorf("audio-uitgang %q niet gevonden; is de set losgekoppeld of heeft Windows de naam veranderd? Kies hem opnieuw onder Instellingen → Audio", name)
 }
 
 func format() waveFormatEx {
@@ -133,8 +144,12 @@ func newAudioIn() AudioIn { return &winIn{} }
 func (a *winIn) Start(dev string, cb func([]float64, int)) error {
 	a.Stop()
 	f := format()
+	id, err := devID(dev, true)
+	if err != nil {
+		return err
+	}
 	var h uintptr
-	r, _, _ := pWaveInOpen.Call(uintptr(unsafe.Pointer(&h)), devID(dev, true), uintptr(unsafe.Pointer(&f)), 0, 0, 0)
+	r, _, _ := pWaveInOpen.Call(uintptr(unsafe.Pointer(&h)), id, uintptr(unsafe.Pointer(&f)), 0, 0, 0)
 	if r != 0 {
 		return fmt.Errorf("audio-ingang openen mislukt (MMSYSERR %d)", r)
 	}
@@ -209,10 +224,33 @@ type winOut struct{}
 
 func newAudioOut() AudioOut { return winOut{} }
 
+// waveFormatQuery: waveOutOpen alleen laten nagaan of het formaat op dit
+// apparaat kan, zonder het apparaat echt te openen.
+const waveFormatQuery = 0x0001
+
+// Check zegt vooraf of het apparaat bestaat en 48 kHz/16 bit mono aankan.
+// Wordt gebruikt vóór de PTT aangaat.
+func (winOut) Check(dev string) error {
+	id, err := devID(dev, false)
+	if err != nil {
+		return err
+	}
+	f := format()
+	r, _, _ := pWaveOutOpen.Call(0, id, uintptr(unsafe.Pointer(&f)), 0, 0, waveFormatQuery)
+	if r != 0 {
+		return fmt.Errorf("audio-uitgang %q kan niet openen (MMSYSERR %d)", dev, r)
+	}
+	return nil
+}
+
 func (winOut) Play(dev string, x []float64, stop <-chan struct{}) error {
 	f := format()
+	id, err := devID(dev, false)
+	if err != nil {
+		return err
+	}
 	var h uintptr
-	r, _, _ := pWaveOutOpen.Call(uintptr(unsafe.Pointer(&h)), devID(dev, false), uintptr(unsafe.Pointer(&f)), 0, 0, 0)
+	r, _, _ := pWaveOutOpen.Call(uintptr(unsafe.Pointer(&h)), id, uintptr(unsafe.Pointer(&f)), 0, 0, 0)
 	if r != 0 {
 		return fmt.Errorf("audio-uitgang openen mislukt (MMSYSERR %d)", r)
 	}

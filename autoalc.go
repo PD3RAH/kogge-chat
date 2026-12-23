@@ -6,7 +6,9 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"math"
+	"runtime/debug"
 	"time"
 )
 
@@ -275,7 +277,13 @@ func (e *Engine) StelALCIn() {
 
 	go func() {
 		defer func() {
+			if r := recover(); r != nil {
+				log.Printf("panic tijdens ALC-instellen: %v\n%s", r, debug.Stack())
+				e.setNotice(fmt.Sprintf("Interne fout bij het instellen van de ALC: %v", r))
+			}
+			e.pttMu.Lock()
 			e.pttUit()
+			e.pttMu.Unlock()
 			e.mu.Lock()
 			e.tuning, e.zendLoopt = false, false
 			if e.txStop == stop {
@@ -295,7 +303,18 @@ func (e *Engine) StelALCIn() {
 			}
 			return x
 		}
-		if aan, _ := e.zetPTTAan(stop); !aan {
+		// eerst de audio-uitgang, dan pas de zender; en bij een PTT-fout
+		// geen audio (de defer hierboven laat de PTT hoe dan ook los)
+		if err := controleerUitgang(aout, dev); err != nil {
+			e.setNotice("Audio-uitgang: " + err.Error())
+			return
+		}
+		aan, pttErr := e.zetPTTAan(stop)
+		if !aan {
+			return
+		}
+		if pttErr != nil {
+			e.setNotice("PTT aan niet gelukt: " + pttErr.Error())
 			return
 		}
 		var reg alcRegeling

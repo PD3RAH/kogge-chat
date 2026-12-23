@@ -26,6 +26,21 @@ type AudioOut interface {
 	Rate() int
 }
 
+// uitgangControle: een audio-uitgang die vooraf kan zeggen of het apparaat
+// er is en open kan, zonder iets af te spelen.
+type uitgangControle interface {
+	Check(dev string) error
+}
+
+// controleerUitgang vraagt de uitgang, als die dat kan, of het gekozen
+// apparaat bruikbaar is. Wordt gebruikt vóór de PTT aangaat.
+func controleerUitgang(aout AudioOut, dev string) error {
+	if c, ok := aout.(uitgangControle); ok {
+		return c.Check(dev)
+	}
+	return nil
+}
+
 // ------------------------------------------------------------ demo-modus
 // SimRadio simuleert de band in demo-modus: ruis met daarin een tegenstation
 // dat KOGGE-CHAT spreekt, zodat je het programma zonder transceiver kunt
