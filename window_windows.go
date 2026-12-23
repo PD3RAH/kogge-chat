@@ -34,8 +34,10 @@ func openWindow(url string) bool {
 		if err := cmd.Start(); err != nil {
 			continue
 		}
-		cmd.Wait()
-		return true
+		// De handleiding kan hetzelfde browserproces blijven gebruiken.
+		// Laat wachtOpVenster bepalen wanneer de set moet stoppen.
+		go cmd.Wait()
+		return false
 	}
 	exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
 	return false

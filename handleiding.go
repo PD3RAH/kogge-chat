@@ -101,7 +101,7 @@ func handleidingHandler(instelling func() (taal, thema string), blijfOpen bool) 
 }
 
 // startHandleidingServer is de kleine server voor de snelkoppeling in het
-// Startmenu als KOGGE Chat zelf niet draait: alleen de handleiding, zonder
+// Startmenu: alleen de handleiding, zonder
 // set, audio of bediening. Hij neemt een vrije poort en niet de vaste, zodat
 // KOGGE Chat intussen gewoon gestart kan worden.
 func startHandleidingServer(cfg *Config, hub *Hub) (string, error) {

@@ -30,30 +30,18 @@ func main() {
 	noWin := flag.Bool("nowindow", false, "geen venster openen")
 	handleiding := flag.String("handleiding", "", "alleen de handleiding openen, in deze taal (nl, en, de, fr of es)")
 	flag.Parse()
-	pad := "/"
-	if *handleiding != "" {
-		pad = handleidingPad(handleidingTaal(*handleiding, ""))
-	}
 
 	lf, err := os.OpenFile(filepath.Join(appDir(), "kogge.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err == nil {
 		log.SetOutput(lf)
 		vangFoutenOp(lf)
 	}
-	// draait KOGGE al? Dan alleen het venster openen.
-	if r, err := http.Get("http://127.0.0.1:" + itoa(*port) + "/api/ping"); err == nil {
-		r.Body.Close()
-		if !*noWin {
-			openWindow("http://127.0.0.1:" + itoa(*port) + pad)
-		}
-		return
-	}
-	cfg := loadConfig()
-	hub := NewHub()
 	if *handleiding != "" {
-		// Startmenu > Handleiding, terwijl KOGGE Chat niet draait: alleen de
-		// pagina tonen; set, audio en zender blijven ongemoeid.
-		url, err := startHandleidingServer(cfg, hub)
+		// De vaste poort kan van een ander programma of een oudere versie
+		// zonder handleiding zijn. Geef de snelkoppeling een eigen server.
+		pad := handleidingPad(handleidingTaal(*handleiding, ""))
+		hub := NewHub()
+		url, err := startHandleidingServer(loadConfig(), hub)
 		if err != nil {
 			fatal("Kan lokale server niet starten: " + err.Error())
 		}
@@ -65,6 +53,16 @@ func main() {
 		wachtOpVenster(hub)
 		return
 	}
+	// draait KOGGE al? Dan alleen het venster openen.
+	if r, err := http.Get("http://127.0.0.1:" + itoa(*port) + "/api/ping"); err == nil {
+		r.Body.Close()
+		if !*noWin {
+			openWindow("http://127.0.0.1:" + itoa(*port) + "/")
+		}
+		return
+	}
+	cfg := loadConfig()
+	hub := NewHub()
 	eng := NewEngine(cfg, hub)
 	url, err := startServer(eng, hub, *port)
 	if err != nil {
