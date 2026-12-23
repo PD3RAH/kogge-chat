@@ -198,6 +198,18 @@ func CompressText(s string) []byte {
 
 // DecompressText haalt n bytes tekst terug.
 func DecompressText(b []byte, n int) string {
+	t, _ := DecompressTextOK(b, n)
+	return t
+}
+
+// DecompressTextOK pakt uit en zegt of dat helemaal klopte: precies n tekens,
+// geen afstand buiten de buffer en niet meer bits gelezen dan er waren.
+// Beschadigde invoer gaf eerder stilzwijgend een "geldig" bericht met onzin
+// (review 23-12-2026).
+func DecompressTextOK(b []byte, n int) (string, bool) {
+	if n < 0 || n > 65535 {
+		return "", false
+	}
 	lzInit()
 	dict := lzDictBytes
 	buf := make([]byte, len(dict), len(dict)+n+lzMaxMatch)
@@ -207,13 +219,13 @@ func DecompressText(b []byte, n int) string {
 	state := 0
 	for len(buf) < len(dict)+n {
 		if d.Overrun() {
-			break
+			return string(buf[len(dict):]), false
 		}
 		if d.DecodeBit(&m.isMatch[state]) == 1 {
 			l := m.length.Decode(d) + lzMinMatch
 			dist := m.dist.Decode(d) + 1
 			if dist > len(buf) {
-				break
+				return string(buf[len(dict):]), false
 			}
 			for k := 0; k < l && len(buf) < len(dict)+n; k++ {
 				buf = append(buf, buf[len(buf)-dist])
@@ -224,7 +236,7 @@ func DecompressText(b []byte, n int) string {
 			state = 0
 		}
 	}
-	return string(buf[len(dict):])
+	return string(buf[len(dict):]), !d.Overrun()
 }
 
 // chatPrimer: het ingebouwde woordenboek. Bevat veelgebruikte Nederlandse en Engelse

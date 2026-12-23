@@ -61,3 +61,27 @@ func TestVerbondenStationInGehoord(t *testing.T) {
 		t.Fatalf("niet (goed) in Gehoord: %+v %v", h, ok)
 	}
 }
+
+// Beschadigde of te korte gecomprimeerde tekst is geen geldig bericht.
+func TestDecompressieWijstBeschadigdAf(t *testing.T) {
+	if _, ok := DecompressTextOK(nil, 10); ok {
+		t.Fatal("lege invoer voor 10 tekens telde als geldig")
+	}
+	c := CompressText("Hallo, de verbinding is prima. 73")
+	if tx, ok := DecompressTextOK(c, len("Hallo, de verbinding is prima. 73")); !ok || tx != "Hallo, de verbinding is prima. 73" {
+		t.Fatalf("goede invoer afgewezen: %q %v", tx, ok)
+	}
+	if _, ok := DecompressTextOK(c[:len(c)/2], len("Hallo, de verbinding is prima. 73")); ok {
+		t.Fatal("afgekapte invoer telde als geldig")
+	}
+}
+
+// Notch op lege of te korte invoer keert gewoon terug (hing eerst eindeloos).
+func TestNotchLegeInvoer(t *testing.T) {
+	if Notch(nil, 250, 2500) != nil || Notch(make([]float64, 100), 250, 2500) != nil {
+		t.Fatal("verwacht nil")
+	}
+	if smooth235(0) || smooth235(-4) {
+		t.Fatal("0 en negatief zijn niet glad")
+	}
+}

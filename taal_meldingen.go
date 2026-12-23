@@ -32,6 +32,12 @@ type meldPatroon struct {
 }
 
 var meldPatronen = []meldPatroon{
+	{regexp.MustCompile(`^Het contact met (\S+) kon niet in het logboek worden geschreven: (.+)$`), map[string]string{
+		"en": "The contact with $1 could not be written to the log: $2",
+		"de": "Die Verbindung mit $1 konnte nicht ins Logbuch geschrieben werden: $2"}},
+	{regexp.MustCompile(`^Interne fout bij het instellen van de ALC: (.+)$`), map[string]string{
+		"en": "Internal error while setting the ALC: $1",
+		"de": "Interner Fehler beim Einstellen der ALC: $1"}},
 	{regexp.MustCompile(`^De postbus kon niet worden opgeslagen: (.+)$`), map[string]string{
 		"en": "The mailbox could not be saved: $1",
 		"de": "Das Postfach konnte nicht gespeichert werden: $1"}},
@@ -208,6 +214,8 @@ var foutSjablonen = [][3]string{
 	{"audio-uitgang openen mislukt (MMSYSERR %s)", "opening the audio output failed (MMSYSERR %s)", "Öffnen des Audioausgangs fehlgeschlagen (MMSYSERR %s)"},
 	{"audio-uitgang openen mislukt: %s", "opening the audio output failed: %s", "Öffnen des Audioausgangs fehlgeschlagen: %s"},
 	{"audio-uitgang: %s", "audio output: %s", "Audioausgang: %s"},
+	{"audio-ingang: geen geheugen voor de buffers", "audio input: no memory for the buffers", "Audioeingang: kein Speicher für die Puffer"},
+	{"audio-uitgang: geen geheugen voor de buffer", "audio output: no memory for the buffer", "Audioausgang: kein Speicher für den Puffer"},
 	{"audio-ingang %s niet gevonden; is de set losgekoppeld of heeft Windows de naam veranderd? Kies hem opnieuw onder Instellingen → Audio", "audio input %s not found; is the radio disconnected, or did Windows change its name? Choose it again under Settings → Audio", "Audioeingang %s nicht gefunden; ist das Gerät getrennt, oder hat Windows den Namen geändert? Wähle ihn neu unter Einstellungen → Audio"},
 	{"audio-uitgang %s niet gevonden; is de set losgekoppeld of heeft Windows de naam veranderd? Kies hem opnieuw onder Instellingen → Audio", "audio output %s not found; is the radio disconnected, or did Windows change its name? Choose it again under Settings → Audio", "Audioausgang %s nicht gefunden; ist das Gerät getrennt, oder hat Windows den Namen geändert? Wähle ihn neu unter Einstellungen → Audio"},
 	{"audio-uitgang %s kan niet openen (MMSYSERR %s)", "audio output %s cannot be opened (MMSYSERR %s)", "Audioausgang %s lässt sich nicht öffnen (MMSYSERR %s)"},

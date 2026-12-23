@@ -271,7 +271,11 @@ func unpackMessage(b []byte, complete bool) *ChatMessage {
 		if opt == 1 {
 			return &ChatMessage{Kind: MsgText, Text: string(body)}
 		}
-		return &ChatMessage{Kind: MsgText, Text: DecompressText(body, extra)}
+		t, ok := DecompressTextOK(body, extra)
+		if !ok {
+			return nil // beschadigd: liever niets dan onzin als "ontvangen" tonen
+		}
+		return &ChatMessage{Kind: MsgText, Text: t}
 	case MsgImage:
 		if opt >= len(ImgSizes) {
 			return nil

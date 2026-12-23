@@ -78,6 +78,9 @@ func Blank(x []float64, k float64) float64 {
 // worden herkend aan hun kamstructuur en niet geraakt.
 func Notch(x []float64, fmin, fmax float64) []float64 {
 	n := len(x)
+	if n < 8192 {
+		return nil // te kort; en bij 0 zou de zoeklus hieronder nooit stoppen
+	}
 	// lengte met alleen factoren 2, 3, 5 (anders is de FFT traag)
 	m := n
 	for !smooth235(m) {
@@ -174,6 +177,9 @@ func Notch(x []float64, fmin, fmax float64) []float64 {
 }
 
 func smooth235(n int) bool {
+	if n < 1 {
+		return false // 0 is door alles deelbaar: de lus zou nooit stoppen
+	}
 	for _, p := range []int{2, 3, 5} {
 		for n%p == 0 {
 			n /= p

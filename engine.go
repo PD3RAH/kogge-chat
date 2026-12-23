@@ -151,8 +151,21 @@ func (e *Engine) Start() {
 	go e.upd.Lus(context.Background())
 }
 
+// herconfigMu: één herconfiguratie tegelijk. Twee snel na elkaar opgeslagen
+// instellingen konden anders door elkaar lopen, met twee opnames tegelijk of
+// een oude CAT-verbinding die na de nieuwe klaar was (review 23-12-2026).
+// rigOpenMu en rigGen doen hetzelfde voor het openen van de set, dat in de
+// achtergrond loopt: alleen de nieuwste instelling mag de set openen.
+var (
+	herconfigMu sync.Mutex
+	rigOpenMu   sync.Mutex
+	rigGen      atomic.Int64
+)
+
 // applyConfig (her)opent audio en CAT na wijzigen instellingen.
 func (e *Engine) applyConfig() {
+	herconfigMu.Lock()
+	defer herconfigMu.Unlock()
 	e.mu.Lock()
 	_ = e.cfg.normalise()
 	e.zetTaalKopie(e.cfg.Taal)
@@ -220,13 +233,24 @@ func (e *Engine) applyConfig() {
 		e.chat.Configure(&c)
 	}
 	if c.DemoMode {
+		// een nog lopende opening uit een eerdere instelling mag de set
+		// niet alsnog openen
+		rigGen.Add(1)
+		rigOpenMu.Lock()
 		e.rig.Close()
+		rigOpenMu.Unlock()
 		e.rig.mu.Lock()
 		e.rig.Status, e.rig.OK, e.rig.lastOK, e.rig.FreqHz = "demo-modus", true, time.Now(), c.dialHz()
 		e.rig.mu.Unlock()
 		return
 	}
+	gen := rigGen.Add(1)
 	go func() {
+		rigOpenMu.Lock()
+		defer rigOpenMu.Unlock()
+		if rigGen.Load() != gen {
+			return // er is intussen een nieuwere instelling; die opent de set
+		}
 		if err := e.rig.Open(c); err != nil {
 			tip := ""
 			switch poortFout(err) {
