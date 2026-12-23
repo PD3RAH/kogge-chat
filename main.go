@@ -28,7 +28,12 @@ const Fase = "bèta"
 func main() {
 	port := flag.Int("port", defaultPort, "HTTP-poort (localhost)")
 	noWin := flag.Bool("nowindow", false, "geen venster openen")
+	handleiding := flag.String("handleiding", "", "alleen de handleiding openen, in deze taal (nl, en, de, fr of es)")
 	flag.Parse()
+	pad := "/"
+	if *handleiding != "" {
+		pad = handleidingPad(handleidingTaal(*handleiding, ""))
+	}
 
 	lf, err := os.OpenFile(filepath.Join(appDir(), "kogge.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err == nil {
@@ -39,12 +44,27 @@ func main() {
 	if r, err := http.Get("http://127.0.0.1:" + itoa(*port) + "/api/ping"); err == nil {
 		r.Body.Close()
 		if !*noWin {
-			openWindow("http://127.0.0.1:" + itoa(*port) + "/")
+			openWindow("http://127.0.0.1:" + itoa(*port) + pad)
 		}
 		return
 	}
 	cfg := loadConfig()
 	hub := NewHub()
+	if *handleiding != "" {
+		// Startmenu > Handleiding, terwijl KOGGE Chat niet draait: alleen de
+		// pagina tonen; set, audio en zender blijven ongemoeid.
+		url, err := startHandleidingServer(cfg, hub)
+		if err != nil {
+			fatal("Kan lokale server niet starten: " + err.Error())
+		}
+		if *noWin {
+			println("Handleiding op", url+pad)
+		} else {
+			openWindow(url + pad)
+		}
+		wachtOpVenster(hub)
+		return
+	}
 	eng := NewEngine(cfg, hub)
 	url, err := startServer(eng, hub, *port)
 	if err != nil {
@@ -63,6 +83,13 @@ func main() {
 		select {}
 	}
 	openWindow(url)
+	wachtOpVenster(hub)
+	eng.Halt()
+	eng.rig.Close()
+}
+
+// wachtOpVenster keert terug zodra er geen pagina meer openstaat.
+func wachtOpVenster(hub *Hub) {
 	// Hoe lang het programma draait, hangt af van het venster - maar niet van
 	// het proces dat we net gestart hebben. Edge en Chrome geven een nieuw
 	// proces meteen door aan een exemplaar dat al met hetzelfde profiel
@@ -91,8 +118,6 @@ func main() {
 			break
 		}
 	}
-	eng.Halt()
-	eng.rig.Close()
 }
 
 func itoa(i int) string {

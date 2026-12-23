@@ -131,6 +131,12 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		io.WriteString(w, licentieTekst)
 	})
+	// de handleiding als pagina, in de taal van de knop in de kopbalk
+	mux.HandleFunc("/handleiding", handleidingHandler(func() (string, string) {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return e.cfg.Taal, e.cfg.Thema
+	}, false))
 	// skeds: afspraken met stations, bewaard in skeds.json naast config.json
 	mux.HandleFunc("/api/skeds", func(w http.ResponseWriter, r *http.Request) {
 		pad := filepath.Join(appDir(), "skeds.json")

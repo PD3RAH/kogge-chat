@@ -75,7 +75,7 @@ audio. Plus d'audio ne donne pas plus de puissance ; cela élargit le signal et 
 
 | Zone | Contenu |
 |---|---|
-| En-tête | indicatif, fréquence, profil actif ; horloge, voyant RX/TX, **Demo**, **Log**, **Settings**, plein écran, jour/nuit. Dessous : la radio, l'état CAT et la liaison |
+| En-tête | indicatif, fréquence, profil actif ; horloge, voyant RX/TX, **Demo**, **Log**, **Settings**, **Manual**, plein écran, jour/nuit. Dessous : la radio, l'état CAT et la liaison |
 | Barre des bandes | bandes 160 m à 23 cm, mode, saisie en kHz, pas d'accord ; large/moyen/étroit |
 | Cascade | le spectre audio avec la courbe au-dessus. Bande orange = où vous lancez appel ; fanion jaune avec indicatif et report = une station entendue. Pendant l'émission, la cascade trace une ligne sombre avec une marque rouge là où vous émettez. **Clear** (à côté de Contrast) vide la cascade |
 | The path | report par message reçu, en barres |

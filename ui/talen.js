@@ -555,6 +555,8 @@ const TALEN = {
     "KOGGE is en blijft vrij: geen licentiesleutel, geen proefperiode, niets achter een betaalmuur. Er lopen wel kosten mee: het domein, de hosting en de bandbreedte voor de downloads, de kaart en de updates. Wil je daaraan meebetalen, dan kan dat via": "KOGGE is and stays free: no licence key, no trial period, nothing behind a paywall. It does have costs: the domain, the hosting and the bandwidth for the downloads, the map and the updates. If you would like to chip in, you can do so via",
     ", of met het hartje rechtsboven. Een kop koffie is genoeg, en niets is net zo goed: er zit geen enkele functie achter.": ", or with the heart at the top right. A cup of coffee is plenty, and nothing is just as fine: nothing is unlocked by it.",
     "Uitleg": "Help",
+    "Handleiding": "Manual",
+    "De handleiding openen, in de gekozen taal": "Open the manual in the chosen language",
     "goed": "good",
     "fout": "bad",
     "Niets klaargezet. Met de postbus laat je een bericht achter voor een station dat nu niet in de lucht is; het programma levert het zelf af zodra het die roepnaam hoort.": "Nothing queued. With the mailbox you leave a message for a station that is not on the air now; the program delivers it by itself as soon as it hears that call sign.",
@@ -1209,6 +1211,8 @@ const TALEN = {
     "KOGGE is en blijft vrij: geen licentiesleutel, geen proefperiode, niets achter een betaalmuur. Er lopen wel kosten mee: het domein, de hosting en de bandbreedte voor de downloads, de kaart en de updates. Wil je daaraan meebetalen, dan kan dat via": "KOGGE ist und bleibt frei: kein Lizenzschlüssel, keine Testphase, nichts hinter einer Bezahlschranke. Es gibt aber Kosten: die Domain, das Hosting und die Bandbreite für Downloads, Karte und Updates. Wer sich beteiligen möchte, kann das über",
     ", of met het hartje rechtsboven. Een kop koffie is genoeg, en niets is net zo goed: er zit geen enkele functie achter.": ", oder mit dem Herz oben rechts. Eine Tasse Kaffee genügt, und nichts ist genauso gut: Es wird nichts freigeschaltet.",
     "Uitleg": "Hilfe",
+    "Handleiding": "Anleitung",
+    "De handleiding openen, in de gekozen taal": "Die Anleitung in der gewählten Sprache öffnen",
     "goed": "gut",
     "fout": "fehlerhaft",
     "Niets klaargezet. Met de postbus laat je een bericht achter voor een station dat nu niet in de lucht is; het programma levert het zelf af zodra het die roepnaam hoort.": "Nichts vorbereitet. Mit dem Postfach hinterlässt du eine Nachricht für eine Station, die gerade nicht in der Luft ist; das Programm stellt sie selbst zu, sobald es dieses Rufzeichen hört.",
@@ -1391,6 +1395,9 @@ function zetTaal(code) {
   vertaalBoom(document.body);
   // De Uitleg staat er in drie talen in, als losse blokken: toon de goede.
   for (const b of document.querySelectorAll("[data-uitleg]")) b.hidden = b.dataset.uitleg !== code;
+  // de knop Handleiding opent de handleiding in dezelfde taal
+  const h = document.getElementById("btnHandleiding");
+  if (h) h.href = "/handleiding?taal=" + code;
   _bezig = false;
   try { localStorage.setItem("koggeTaal", code); } catch (e) { }
 }

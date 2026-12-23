@@ -74,7 +74,7 @@ audioniveau. Meer audio is niet meer vermogen; het maakt je signaal breder en sl
 
 | Deel | Wat je ziet |
 |---|---|
-| Bovenbalk | roepnaam, frequentie, actief profiel; klok, RX/ZENDEN-lamp, **Demo**, **Logboek**, **Instellingen**, volledig scherm, dag/nacht. Daaronder: de set, de CAT-status en de verbinding |
+| Bovenbalk | roepnaam, frequentie, actief profiel; klok, RX/ZENDEN-lamp, **Demo**, **Logboek**, **Instellingen**, **Handleiding**, volledig scherm, dag/nacht. Daaronder: de set, de CAT-status en de verbinding |
 | Bandbalk | banden 160 m tot 23 cm, mode, kHz-invoer, afstemstap; breed/midden/smal |
 | Waterval | het audiospectrum met de spectrumcurve erboven. Oranje band = waar jij CQ roept; gele wimpel met roepnaam en rapport = een gehoord station. Tijdens het zenden tekent de waterval een donkere regel met een rode markering waar jij in de lucht bent. **Wissen** (naast Contrast) maakt de waterval leeg |
 | Het pad | rapport per ontvangen bericht, als staafjes |

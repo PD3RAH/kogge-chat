@@ -76,7 +76,7 @@ schlechter lesbar.
 
 | Bereich | Inhalt |
 |---|---|
-| Kopfzeile | Rufzeichen, Frequenz, aktives Profil; Uhr, RX/TX-Lampe, **Demo**, **Logbuch**, **Einstellungen**, Vollbild, Tag/Nacht. Darunter: Gerät, CAT-Status und Verbindung |
+| Kopfzeile | Rufzeichen, Frequenz, aktives Profil; Uhr, RX/TX-Lampe, **Demo**, **Logbuch**, **Einstellungen**, **Anleitung**, Vollbild, Tag/Nacht. Darunter: Gerät, CAT-Status und Verbindung |
 | Bandleiste | Bänder 160 m bis 23 cm, Betriebsart, kHz-Eingabe, Abstimmschritt; breit/mittel/schmal |
 | Wasserfall | das Audiospektrum mit der Spektrumkurve darüber. Orange Band = wo du CQ rufst; gelber Wimpel mit Rufzeichen und Rapport = eine gehörte Station. Beim Senden zeichnet der Wasserfall eine dunkle Zeile mit einer roten Markierung, wo du sendest. **Löschen** (neben Kontrast) leert den Wasserfall |
 | Der Pfad | Rapport pro empfangener Nachricht, als Balken |

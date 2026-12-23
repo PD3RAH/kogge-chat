@@ -74,7 +74,7 @@ correcto. Más audio no es más potencia; ensancha la señal y la hace menos leg
 
 | Zona | Contenido |
 |---|---|
-| Cabecera | indicativo, frecuencia, perfil activo; reloj, luz RX/TX, **Demo**, **Log**, **Settings**, pantalla completa, día/noche. Debajo: la radio, el estado CAT y el enlace |
+| Cabecera | indicativo, frecuencia, perfil activo; reloj, luz RX/TX, **Demo**, **Log**, **Settings**, **Manual**, pantalla completa, día/noche. Debajo: la radio, el estado CAT y el enlace |
 | Barra de bandas | bandas de 160 m a 23 cm, modo, entrada en kHz, paso de sintonía; ancho/medio/estrecho |
 | Cascada | el espectro de audio con la curva encima. Banda naranja = donde usted llama CQ; banderín amarillo con indicativo y reporte = una estación oída. Mientras transmite, la cascada dibuja una línea oscura con una marca roja donde usted está en el aire. **Clear** (junto a Contrast) vacía la cascada |
 | The path | reporte por mensaje recibido, en barras |

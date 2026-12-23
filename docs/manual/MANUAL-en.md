@@ -73,7 +73,7 @@ not mean more power; it makes your signal wider and harder to read.
 
 | Area | What it shows |
 |---|---|
-| Header | call sign, frequency, active profile; clock, RX/TX lamp, **Demo**, **Log**, **Settings**, full screen, day/night. Below: the radio, CAT status and connection status |
+| Header | call sign, frequency, active profile; clock, RX/TX lamp, **Demo**, **Log**, **Settings**, **Manual**, full screen, day/night. Below: the radio, CAT status and connection status |
 | Band bar | bands 160 m to 23 cm, mode, kHz entry, tuning step; wide/medium/narrow |
 | Waterfall | 0–3000 Hz with spectrum above. Orange band = where you call CQ; a yellow pennant with call sign and report = a station that was heard. While you transmit, the waterfall draws a dark line with a red mark where you are on the air. **Clear** (next to Contrast) empties the waterfall |
 | The path | report per received message, as small bars |

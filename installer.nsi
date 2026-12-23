@@ -85,11 +85,11 @@ LangString TxtToonHandleiding ${LANG_GERMAN}  "Anleitung anzeigen"
 LangString TxtToonHandleiding ${LANG_FRENCH}  "Afficher le mode d'emploi"
 LangString TxtToonHandleiding ${LANG_SPANISH} "Mostrar el manual"
 
-LangString TxtHandleidingBestand ${LANG_ENGLISH} "manual\MANUAL-en.md"
-LangString TxtHandleidingBestand ${LANG_DUTCH}   "manual\MANUAL-nl.md"
-LangString TxtHandleidingBestand ${LANG_GERMAN}  "manual\MANUAL-de.md"
-LangString TxtHandleidingBestand ${LANG_FRENCH}  "manual\MANUAL-fr.md"
-LangString TxtHandleidingBestand ${LANG_SPANISH} "manual\MANUAL-es.md"
+LangString TxtHandleidingTaal ${LANG_ENGLISH} "en"
+LangString TxtHandleidingTaal ${LANG_DUTCH}   "nl"
+LangString TxtHandleidingTaal ${LANG_GERMAN}  "de"
+LangString TxtHandleidingTaal ${LANG_FRENCH}  "fr"
+LangString TxtHandleidingTaal ${LANG_SPANISH} "es"
 
 LangString TxtHandleiding ${LANG_ENGLISH} "Manual"
 LangString TxtHandleiding ${LANG_DUTCH}   "Handleiding"
@@ -108,7 +108,7 @@ Function .onInit
 FunctionEnd
 
 Function ToonHandleiding
-  Exec 'notepad.exe "$INSTDIR\$(TxtHandleidingBestand)"'
+  Exec '"$INSTDIR\KOGGEChat.exe" -handleiding $(TxtHandleidingTaal)'
 FunctionEnd
 
 Function un.onInit
@@ -134,7 +134,7 @@ Section "KOGGE Chat" SecMain
   CreateDirectory "$SMPROGRAMS\KOGGE Chat"
   Delete "$SMPROGRAMS\KOGGE Chat\*.lnk"
   CreateShortcut "$SMPROGRAMS\KOGGE Chat\KOGGE Chat.lnk" "$INSTDIR\KOGGEChat.exe" "" "$INSTDIR\kogge.ico"
-  CreateShortcut "$SMPROGRAMS\KOGGE Chat\$(TxtHandleiding).lnk" "notepad.exe" '"$INSTDIR\$(TxtHandleidingBestand)"'
+  CreateShortcut "$SMPROGRAMS\KOGGE Chat\$(TxtHandleiding).lnk" "$INSTDIR\KOGGEChat.exe" "-handleiding $(TxtHandleidingTaal)" "$INSTDIR\kogge.ico"
   CreateShortcut "$SMPROGRAMS\KOGGE Chat\$(TxtVerwijder).lnk" "$INSTDIR\Verwijderen.exe"
   CreateShortcut "$DESKTOP\KOGGE Chat.lnk" "$INSTDIR\KOGGEChat.exe" "" "$INSTDIR\kogge.ico"
   WriteRegStr HKLM "Software\KOGGEChat" "InstallDir" "$INSTDIR"
