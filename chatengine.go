@@ -181,7 +181,7 @@ func (c *ChatEngine) onEvent(ev modem.ChatEvent) {
 			c.markeerAfgeleverd(c.outSeq)
 			// de postbus wacht hierop: nu pas weet hij dat het bericht er is
 			if c.eng != nil && c.eng.post != nil && strings.HasSuffix(ev.Text, " afgeleverd") {
-				go c.eng.post.Afgeleverd()
+				go c.eng.post.Afgeleverd(c.outSeq)
 			}
 		} else if ev.Kind == "progress" {
 			m["id"] = c.outSeq
@@ -702,19 +702,28 @@ func (c *ChatEngine) Disconnect() {
 }
 
 func (c *ChatEngine) SendText(s string) error {
+	_, err := c.SendTextSeq(s)
+	return err
+}
+
+// SendTextSeq verstuurt een tekst en geeft het volgnummer terug waaronder
+// hij straks als afgeleverd gemeld wordt. De postbus gebruikt dat, zodat een
+// ander bericht dat intussen aankomt nooit voor het postbusbericht wordt
+// aangezien (review 23-12-2026).
+func (c *ChatEngine) SendTextSeq(s string) (int, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.link == nil {
-		return errNoChat
+		return 0, errNoChat
 	}
 	if err := c.link.SendText(s); err != nil {
-		return err
+		return 0, err
 	}
 	c.link.Kick(c.now())
 	c.outSeq++
 	c.bewaarEnZend(map[string]any{"mine": true, "id": c.outSeq,
 		"kind": "text", "text": s, "utc": time.Now().UTC().Format("15:04")})
-	return nil
+	return c.outSeq, nil
 }
 
 func (c *ChatEngine) Proefuitzending(tekst string, herhaal, niveau int, metID bool) error {

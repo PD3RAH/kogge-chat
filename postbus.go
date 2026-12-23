@@ -52,6 +52,7 @@ type Postbus struct {
 	nr      int
 	bezig   *PostItem
 	gezet   bool      // het bericht is al klaargezet op de verbinding
+	seq     int       // volgnummer van dat bericht in de chat (zie Afgeleverd)
 	sinds   time.Time // wanneer de poging begon
 	stop    chan struct{}
 	laatste string
@@ -199,10 +200,10 @@ func (p *Postbus) Halt() {
 
 // Afgeleverd wordt door de chatmotor aangeroepen zodra het tegenstation de
 // ontvangst van ons bericht bevestigd heeft.
-func (p *Postbus) Afgeleverd() {
+func (p *Postbus) Afgeleverd(seq int) {
 	p.mu.Lock()
 	it := p.bezig
-	if it == nil || !p.gezet {
+	if it == nil || !p.gezet || seq != p.seq {
 		p.mu.Unlock()
 		return
 	}
@@ -258,7 +259,13 @@ func (p *Postbus) beurt() {
 			}
 			p.gezet = true
 			p.mu.Unlock()
-			if err := e.chat.SendText(bezig.Tekst); err != nil {
+			seq, err := e.chat.SendTextSeq(bezig.Tekst)
+			if err == nil {
+				p.mu.Lock()
+				p.seq = seq
+				p.mu.Unlock()
+			}
+			if err != nil {
 				p.mu.Lock()
 				if p.bezig == bezig {
 					p.gezet = false
