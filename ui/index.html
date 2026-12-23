@@ -689,6 +689,7 @@
          niet, en dan krijg je een mengelmoes. Komt de Engelse en Duitse tekst
          erbij, dan gaat de vlag eraf. -->
     <div class="sbody hidden" id="s-uitleg" data-noi18n>
+      <div data-uitleg="nl">
       <p class="wintro">Het korte verhaal, voor naast de set. De uitgebreide uitleg, de
         specificatie en de veelgestelde vragen staan op
         <b>koggemode.org</b>.</p>
@@ -696,7 +697,7 @@
       <h3 class="uith">In vijf stappen in de lucht</h3>
       <ol class="uitleg">
         <li><b>Station</b> — vul je roepnaam en je locator in. Zonder die twee gaat er niets weg.</li>
-        <li><b>Transceiver</b> — kies je set uit de lijst, of laat het veld op "geen" staan en stem
+        <li><b>Transceiver</b> — kies je set uit de lijst, of laat het veld op "Geen CAT" staan en stem
           met de hand af. Staat je set er niet bij, neem dan de Hamlib-ingang.</li>
         <li><b>Audio</b> — kies de geluidskaart van je set, aan beide kanten. Druk daarna op
           <b>Instellen</b> bij ALC: het programma zendt een draaggolf en zoekt zelf het goede
@@ -775,6 +776,182 @@
         <a href="https://www.paypal.com/paypalme/dutchdiver" target="_blank" rel="noopener">PayPal</a>,
         of met het hartje rechtsboven.
         Een kop koffie is genoeg, en niets is net zo goed: er zit geen enkele functie achter.</p>
+    
+      </div>
+      <div data-uitleg="en" hidden>
+      <p class="wintro">The short version, to keep next to the radio. The full explanation, the
+        specification and the FAQ are on <b>koggemode.org</b>.</p>
+
+      <h3 class="uith">On the air in five steps</h3>
+      <ol class="uitleg">
+        <li><b>Station</b> — enter your call sign and your locator. Without those two nothing is sent.</li>
+        <li><b>Radio</b> — pick your radio from the list, or leave it on "No CAT" and tune by
+          hand. If your radio isn't listed, use the Hamlib option.</li>
+        <li><b>Audio</b> — choose your radio's sound card, on both sides. Then press
+          <b>Set up</b> next to ALC: the program transmits a carrier and finds the right
+          drive level by itself.</li>
+        <li><b>Band</b> — pick a band at the bottom. The program tunes to the agreed
+          frequency; you can change the list under Bands.</li>
+        <li><b>Calling</b> — press <b>CQ</b>, or click a station you hear in the Stations list
+          to connect to it.</li>
+      </ol>
+
+      <h3 class="uith">Having a conversation</h3>
+      <p class="note">Click a quiet spot in the waterfall: that's where you call CQ. When you hear
+        someone, they appear in the list on the right with their report; one click on that line and
+        the program connects. Then just type, Enter sends. The row of buttons below the input field
+        puts a ready-made sentence in place that you can still edit.</p>
+      <p class="note">You don't have to watch the clock: KOGGE has no time slots. You transmit
+        when you have something to say. The program first listens whether the channel is free.</p>
+
+      <h3 class="uith">Keys</h3>
+      <table class="uittbl">
+        <tr><td>F1 · Alt+1</td><td>Call CQ</td></tr>
+        <tr><td>F2 · Alt+2</td><td>Connect to the station entered</td></tr>
+        <tr><td>F3 to F8 · Alt+3 to Alt+8</td><td>Your own sentences (set them under Keys)</td></tr>
+        <tr><td>F9 · Alt+9</td><td>Send</td></tr>
+        <tr><td>F10 · Alt+0</td><td>Stop transmitting</td></tr>
+        <tr><td>Enter</td><td>Send · Shift+Enter is a new line</td></tr>
+      </table>
+      <p class="note">This window is an Edge or Chrome window, and a browser keeps a few
+        function keys for itself: F1 opens its help, F6 moves the focus. If an F key doesn't
+        work, use Alt with the number instead. Clicking the button always works.</p>
+
+      <h3 class="uith">If it doesn't work</h3>
+      <table class="uittbl">
+        <tr><td>No stations visible</td><td>Probably nobody is on the air; KOGGE is new. Check the
+          map on koggemode.org to see who was on recently, and try the agreed activity hour. Want to
+          try the program itself first? Turn on demo mode.</td></tr>
+        <tr><td>The radio doesn't transmit</td><td>Check the CAT port and the speed under
+          Radio. With <b>Free the port…</b> you close another program that is still holding
+          the port.</td></tr>
+        <tr><td>Reports stay low</td><td>Check that the ALC isn't kicking in. Power should be set
+          with RF PWR, not with the audio level — more audio makes your signal wider and actually
+          harder to read.</td></tr>
+        <tr><td>Blocks don't get through</td><td>The program handles that itself: it drops back to
+          a slower level. If it keeps failing, choose a narrower profile under Other.</td></tr>
+      </table>
+
+      <h3 class="uith">Leaving a message: the mailbox</h3>
+      <ol class="uitleg">
+        <li>Press <b>Mailbox…</b> — the button is at the bottom right of the <i>Queued</i> box,
+          and also next to the input field.</li>
+        <li>Enter the call sign under <b>To</b> and what you want to say under <b>Message</b>.</li>
+        <li>Press <b>Put in the mailbox</b>. It appears in the list below with its status.</li>
+        <li>Leave the program running. As soon as it hears that call sign, it connects by itself,
+          sends the message and disconnects again — even when you're not there.</li>
+      </ol>
+      <p class="note">Note the word <b>hears</b>: the program has to pick the station off the air
+        itself. So stay on the band where you expect them. If they never come by, nothing
+        happens — there is no relay station that passes the message on for you. A message stays
+        for a week and is tried at most twenty times.</p>
+
+      <h3 class="uith">More while you're away</h3>
+      <p class="note"><b>Beacon</b> — every few minutes one short CQ across a set of bands, so
+        others know you're there. <br><b>Test…</b> — a transmission without another station, to
+        check your own transmit side through an online receiver.</p>
+
+      <h3 class="uith">Where your files are</h3>
+      <p class="note">Settings, log and mailbox are in your own user folder, in
+        <code>%APPDATA%\KOGGEChat</code>. The program needs no administrator rights and
+        writes nowhere else. Moving to another PC? Take that folder with you.</p>
+
+      <h3 class="uith">A contribution</h3>
+      <p class="note">KOGGE is and stays free: no licence key, no trial period, nothing behind a
+        paywall. It does have costs: the domain, the hosting and the bandwidth for the
+        downloads, the map and the updates. If you'd like to chip in, you can do so via
+        <a href="https://www.paypal.com/paypalme/dutchdiver" target="_blank" rel="noopener">PayPal</a>,
+        or with the heart at the top right.
+        A cup of coffee is plenty, and nothing is just as fine: nothing is unlocked by it.</p>
+      </div>
+      <div data-uitleg="de" hidden>
+      <p class="wintro">Die Kurzfassung, für neben dem Funkgerät. Die ausführliche Anleitung, die
+        Spezifikation und die häufigen Fragen stehen auf <b>koggemode.org</b>.</p>
+
+      <h3 class="uith">In fünf Schritten QRV</h3>
+      <ol class="uitleg">
+        <li><b>Station</b> — Rufzeichen und Locator eintragen. Ohne diese beiden wird nichts gesendet.</li>
+        <li><b>Funkgerät</b> — dein Gerät aus der Liste wählen, oder auf „Kein CAT“ lassen und von
+          Hand abstimmen. Steht dein Gerät nicht dabei, nimm den Hamlib-Eintrag.</li>
+        <li><b>Audio</b> — die Soundkarte deines Funkgeräts wählen, auf beiden Seiten. Danach bei
+          ALC auf <b>Einstellen</b> drücken: das Programm sendet einen Träger und findet den
+          richtigen Pegel selbst.</li>
+        <li><b>Band</b> — unten ein Band wählen. Das Programm stimmt auf die vereinbarte
+          Frequenz ab; die Liste lässt sich unter Bänder anpassen.</li>
+        <li><b>Rufen</b> — auf <b>CQ</b> drücken, oder in der Liste Stationen auf eine Station
+          klicken, die du hörst, um eine Verbindung aufzubauen.</li>
+      </ol>
+
+      <h3 class="uith">Ein Gespräch führen</h3>
+      <p class="note">Klick im Wasserfall auf eine ruhige Stelle: dort rufst du CQ. Hörst du
+        jemanden, erscheint er rechts in der Liste mit seinem Rapport; ein Klick auf die Zeile und
+        das Programm verbindet. Danach einfach tippen, Enter sendet. Die Tastenreihe unter dem
+        Eingabefeld setzt einen fertigen Satz ein, den du noch ändern kannst.</p>
+      <p class="note">Du musst nicht auf die Uhr achten: KOGGE kennt keine Zeitfenster. Du sendest,
+        wenn du etwas zu sagen hast. Das Programm hört vorher, ob der Kanal frei ist.</p>
+
+      <h3 class="uith">Tasten</h3>
+      <table class="uittbl">
+        <tr><td>F1 · Alt+1</td><td>CQ rufen</td></tr>
+        <tr><td>F2 · Alt+2</td><td>Mit der eingetragenen Station verbinden</td></tr>
+        <tr><td>F3 bis F8 · Alt+3 bis Alt+8</td><td>Deine eigenen Sätze (einzustellen unter Tasten)</td></tr>
+        <tr><td>F9 · Alt+9</td><td>Senden</td></tr>
+        <tr><td>F10 · Alt+0</td><td>Senden stoppen</td></tr>
+        <tr><td>Enter</td><td>Senden · Umschalt+Enter ist eine neue Zeile</td></tr>
+      </table>
+      <p class="note">Dieses Fenster ist ein Edge- oder Chrome-Fenster, und ein Browser behält
+        ein paar Funktionstasten für sich: F1 öffnet dort die Hilfe, F6 springt mit dem Fokus.
+        Funktioniert eine F-Taste nicht, nimm Alt mit der Ziffer daneben. Ein Klick auf die
+        Schaltfläche funktioniert immer.</p>
+
+      <h3 class="uith">Wenn es nicht klappt</h3>
+      <table class="uittbl">
+        <tr><td>Keine Stationen zu sehen</td><td>Wahrscheinlich ist niemand QRV; KOGGE ist neu.
+          Schau auf der Karte auf koggemode.org, wer kürzlich aktiv war, und probier die vereinbarte
+          Aktivitätsstunde. Willst du erst das Programm selbst ausprobieren: schalte den Demo-Modus ein.</td></tr>
+        <tr><td>Das Funkgerät geht nicht auf Sendung</td><td>Prüfe den CAT-Port und die
+          Geschwindigkeit unter Funkgerät. Mit <b>Port freigeben…</b> schließt du ein anderes
+          Programm, das den Port noch festhält.</td></tr>
+        <tr><td>Rapporte bleiben niedrig</td><td>Schau, ob die ALC zupackt. Die Leistung wird mit
+          RF PWR eingestellt, nicht mit dem Audiopegel — mehr Audio macht dein Signal breiter und
+          gerade schlechter lesbar.</td></tr>
+        <tr><td>Blöcke kommen nicht an</td><td>Das regelt das Programm selbst: es geht auf eine
+          langsamere Stufe zurück. Klappt es weiterhin nicht, wähle unter Sonstiges ein schmaleres
+          Profil.</td></tr>
+      </table>
+
+      <h3 class="uith">Eine Nachricht hinterlassen: das Postfach</h3>
+      <ol class="uitleg">
+        <li>Drück auf <b>Postfach…</b> — die Schaltfläche ist unten rechts im Feld <i>Bereit</i>,
+          und auch neben dem Eingabefeld.</li>
+        <li>Trag bei <b>Für</b> das Rufzeichen ein und bei <b>Nachricht</b>, was du loswerden willst.</li>
+        <li>Drück auf <b>Ins Postfach legen</b>. Sie erscheint in der Liste darunter mit ihrem Stand.</li>
+        <li>Lass das Programm laufen. Sobald es dieses Rufzeichen hört, verbindet es selbst, sendet
+          die Nachricht und trennt wieder — auch wenn du nicht dabei bist.</li>
+      </ol>
+      <p class="note">Achte auf das Wort <b>hört</b>: das Programm muss die Station selbst aus der
+        Luft holen. Bleib also auf dem Band, wo du sie erwartest. Kommt sie nie vorbei, passiert
+        nichts — es gibt keine Zwischenstation, die die Nachricht für dich weitergibt. Eine
+        Nachricht bleibt eine Woche stehen und wird höchstens zwanzigmal versucht.</p>
+
+      <h3 class="uith">Weiter, auch wenn du nicht dabei bist</h3>
+      <p class="note"><b>Bake</b> — alle paar Minuten ein kurzes CQ über eine Reihe von Bändern,
+        damit andere wissen, dass du da bist. <br><b>Probe…</b> — eine Aussendung ohne
+        Gegenstation, um deine eigene Sendeseite über einen Online-Empfänger zu prüfen.</p>
+
+      <h3 class="uith">Wo deine Daten liegen</h3>
+      <p class="note">Einstellungen, Logbuch und Postfach liegen in deinem eigenen Benutzerordner,
+        in <code>%APPDATA%\KOGGEChat</code>. Das Programm braucht keine Administratorrechte und
+        schreibt nirgendwo anders hin. Ziehst du auf einen anderen PC um, nimm diesen Ordner mit.</p>
+
+      <h3 class="uith">Ein Beitrag</h3>
+      <p class="note">KOGGE ist und bleibt frei: kein Lizenzschlüssel, keine Testphase, nichts hinter
+        einer Bezahlschranke. Es gibt aber Kosten: die Domain, das Hosting und die Bandbreite für
+        die Downloads, die Karte und die Updates. Wer dazu beitragen möchte, kann das über
+        <a href="https://www.paypal.com/paypalme/dutchdiver" target="_blank" rel="noopener">PayPal</a>
+        tun, oder mit dem Herz oben rechts.
+        Eine Tasse Kaffee reicht völlig, und nichts ist genauso gut: es hängt keine einzige Funktion daran.</p>
+      </div>
     </div>
     <div class="sbody hidden" id="s-zeg">
       <p class="wintro">Werkt er iets niet, mis je iets, of heb je een idee? Schrijf het hier op.

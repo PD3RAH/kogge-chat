@@ -1389,6 +1389,8 @@ function zetTaal(code) {
   document.documentElement.lang = code;
   _bezig = true;
   vertaalBoom(document.body);
+  // De Uitleg staat er in drie talen in, als losse blokken: toon de goede.
+  for (const b of document.querySelectorAll("[data-uitleg]")) b.hidden = b.dataset.uitleg !== code;
   _bezig = false;
   try { localStorage.setItem("koggeTaal", code); } catch (e) { }
 }

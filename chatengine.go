@@ -169,6 +169,7 @@ func (c *ChatEngine) onEvent(ev modem.ChatEvent) {
 		// niemand die het bevestigt, dus daar is "klaar" het eindpunt
 		if strings.HasSuffix(ev.Text, " afgeleverd") || ev.Text == "testuitzending klaar" {
 			m["done"] = c.outSeq
+			c.markeerAfgeleverd(c.outSeq)
 			// de postbus wacht hierop: nu pas weet hij dat het bericht er is
 			if c.eng != nil && c.eng.post != nil && strings.HasSuffix(ev.Text, " afgeleverd") {
 				go c.eng.post.Afgeleverd()
@@ -195,6 +196,28 @@ func (c *ChatEngine) bewaarMsg(m map[string]any) {
 func (c *ChatEngine) bewaarEnZend(m map[string]any) {
 	c.bewaarMsg(m)
 	c.eng.hub.Broadcast("chatmsg", m)
+}
+
+// markeerAfgeleverd onthoudt bij een bewaard eigen bericht dat het is
+// afgeleverd (of, bij een proef, uitgezonden), zodat het venster na herladen
+// of een taalwissel niet weer "verzenden…" toont.
+func (c *ChatEngine) markeerAfgeleverd(id int) {
+	c.msgMu.Lock()
+	defer c.msgMu.Unlock()
+	for i := len(c.msgs) - 1; i >= 0; i-- {
+		m := c.msgs[i]
+		if mine, _ := m["mine"].(bool); mine {
+			if v, _ := m["id"].(int); v == id {
+				kopie := make(map[string]any, len(m)+1)
+				for k, w := range m {
+					kopie[k] = w
+				}
+				kopie["klaar"] = true
+				c.msgs[i] = kopie
+				return
+			}
+		}
+	}
 }
 
 // Msgs geeft wat er van het gesprek bewaard is.

@@ -1,10 +1,10 @@
 # KOGGE Chat — handleiding (bèta)
 
-KOGGE Chat 3.4 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Andere talen: [English](MANUAL-en.md) · [Deutsch](MANUAL-de.md) · [Français](MANUAL-fr.md) · [Español](MANUAL-es.md)
 
-De taal van het programma kies je onder *Instellingen → Weergave → Taal* (Nederlands, English, Deutsch).
+De taal van het programma kies je rechtsboven in de kopbalk (NL · EN · DE), of onder *Instellingen → Weergave → Taal*.
 
 ## 1. Wat het is
 
@@ -38,7 +38,7 @@ Het is geen FT8, PSK31 of VARA.
 Een korte wizard vraagt om:
 
 1. **Station** — roepnaam en locator. Zonder die twee gaat er niets de lucht in.
-2. **Transceiver** — kies je model, of *geen* en stem met de hand af. Staat je set er niet bij?
+2. **Transceiver** — kies je model, of *Geen CAT* en stem met de hand af. Staat je set er niet bij?
    Gebruik Hamlib (rigctld), zie hoofdstuk 9.
 3. **Audio** — de geluidskaart van de set, ingang en uitgang (vaak *USB Audio CODEC*).
 
