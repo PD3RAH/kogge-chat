@@ -18,7 +18,7 @@ type controleUit struct {
 	gespeeld  int
 }
 
-func (c *controleUit) Rate() int { return 48000 }
+func (c *controleUit) Rate() int          { return 48000 }
 func (c *controleUit) Check(string) error { return c.checkFout }
 func (c *controleUit) Play(string, []float64, <-chan struct{}) error {
 	c.gespeeld++

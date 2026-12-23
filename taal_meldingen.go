@@ -196,6 +196,7 @@ var foutSjablonen = [][3]string{
 	{"onverwacht CI-V-antwoord", "unexpected CI-V reply", "unerwartete CI-V-Antwort"},
 	{"onverwacht antwoord op RF PWR", "unexpected reply to RF PWR", "unerwartete Antwort auf RF PWR"},
 	{"onverwacht meterantwoord", "unexpected meter reply", "unerwartete Messwert-Antwort"},
+	{"meteruitvraag gestopt", "meter reading stopped", "Messwertabfrage abgebrochen"},
 	{"onverwachte bestandsnaam voor de installer", "unexpected file name for the installer", "unerwarteter Dateiname für das Installationsprogramm"},
 	{"set kent deze opdracht niet", "the radio does not know this command", "das Gerät kennt diesen Befehl nicht"},
 	{"time-out CI-V", "CI-V time-out", "CI-V-Zeitüberschreitung"},

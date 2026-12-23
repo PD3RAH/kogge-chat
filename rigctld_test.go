@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // nepRigctld is een rigctld-nabootsing binnen de test. Hij antwoordt zoals
@@ -26,8 +27,8 @@ type nepRigctld struct {
 	freq     int64
 	mode     string
 	ptt      int
-	geenData bool // zoals een set zonder datamode
-	geenALC  bool // zoals een set die die meter niet aanbiedt
+	geenData bool   // zoals een set zonder datamode
+	geenALC  bool   // zoals een set die die meter niet aanbiedt
 	raarPTT  string // als gezet: dit antwoord op T in plaats van RPRT 0
 	stilBij  string // als gezet: op deze opdracht niet antwoorden
 	gezien   []string
@@ -311,5 +312,37 @@ func TestRigctldNaTimeoutSchoneVerbinding(t *testing.T) {
 	f, err := r.GetFreq()
 	if err != nil || f != 14083000 {
 		t.Fatalf("na de time-out: frequentie %d, fout %v", f, err)
+	}
+}
+
+// Een set die tijdens zenden niet antwoordt, houdt de lijn niet vijf
+// time-outs lang bezet; en wacht er een PTT-opdracht, dan stopt de rij meteen.
+func TestRigctldMeterRijStoptVoorPTT(t *testing.T) {
+	n := startNepRigctld(t)
+	r, err := openRigctld("127.0.0.1", n.poort())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	n.mu.Lock()
+	n.stilBij = "l RFPOWER_METER"
+	n.mu.Unlock()
+	begin := time.Now()
+	r.MeterSet(true)
+	if d := time.Since(begin); d > 3*time.Second {
+		t.Fatalf("meterrij duurde %v; na de eerste time-out moet hij stoppen", d)
+	}
+	n.mu.Lock()
+	n.stilBij = ""
+	n.gezien = nil
+	n.mu.Unlock()
+	r.zetAfbreken(func() bool { return true })
+	r.MeterSet(true)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	for _, c := range n.gezien {
+		if strings.HasPrefix(c, "l ") && c != "l STRENGTH" {
+			t.Fatalf("meter %q gevraagd terwijl een PTT-opdracht wacht", c)
+		}
 	}
 }

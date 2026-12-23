@@ -38,7 +38,11 @@ type rigctldRig struct {
 	// sommige sets kennen een datamode, andere niet; na één weigering
 	// wordt er niet meer om gevraagd
 	geenData bool
+	// afbreken: zegt of er een PTT-opdracht wacht (zie RigCtl.zetAfbreken)
+	afbreken func() bool
 }
+
+func (r *rigctldRig) zetAfbreken(f func() bool) { r.afbreken = f }
 
 const rigctldWacht = 2 * time.Second
 
@@ -228,19 +232,33 @@ func (r *rigctldRig) MeterSet(tx bool) (Meters, error) {
 		}
 		return m, nil
 	}
-	if v, err := r.waarde("l RFPOWER_METER"); err == nil {
+	// Vijf vragen van elk tot 2 s: wacht er een PTT-opdracht, of antwoordt
+	// rigctld niet meer, dan de rest overslaan (review 23-12-2026).
+	gestopt := false
+	meet := func(cmd string) (float64, error) {
+		if gestopt || (r.afbreken != nil && r.afbreken()) {
+			gestopt = true
+			return 0, errMeterGestopt
+		}
+		v, err := r.waarde(cmd)
+		if err != nil && !strings.Contains(err.Error(), "meldt fout") {
+			gestopt = true // geen of een onbegrijpelijk antwoord
+		}
+		return v, err
+	}
+	if v, err := meet("l RFPOWER_METER"); err == nil {
 		m.PO, m.OK = v*100, true // 0..1
 	}
-	if v, err := r.waarde("l SWR"); err == nil {
+	if v, err := meet("l SWR"); err == nil {
 		m.SWR, m.OK = v, true
 	}
-	if v, err := r.waarde("l ALC"); err == nil {
-		m.ALC, m.OK = v*100, true // 0..1
+	if v, err := meet("l ALC"); err == nil {
+		m.ALC, m.ALCOK, m.OK = v*100, true, true // 0..1
 	}
-	if v, err := r.waarde("l ID_METER"); err == nil {
+	if v, err := meet("l ID_METER"); err == nil {
 		m.Id, m.OK = v, true
 	}
-	if v, err := r.waarde("l VD_METER"); err == nil {
+	if v, err := meet("l VD_METER"); err == nil {
 		m.Vd, m.OK = v, true
 	}
 	if m.Id > 0 {

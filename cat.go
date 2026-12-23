@@ -33,6 +33,10 @@ type Rig interface {
 	Close() error
 }
 
+// errMeterGestopt: een meteruitvraag die is overgeslagen omdat een
+// PTT-opdracht voorgaat of de set niet meer antwoordt.
+var errMeterGestopt = errors.New("meteruitvraag gestopt")
+
 // Meters zijn de meterstanden die de transceiver zelf meldt.
 type Meters struct {
 	S     float64 // S-eenheden, 9 = S9; daarboven telt Over door
@@ -44,6 +48,11 @@ type Meters struct {
 	IdMax float64 // bovenkant van de stroommeter van dit model
 	Vd    float64 // voedingsspanning in volt
 	OK    bool
+	// ALCOK: de ALC-meter is deze keer echt gelezen. Een set die de meter
+	// niet geeft, of een vraag die mislukt, laat ALC op nul staan; zonder
+	// deze vlag las de automatische niveauregeling dat als "ALC rustig" en
+	// draaide het zendniveau omhoog (review 23-12-2026).
+	ALCOK bool
 }
 
 // interp zet een rauwe Icom-meterwaarde (0..255) om via een ijktabel.
@@ -94,7 +103,12 @@ func readUntil(p Port, term byte, timeout time.Duration) ([]byte, error) {
 type icomRig struct {
 	p    Port
 	addr byte
+	// afbreken: zegt of er een PTT-opdracht wacht; dan stopt de rij
+	// meteruitvragen tussen twee vragen in (zie RigCtl.zetAfbreken)
+	afbreken func() bool
 }
+
+func (r *icomRig) zetAfbreken(f func() bool) { r.afbreken = f }
 
 const civCtl = 0xE0
 
@@ -271,23 +285,39 @@ func (r *icomRig) MeterSet(tx bool) (Meters, error) {
 	if !tx {
 		return m, nil
 	}
-	if v, err := r.meter(0x11); err == nil {
+	// Tijdens zenden vijf vragen achter elkaar. Wacht er intussen een
+	// PTT-opdracht (vooral: zender los), of antwoordt de set niet meer, dan
+	// de rest overslaan: de PTT gaat voor (review 23-12-2026).
+	gestopt := false
+	meet := func(sub byte) (float64, error) {
+		if gestopt || (r.afbreken != nil && r.afbreken()) {
+			gestopt = true
+			return 0, errMeterGestopt
+		}
+		v, err := r.meter(sub)
+		var w weigering
+		if err != nil && !errors.As(err, &w) {
+			gestopt = true // geen antwoord: niet nog vier time-outs wachten
+		}
+		return v, err
+	}
+	if v, err := meet(0x11); err == nil {
 		m.PO = interp(v, [][2]float64{{0, 0}, {143, 50}, {213, 100}})
 	}
-	if v, err := r.meter(0x12); err == nil {
+	if v, err := meet(0x12); err == nil {
 		m.SWR = interp(v, [][2]float64{{0, 1.0}, {48, 1.5}, {80, 2.0}, {120, 3.0}})
 	}
-	if v, err := r.meter(0x13); err == nil {
-		m.ALC = v / 120 * 100
+	if v, err := meet(0x13); err == nil {
+		m.ALC, m.ALCOK = v/120*100, true
 	}
 	// 0x16 is de stroommeter; 0x14 is de COMP-meter en leest in een
 	// digitale mode altijd nul
 	ijk, idMax := r.idIjk()
 	m.IdMax = idMax
-	if v, err := r.meter(0x16); err == nil {
+	if v, err := meet(0x16); err == nil {
 		m.Id = interp(v, ijk)
 	}
-	if v, err := r.meter(0x15); err == nil {
+	if v, err := meet(0x15); err == nil {
 		m.Vd = interp(v, [][2]float64{{0, 0}, {13, 10}, {241, 16}})
 	}
 	return m, nil
@@ -313,7 +343,7 @@ func (r *icomRig) Meters() (Meters, error) {
 		m.SWR = interp(v, [][2]float64{{0, 1.0}, {48, 1.5}, {80, 2.0}, {120, 3.0}})
 	}
 	if v, err := r.meter(0x13); err == nil { // ALC: 0=min, 120=max
-		m.ALC = v / 120 * 100
+		m.ALC, m.ALCOK = v/120*100, true
 	}
 	// Let op: subcommando 0x14 is de COMP-meter, NIET de stroom. De
 	// stroommeter is 0x16. Stond hier eerst 0x14, en dan leest Id altijd
@@ -434,6 +464,7 @@ func (rc *RigCtl) Open(c Config) error {
 		return err
 	}
 	rc.rig, rc.port = rig, port
+	rc.zetAfbreken(rig)
 	if c.PTTMethod == "rts" || c.PTTMethod == "dtr" {
 		if c.PTTPort != "" && c.PTTPort != c.Port {
 			pp, err := OpenSerial(c.PTTPort, 9600, 1)
@@ -606,6 +637,19 @@ func (rc *RigCtl) SetFreq(hz int64) error {
 	return err
 }
 
+// zetAfbreken geeft de driver, als die het kan, een manier om te zien dat er
+// een PTT-opdracht wacht. Een lange rij meteruitvragen (Hamlib: vijf vragen
+// van elk tot 2 s) houdt de lijn dan niet langer bezet dan één vraag.
+func (rc *RigCtl) zetAfbreken(rig Rig) {
+	if a, ok := rig.(interface{ zetAfbreken(func() bool) }); ok {
+		a.zetAfbreken(func() bool {
+			rc.mu.Lock()
+			defer rc.mu.Unlock()
+			return rc.wantTX
+		})
+	}
+}
+
 // Poll vraagt de set naar frequentie en meterstanden. Het serieel verkeer
 // gebeurt buiten mu, en wordt afgebroken zodra er gezonden moet worden.
 func (rc *RigCtl) Poll() {
@@ -661,7 +705,7 @@ func (rc *RigCtl) Poll() {
 		if m.OK { // ook tijdens zenden telt een geslaagde uitvraag als leven
 			rc.Status, rc.OK, rc.lastOK = "verbonden", true, time.Now()
 		}
-		if tx && m.OK {
+		if tx && m.OK && m.ALCOK {
 			// Tijdens zenden de hoogste ALC-stand onthouden; daarop regelt
 			// de automatische niveauregeling later bij. Het vermogen gaat
 			// mee, want een ALC van nul zegt alleen iets als de set ook

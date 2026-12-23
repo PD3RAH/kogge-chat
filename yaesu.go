@@ -126,7 +126,7 @@ func (r *yaesuRig) MeterSet(tx bool) (Meters, error) {
 		m.PO, m.OK = v/255*100, true
 	}
 	if v, err := r.meter("4"); err == nil { // ALC
-		m.ALC, m.OK = v/255*100, true
+		m.ALC, m.ALCOK, m.OK = v/255*100, true, true
 	}
 	if v, err := r.meter("7"); err == nil { // IDD in ampère, volle schaal 25 A
 		m.Id, m.IdMax, m.OK = v/255*25, 25, true
