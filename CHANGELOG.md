@@ -11,6 +11,12 @@
 - A PTT command no longer waits behind a long series of meter readings; after a timeout the
   remaining meter readings are skipped.
 
+- The transmit path now releases PTT even if keying PTT itself fails or crashes, reports an
+  unconfirmed PTT release to the caller, and treats Stop as a normal cancel (no ALC
+  adjustment after an aborted burst).
+- One shutdown route for closing the window, Ctrl+C and updating: stop, release PTT, check
+  the release, and only then close the CAT port.
+
 **Hamlib (rigctld)**
 - Works with a real rigctld: reading values no longer runs into the timeout (the reply has no
   `RPRT 0`). Only a valid `RPRT 0` counts as success; after a timeout the connection is renewed.
@@ -20,6 +26,9 @@
   disconnect from an earlier session can no longer mark a new message as delivered or end the
   current contact.
 - Mailbox: delivery is tied to the mailbox message itself.
+- A repeated connection request for the same session (lost CONNACK) is answered again
+  without discarding a message that was already queued.
+- The receive buffer now holds 160 s, enough for the longest burst the protocol allows.
 - Auto-ALC only counts real ALC readings; a missing ALC meter no longer drives the level up.
 - Damaged compressed text is rejected instead of shown as a received message.
 
@@ -45,7 +54,9 @@
 
 **Other**
 - ADIF log: one writer at a time, write errors are reported, `PROGRAMID` length fixed.
-- More robust Windows audio handling and settings changes.
+- More robust Windows audio handling and settings changes; input buffers are only freed once
+  the driver has returned them. Linux audio: one owner of the player process, write errors
+  reported. Hamlib refusals are typed errors.
 - Licence: the betas stay MIT; the first final version is planned under the European Union
   Public Licence (EUPL) 1.2. See CONTRIBUTING.md.
 

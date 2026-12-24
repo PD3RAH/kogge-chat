@@ -9,8 +9,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -76,14 +78,23 @@ func main() {
 	log.Println("KOGGE Chat " + Versie + " - Copyright (C) 2026 Richard A. Hendriksen, PD3RAH\nVrije software onder de MIT-licentie; ZONDER ENIGE GARANTIE.\nJe mag dit programma verspreiden en aanpassen; zie het bestand LICENSE.")
 	log.Println("KOGGE Chat gestart op", url)
 	eng.Start()
+	// Ctrl+C of een stopsignaal: net zo netjes afsluiten als bij het sluiten
+	// van het venster, met de PTT los voordat de CAT-poort dichtgaat.
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sig
+		log.Println("stopsignaal ontvangen; KOGGE Chat sluit af")
+		eng.Afsluiten()
+		os.Exit(0)
+	}()
 	if *noWin {
 		println("KOGGE Chat draait op", url)
 		select {}
 	}
 	openWindow(url)
 	wachtOpVenster(hub)
-	eng.Halt()
-	eng.rig.Close()
+	eng.Afsluiten()
 }
 
 // wachtOpVenster keert terug zodra er geen pagina meer openstaat.

@@ -21,6 +21,7 @@ package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"math"
 	"net"
@@ -80,6 +81,18 @@ func openRigctld(host string, poort int) (*rigctldRig, error) {
 // volgende opdracht opnieuw opgezet, zodat een laat antwoord nooit voor een
 // volgende vraag (zoals PTT uit) wordt aangezien.
 
+// HamlibFout: rigctld weigerde een opdracht met een geldige negatieve RPRT.
+// Dat is een antwoord van de set (bijvoorbeeld "deze meter ken ik niet"),
+// geen verbindingsfout.
+type HamlibFout struct {
+	Code     int
+	Opdracht string
+}
+
+func (f *HamlibFout) Error() string {
+	return fmt.Sprintf("rigctld meldt fout %d op %q", f.Code, f.Opdracht)
+}
+
 // leesRPRT haalt de foutcode uit een RPRT-regel; alles wat geen geldige
 // RPRT-regel is, is een fout - nooit stilzwijgend succes.
 func leesRPRT(regel string) (int, error) {
@@ -101,7 +114,7 @@ func (r *rigctldRig) regel(cmd string) (string, error) {
 		}
 		conn, err := net.DialTimeout("tcp", r.adres, 3*time.Second)
 		if err != nil {
-			return "", fmt.Errorf("geen verbinding met rigctld op %s: %v", r.adres, err)
+			return "", fmt.Errorf("geen verbinding met rigctld op %s: %w", r.adres, err)
 		}
 		r.conn = conn
 		r.rw = bufio.NewReadWriter(bufio.NewReader(conn), bufio.NewWriter(conn))
@@ -118,7 +131,7 @@ func (r *rigctldRig) regel(cmd string) (string, error) {
 	regel, err := r.rw.ReadString('\n')
 	if err != nil {
 		r.verbreek()
-		return "", fmt.Errorf("geen antwoord van rigctld: %v", err)
+		return "", fmt.Errorf("geen antwoord van rigctld: %w", err)
 	}
 	return strings.TrimRight(regel, "\r\n"), nil
 }
@@ -146,7 +159,7 @@ func (r *rigctldRig) waarde(cmd string) (float64, error) {
 			r.verbreek()
 			return 0, err
 		}
-		return 0, fmt.Errorf("rigctld meldt fout %d op %q", code, cmd)
+		return 0, &HamlibFout{Code: code, Opdracht: cmd}
 	}
 	v, err := strconv.ParseFloat(strings.TrimSpace(regel), 64)
 	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
@@ -170,7 +183,7 @@ func (r *rigctldRig) zet(cmd string) error {
 		return err
 	}
 	if code != 0 {
-		return fmt.Errorf("rigctld meldt fout %d op %q", code, cmd)
+		return &HamlibFout{Code: code, Opdracht: cmd}
 	}
 	return nil
 }
@@ -241,7 +254,8 @@ func (r *rigctldRig) MeterSet(tx bool) (Meters, error) {
 			return 0, errMeterGestopt
 		}
 		v, err := r.waarde(cmd)
-		if err != nil && !strings.Contains(err.Error(), "meldt fout") {
+		var hf *HamlibFout
+		if err != nil && !errors.As(err, &hf) {
 			gestopt = true // geen of een onbegrijpelijk antwoord
 		}
 		return v, err

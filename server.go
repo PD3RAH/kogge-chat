@@ -754,8 +754,7 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 			}
 			e.setNotice("De installer is gestart; KOGGE Chat sluit nu af.")
 			time.Sleep(2500 * time.Millisecond)
-			e.Halt()
-			e.rig.Close()
+			e.Afsluiten()
 			os.Exit(0)
 		}()
 		return ""

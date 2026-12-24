@@ -165,6 +165,10 @@ type linIn struct {
 	cmd  *exec.Cmd
 	stop chan struct{}
 	done chan struct{}
+	// wacht: het resultaat van de ene cmd.Wait() die bij Start begint.
+	// Wait mag maar één eigenaar hebben; Stop wacht op dit kanaal in plaats
+	// van zelf nog eens Wait aan te roepen (review 24-12-2026).
+	wacht chan error
 }
 
 func (a *linIn) Start(dev string, cb func([]float64, int)) error {
@@ -208,7 +212,7 @@ func (a *linIn) Start(dev string, cb func([]float64, int)) error {
 
 	stop, done := make(chan struct{}), make(chan struct{})
 	a.mu.Lock()
-	a.cmd, a.stop, a.done = cmd, stop, done
+	a.cmd, a.stop, a.done, a.wacht = cmd, stop, done, gestopt
 	a.mu.Unlock()
 
 	go func() {
@@ -257,15 +261,17 @@ func (a *linIn) Start(dev string, cb func([]float64, int)) error {
 
 func (a *linIn) Stop() {
 	a.mu.Lock()
-	cmd, stop, done := a.cmd, a.stop, a.done
-	a.cmd, a.stop, a.done = nil, nil, nil
+	cmd, stop, done, wacht := a.cmd, a.stop, a.done, a.wacht
+	a.cmd, a.stop, a.done, a.wacht = nil, nil, nil, nil
 	a.mu.Unlock()
 	if stop != nil {
 		close(stop)
 	}
 	if cmd != nil && cmd.Process != nil {
 		cmd.Process.Kill()
-		cmd.Wait()
+		if wacht != nil {
+			<-wacht
+		}
 	}
 	if done != nil {
 		<-done
@@ -328,12 +334,25 @@ func (linOut) Play(dev string, x []float64, stop <-chan struct{}) error {
 			}
 			binary.LittleEndian.PutUint16(b, uint16(int16(v*32767)))
 			if _, err := w.Write(b); err != nil {
-				klaar <- err
+				in.Close()
+				cmd.Wait()
+				klaar <- fmt.Errorf("audio-uitgang schrijven: %w", err)
 				return
 			}
 		}
-		w.Flush()
-		in.Close()
+		// ook het laatste stuk en het sluiten kunnen mislukken; dat moet
+		// zichtbaar worden, ook als het afspeelprogramma 0 teruggeeft
+		if err := w.Flush(); err != nil {
+			in.Close()
+			cmd.Wait()
+			klaar <- fmt.Errorf("audio-uitgang schrijven: %w", err)
+			return
+		}
+		if err := in.Close(); err != nil {
+			cmd.Wait()
+			klaar <- fmt.Errorf("audio-uitgang sluiten: %w", err)
+			return
+		}
 		if err := cmd.Wait(); err != nil {
 			klaar <- fmt.Errorf("audio-uitgang: %s", foutTekst(&klacht, err))
 			return

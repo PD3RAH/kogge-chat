@@ -644,11 +644,9 @@ func (c *ChatEngine) transmit(syms []int, f0 float64) {
 			}
 		} else {
 			e.rig.StartALCMeting()
-			gezonden, err := e.zendVeilig(aout, dev, sig, stop, 40*time.Millisecond)
-			if err != nil {
-				e.setNotice(err.Error())
-			}
-			if gezonden {
+			voltooid, err := e.zendVeilig(aout, dev, sig, stop, 40*time.Millisecond)
+			e.meldZendfout(err)
+			if voltooid { // niet na een afgebroken burst
 				// pas NA de burst bijregelen; tijdens zou een niveausprong
 				// midden in het signaal geven
 				e.regelALCNaBurst(dur)

@@ -696,6 +696,16 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 		if l.state == StConnected && h.From != l.peerHash {
 			return // al bezet met een ander station
 		}
+		// Hetzelfde verzoek nog eens (ons CONNACK ging verloren door QSB of
+		// een botsing): opnieuw antwoorden, maar niets wissen - er kan al een
+		// bericht klaarstaan (review 24-12-2026).
+		if l.state == StConnected && h.From == l.peerHash && h.Sess == l.sess {
+			neem()
+			gehoord()
+			l.needConnAck = true
+			l.reply(now)
+			return
+		}
 		neem()
 		l.peer, l.peerHash, l.peerGrid = call, h.From, grid
 		gehoord()

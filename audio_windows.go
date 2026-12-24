@@ -229,21 +229,40 @@ func hdrKlaar(hdr *waveHdr) bool {
 }
 
 // sluitNaFout ruimt een half geopende ingang op.
-func (a *winIn) sluitNaFout() {
-	pWaveInReset.Call(a.h)
+// ruimOp geeft de opnamebuffers terug en sluit de ingang. Een buffer wordt
+// alleen vrijgegeven als de driver hem echt heeft teruggegeven
+// (waveInUnprepareHeader slaagt); anders blijft hij staan - liever een klein
+// lek dan geheugen vrijgeven waar de driver nog in schrijft, juist bij een
+// USB-storing (review 24-12-2026).
+func (a *winIn) ruimOp() {
+	if r, _, _ := pWaveInReset.Call(a.h); r != 0 {
+		log.Printf("audio-ingang: reset mislukt (MMSYSERR %d)", r)
+	}
 	hs := unsafe.Sizeof(waveHdr{})
+	vast := 0
 	for _, hp := range a.hdrs {
 		if hp == 0 {
 			continue
 		}
-		pWaveInUnprepare.Call(a.h, hp, hs)
+		if r, _, _ := pWaveInUnprepare.Call(a.h, hp, hs); r != 0 {
+			vast++
+			continue
+		}
 		hdr := (*waveHdr)(unsafe.Pointer(hp))
 		vfree(hdr.Data)
 		vfree(hp)
 	}
-	pWaveInClose.Call(a.h)
+	if vast > 0 {
+		log.Printf("audio-ingang: %d buffer(s) nog bij de driver; niet vrijgegeven", vast)
+	}
+	if r, _, _ := pWaveInClose.Call(a.h); r != 0 {
+		log.Printf("audio-ingang: sluiten mislukt (MMSYSERR %d)", r)
+	}
 	a.hdrs = nil
 }
+
+// sluitNaFout ruimt een half geopende ingang op.
+func (a *winIn) sluitNaFout() { a.ruimOp() }
 
 func (a *winIn) Stop() {
 	if a.stop == nil {
@@ -251,16 +270,8 @@ func (a *winIn) Stop() {
 	}
 	close(a.stop)
 	<-a.done
-	pWaveInReset.Call(a.h)
-	hs := unsafe.Sizeof(waveHdr{})
-	for _, hp := range a.hdrs {
-		pWaveInUnprepare.Call(a.h, hp, hs)
-		hdr := (*waveHdr)(unsafe.Pointer(hp))
-		vfree(hdr.Data)
-		vfree(hp)
-	}
-	pWaveInClose.Call(a.h)
-	a.stop, a.hdrs = nil, nil
+	a.ruimOp()
+	a.stop = nil
 }
 
 // ------------------------------------------------------------ weergave

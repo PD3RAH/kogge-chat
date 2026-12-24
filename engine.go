@@ -25,7 +25,11 @@ import (
 )
 
 const (
-	ringLen = modem.FS * 40
+	// 160 s: het protocol staat bursts tot ruim 146 s toe (CHAT-N, 24 blokken)
+	// en de ontvanger leest een hele burst na de kop opnieuw vanaf het begin.
+	// Met 40 s viel zo'n lange burst stilletjes weg (review 24-12-2026).
+	// Kost ongeveer 15 MB.
+	ringLen = modem.FS * 160
 	wfN     = 4096
 	wfHop   = 1024
 	wfBins  = 1024 // 0..3000 Hz
@@ -52,6 +56,7 @@ type LoggedQSO struct {
 }
 
 type Engine struct {
+	afsluitenEens sync.Once       // Afsluiten maar één keer
 	volgKandidaat string          // band waar de set op lijkt te staan, nog niet bevestigd
 	volgTel       int             // hoe vaak achter elkaar de set daar stond
 	bandNiet      map[string]bool // banden waarop de set de frequentie weigerde
@@ -404,6 +409,11 @@ func (e *Engine) windowAbs(from int64, n int) []float64 {
 	if n <= 0 || n > ringLen {
 		return nil
 	}
+	// Een begin dat al overschreven is: niet stilletjes nullen teruggeven,
+	// dan zou de decoder op een half verdwenen burst rekenen.
+	if from < e.total-ringLen {
+		return nil
+	}
 	out := make([]float64, n)
 	for i := 0; i < n; i++ {
 		j := from + int64(i)
@@ -534,11 +544,40 @@ var callRe = regexp.MustCompile(`^[A-Z0-9/]{3,11}$`)
 
 // pttUit laat de zender los. Bevestigt de set dat niet, dan een duidelijke
 // melding: de zender kan dan nog aan staan.
-func (e *Engine) pttUit() {
+func (e *Engine) pttUit() error {
 	if err := e.rig.PTTUit(); err != nil {
 		log.Printf("PTT uit niet bevestigd: %v", err)
 		e.setNotice("LET OP: de set heeft het loslaten van de PTT niet bevestigd. Kijk meteen of hij nog zendt en zet hem zo nodig met de hand op ontvangst. (" + err.Error() + ")")
+		return err
 	}
+	return nil
+}
+
+// Afsluiten is de ene route naar buiten: venster dicht, Ctrl+C, update.
+// Eerst alles stoppen en de PTT loslaten, dan nagaan of de set dat
+// bevestigt, en pas daarna de CAT-poort sluiten. Een gesloten poort kan geen
+// tweede poging meer doen (review 24-12-2026). Lukt bevestigen echt niet,
+// dan wordt de poort toch gesloten - bij RTS/DTR-PTT valt de lijn dan af -
+// en staat het in het logboek.
+func (e *Engine) Afsluiten() {
+	e.afsluitenEens.Do(func() {
+		e.Halt()
+		var err error
+		for poging := 0; poging < 3; poging++ {
+			e.pttMu.Lock()
+			err = e.rig.PTTUit()
+			e.pttMu.Unlock()
+			if err == nil {
+				break
+			}
+			log.Printf("afsluiten: PTT uit niet bevestigd (poging %d): %v", poging+1, err)
+			time.Sleep(500 * time.Millisecond)
+		}
+		if err != nil {
+			log.Printf("afsluiten: de set bevestigde het loslaten van de PTT niet; controleer of hij nog zendt")
+		}
+		e.rig.Close()
+	})
 }
 
 func (e *Engine) Halt() {
@@ -579,46 +618,98 @@ func (e *Engine) zetPTTAan(stop <-chan struct{}) (bool, error) {
 }
 
 // zendVeilig speelt x af met de zender aan, in een vaste, veilige volgorde:
-//  1. eerst nagaan of de audio-uitgang er is en open kan - anders gaat de
-//     zender niet eens aan (een set die op zenden klikt zonder audio, zoals
-//     bij een verkeerd gekozen geluidskaart, 23-12-2026);
-//  2. dan de PTT aan; lukt dat niet, dan geen audio;
-//  3. afspelen, eventueel gevolgd door een korte staart;
-//  4. de PTT gaat altijd weer uit - ook bij een fout of een panic. Ook als
-//     alleen het antwoord op PTT-aan verloren ging, want dan kan de set
-//     toch zenden.
+//  1. de opruimactie (PTT los, ook na een panic) staat klaar vóórdat er
+//     iets gebeurt dat de zender kan inschakelen - ook PTT-aan zelf kan in
+//     paniek raken nadat het commando de set al bereikte (review 24-12-2026);
+//  2. eerst nagaan of de audio-uitgang er is; anders gaat de zender niet aan;
+//  3. dan de PTT aan; lukt dat niet, dan geen audio;
+//  4. afspelen, eventueel gevolgd door een korte staart;
+//  5. de PTT gaat altijd weer uit, en een niet bevestigd loslaten komt als
+//     fout bij de aanroeper.
 //
-// gezonden zegt of er werkelijk audio de deur uit ging.
-func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan struct{}, staart time.Duration) (gezonden bool, err error) {
-	if err := controleerUitgang(aout, dev); err != nil {
-		return false, fmt.Errorf("audio-uitgang: %w", err)
-	}
-	aan, pttErr := e.zetPTTAan(stop)
-	if !aan {
-		return false, nil
+// voltooid betekent: afspelen en staart helemaal klaar én PTT-uit bevestigd.
+// Dat zegt niets over ontvangst aan de andere kant; daar is ARQ voor.
+// Stoppen geeft context.Canceled: een gewone annulering, geen storing.
+func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan struct{}, staart time.Duration) (voltooid bool, err error) {
+	pttMogelijkAan := false
+	gestopt := func() bool {
+		select {
+		case <-stop:
+			return true
+		default:
+			return false
+		}
 	}
 	defer func() {
-		if r := recover(); r != nil {
-			log.Printf("panic tijdens zenden: %v\n%s", r, debug.Stack())
-			err = fmt.Errorf("interne fout tijdens zenden: %v", r)
+		if p := recover(); p != nil {
+			log.Printf("panic tijdens zenden: %v\n%s", p, debug.Stack())
+			err = errors.Join(err, fmt.Errorf("interne fout tijdens zenden: %v", p))
+			voltooid = false
 		}
-		e.pttMu.Lock()
-		e.pttUit()
-		e.pttMu.Unlock()
+		if !pttMogelijkAan {
+			return
+		}
+		// het slot moet ook bij een panic tijdens het loslaten vrijkomen
+		uitErr := func() (uitErr error) {
+			defer func() {
+				if p := recover(); p != nil {
+					uitErr = fmt.Errorf("interne fout bij PTT uit: %v", p)
+				}
+			}()
+			e.pttMu.Lock()
+			defer e.pttMu.Unlock()
+			return e.pttUit()
+		}()
+		if uitErr != nil {
+			voltooid = false
+			err = errors.Join(err, fmt.Errorf("PTT uit niet bevestigd: %w", uitErr))
+		}
 	}()
+
+	if gestopt() {
+		return false, context.Canceled
+	}
+	if cErr := controleerUitgang(aout, dev); cErr != nil {
+		return false, fmt.Errorf("audio-uitgang: %w", cErr)
+	}
+	if gestopt() {
+		return false, context.Canceled
+	}
+	pttMogelijkAan = true
+	aan, pttErr := e.zetPTTAan(stop)
+	if !aan {
+		return false, context.Canceled
+	}
 	if pttErr != nil {
 		return false, fmt.Errorf("PTT aan niet gelukt: %w", pttErr)
 	}
-	if err := aout.Play(dev, x, stop); err != nil {
-		return false, fmt.Errorf("audio-uitgang: %w", err)
+	if gestopt() {
+		return false, context.Canceled
+	}
+	if sErr := aout.Play(dev, x, stop); sErr != nil {
+		return false, fmt.Errorf("audio-uitgang: %w", sErr)
+	}
+	// de audio-uitgangen geven nil terug als er gestopt is
+	if gestopt() {
+		return false, context.Canceled
 	}
 	if staart > 0 {
+		t := time.NewTimer(staart)
+		defer t.Stop()
 		select {
 		case <-stop:
-		case <-time.After(staart):
+			return false, context.Canceled
+		case <-t.C:
 		}
 	}
 	return true, nil
+}
+
+// meldZendfout laat een zendfout zien, maar geen gewone annulering (Stop).
+func (e *Engine) meldZendfout(err error) {
+	if err != nil && !errors.Is(err, context.Canceled) {
+		e.setNotice(err.Error())
+	}
 }
 
 func (e *Engine) Tune(on bool) {
@@ -644,9 +735,8 @@ func (e *Engine) Tune(on bool) {
 		for i := range x {
 			x[i] = lvl * math.Sin(2*math.Pi*f*float64(i)/float64(r))
 		}
-		if _, err := e.zendVeilig(aout, dev, x, stop, 0); err != nil {
-			e.setNotice(err.Error())
-		}
+		_, err := e.zendVeilig(aout, dev, x, stop, 0)
+		e.meldZendfout(err)
 		e.mu.Lock()
 		e.tuning, e.zendLoopt = false, false
 		if e.txStop == stop {
