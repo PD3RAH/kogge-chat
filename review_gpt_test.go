@@ -86,7 +86,7 @@ func TestAuditLogfoutGeenSuccesmelding(t *testing.T) {
 	e := NewEngine(defaultConfig(), NewHub())
 	e.gt = nil
 	ch := make(chan []byte, 20)
-	e.hub.clients[ch] = true
+	e.hub.clients[ch] = &hubKlant{stop: make(chan struct{})}
 	pad := filepath.Join(docDir(), "koggechat_log.adi")
 	if err := os.Mkdir(pad, 0755); err != nil {
 		t.Fatal(err)

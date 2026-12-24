@@ -140,7 +140,7 @@ func TestLogboekProbeertOpnieuw(t *testing.T) {
 	e := NewEngine(defaultConfig(), NewHub())
 	e.gt = nil
 	ch := make(chan []byte, 40)
-	e.hub.clients[ch] = true
+	e.hub.clients[ch] = &hubKlant{stop: make(chan struct{})}
 	pad := filepath.Join(docDir(), "koggechat_log.adi")
 	if err := os.MkdirAll(pad, 0o755); err != nil {
 		t.Fatal(err)
