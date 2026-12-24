@@ -701,6 +701,87 @@ func eigenAdressen() []string {
 	return uit
 }
 
+// AfstandAdres: één adres van deze pc, met wat erbij hoort om te kiezen.
+type AfstandAdres struct {
+	IP       string `json:"ip"`
+	Naam     string `json:"naam"`     // naam van de netwerkaansluiting (Wi-Fi, Ethernet ...)
+	Soort    string `json:"soort"`    // thuis, vpn, virtueel, anders
+	Voorkeur bool   `json:"voorkeur"` // het adres waarlangs deze pc naar buiten gaat
+}
+
+// hoofdAdres: het adres waarlangs deze pc het internet op gaat. Er gaat
+// niets de deur uit: een UDP-"verbinding" kiest alleen de route.
+func hoofdAdres() string {
+	c, err := net.Dial("udp", "192.0.2.1:9") // TEST-NET, nooit echt verstuurd
+	if err != nil {
+		return ""
+	}
+	defer c.Close()
+	if a, ok := c.LocalAddr().(*net.UDPAddr); ok {
+		return a.IP.String()
+	}
+	return ""
+}
+
+func adresSoort(ip net.IP, naam string) string {
+	l := strings.ToLower(naam)
+	for _, v := range []string{"vethernet", "virtualbox", "vmware", "wsl", "hyper-v", "docker", "vbox", "virbr", "veth", "br-"} {
+		if strings.Contains(l, v) {
+			return "virtueel"
+		}
+	}
+	if strings.Contains(l, "tailscale") || strings.Contains(l, "wireguard") || strings.Contains(l, "zerotier") {
+		return "vpn"
+	}
+	if ip4 := ip.To4(); ip4 != nil && ip4[0] == 100 && ip4[1]&0xC0 == 64 {
+		return "vpn" // 100.64.0.0/10: Tailscale en dergelijke
+	}
+	if ip.IsPrivate() {
+		return "thuis"
+	}
+	return "anders"
+}
+
+// adresLijst: alle adressen, het waarschijnlijk goede bovenaan, virtuele
+// aansluitingen (WSL, VirtualBox ...) onderaan.
+func adresLijst() []AfstandAdres {
+	hoofd := hoofdAdres()
+	var uit []AfstandAdres
+	ifs, _ := net.Interfaces()
+	for _, i := range ifs {
+		if i.Flags&net.FlagUp == 0 || i.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		adrs, _ := i.Addrs()
+		for _, ad := range adrs {
+			n, ok := ad.(*net.IPNet)
+			if !ok || n.IP.To4() == nil || n.IP.IsLinkLocalUnicast() {
+				continue
+			}
+			uit = append(uit, AfstandAdres{IP: n.IP.String(), Naam: i.Name, Soort: adresSoort(n.IP, i.Name), Voorkeur: n.IP.String() == hoofd})
+		}
+	}
+	rang := func(a AfstandAdres) int {
+		switch {
+		case a.Voorkeur:
+			return 0
+		case a.Soort == "thuis":
+			return 1
+		case a.Soort == "vpn":
+			return 2
+		case a.Soort == "anders":
+			return 3
+		}
+		return 4
+	}
+	sort.SliceStable(uit, func(i, j int) bool { return rang(uit[i]) < rang(uit[j]) })
+	// geen voorkeur gevonden: het eerste thuisadres is de beste gok
+	if len(uit) > 0 && !uit[0].Voorkeur && uit[0].Soort == "thuis" {
+		uit[0].Voorkeur = true
+	}
+	return uit
+}
+
 // --- aan en uit ---------------------------------------------------------------
 
 func (a *Afstand) Start() {
@@ -777,7 +858,7 @@ type afstandStand struct {
 	Draait       bool             `json:"draait"`
 	Poort        int              `json:"poort"`
 	Wachtwoord   bool             `json:"wachtwoord"`
-	Adressen     []string         `json:"adressen"`
+	Adressen     []AfstandAdres   `json:"adressen"`
 	Vingerafdruk string           `json:"vingerafdruk"`
 	Fout         string           `json:"fout"`
 	Verbonden    int              `json:"verbonden"`
@@ -792,7 +873,7 @@ func (a *Afstand) Stand() afstandStand {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := afstandStand{Aan: a.b.Aan, Draait: a.srv != nil, Poort: a.b.Poort, Wachtwoord: a.b.Hash != "",
-		Adressen: eigenAdressen(), Vingerafdruk: vinger, Fout: vertaalMelding(huidigeTaal(), a.fout), Verbonden: a.hub.afstandKlanten()}
+		Adressen: adresLijst(), Vingerafdruk: vinger, Fout: vertaalMelding(huidigeTaal(), a.fout), Verbonden: a.hub.afstandKlanten()}
 	for _, s := range a.b.Sessies {
 		k := *s
 		k.Hash = ""

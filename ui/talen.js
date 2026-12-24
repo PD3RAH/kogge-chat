@@ -6,6 +6,12 @@
 // staat een tekst hier niet in, dan blijft hij zoals hij in de pagina staat.
 const TALEN = {
   en: {
+    "Lukt het niet met dit adres? Deze pc heeft er meer; probeer dan een van deze (klik erop voor de QR-code):": "Doesn't this address work? This PC has more; try one of these instead (click one for its QR code):",
+    "VPN (onderweg)": "VPN (away from home)",
+    "ander netwerk": "other network",
+    "thuisnetwerk": "home network",
+    "virtueel, werkt meestal niet": "virtual, usually does not work",
+    "waarschijnlijk het goede adres": "probably the right address",
     "Aan.": "On.",
     "Afmelden": "Log out",
     "Alle apparaten afmelden": "Log out all devices",
@@ -702,6 +708,12 @@ const TALEN = {
     "Dialfrequenties (USB). Dit zijn": "Dial frequencies (USB). These are"
   },
   de: {
+    "Lukt het niet met dit adres? Deze pc heeft er meer; probeer dan een van deze (klik erop voor de QR-code):": "Klappt es mit dieser Adresse nicht? Dieser PC hat mehrere; probiere dann eine von diesen (klicke darauf für den QR-Code):",
+    "VPN (onderweg)": "VPN (unterwegs)",
+    "ander netwerk": "anderes Netzwerk",
+    "thuisnetwerk": "Heimnetz",
+    "virtueel, werkt meestal niet": "virtuell, funktioniert meist nicht",
+    "waarschijnlijk het goede adres": "wahrscheinlich die richtige Adresse",
     "Aan.": "An.",
     "Afmelden": "Abmelden",
     "Alle apparaten afmelden": "Alle Geräte abmelden",

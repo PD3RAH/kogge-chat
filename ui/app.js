@@ -2232,11 +2232,26 @@ function afTeken(st) {
   else if (st.draait) s = T("Aan.") + " " + (st.verbonden ? T("Nu verbonden: {0} apparaat(en).").replace("{0}", st.verbonden) : T("Nu geen apparaat verbonden."));
   else s = st.wachtwoord ? T("Uit.") : T("Uit. Kies eerst een wachtwoord.");
   $("#afStatus").textContent = s;
-  const adr = (st.adressen || []).map(a => `https://${a}:${st.poort}/`);
-  $("#afAdresBlok").classList.toggle("hidden", !st.draait || !adr.length);
-  $("#afAdressen").innerHTML = adr.map(u => `<a href="#" data-u="${esc(u)}">${esc(u)}</a>`).join("");
-  $$("#afAdressen a").forEach(a => a.onclick = ev => { ev.preventDefault(); afQr(a.dataset.u); });
-  if (adr.length) afQr(adr[0]);
+  const lijst = (st.adressen || []).map(a => typeof a === "string" ? { ip: a } : a);
+  const url = a => `https://${a.ip}:${st.poort}/`;
+  const soortTxt = { thuis: T("thuisnetwerk"), vpn: T("VPN (onderweg)"), virtueel: T("virtueel, werkt meestal niet"), anders: T("ander netwerk") };
+  $("#afAdresBlok").classList.toggle("hidden", !st.draait || !lijst.length);
+  const eerste = lijst[0], rest = lijst.slice(1);
+  let h = "";
+  if (eerste) h += `<a href="#" class="afhoofd" data-u="${esc(url(eerste))}">${esc(url(eerste))}</a>
+    <div class="muted small">${esc(eerste.naam || "")}${eerste.soort ? " · " + esc(soortTxt[eerste.soort] || "") : ""}${eerste.voorkeur ? " · <b>" + T("waarschijnlijk het goede adres") + "</b>" : ""}</div>`;
+  if (rest.length) {
+    h += `<p class="small afnogmeer">${T("Lukt het niet met dit adres? Deze pc heeft er meer; probeer dan een van deze (klik erop voor de QR-code):")}</p>`;
+    h += rest.map(a => `<a href="#" class="afander" data-u="${esc(url(a))}">${esc(url(a))}</a>
+      <span class="muted small">${esc(a.naam || "")}${a.soort ? " · " + esc(soortTxt[a.soort] || "") : ""}</span>`).join("");
+  }
+  $("#afAdressen").innerHTML = h;
+  $$("#afAdressen a").forEach(a => a.onclick = ev => {
+    ev.preventDefault(); afQr(a.dataset.u);
+    $$("#afAdressen a").forEach(x => x.classList.toggle("gekozen", x === a));
+  });
+  if (eerste) { afQr(url(eerste)); const a0 = $("#afAdressen a"); if (a0) a0.classList.add("gekozen"); }
+  $("#afQrVoor") && ($("#afQrVoor").textContent = "");
   $("#afVinger").textContent = st.vingerafdruk || "—";
   const ap = st.apparaten || [];
   $("#afApparaten").innerHTML = ap.length ? ap.map(a => `<div class="afapp"><b>${esc(a.naam || "?")}</b>

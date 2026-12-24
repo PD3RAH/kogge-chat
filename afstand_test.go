@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -247,4 +248,19 @@ func TestAfstandStoptZendenBijVerbindingsverlies(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatal("de uitzending liep door terwijl het apparaat op afstand weg was")
+}
+
+func TestAfstandAdresSoort(t *testing.T) {
+	for _, g := range []struct{ ip, naam, wil string }{
+		{"192.168.1.20", "Wi-Fi", "thuis"},
+		{"10.0.0.5", "Ethernet", "thuis"},
+		{"172.24.80.1", "vEthernet (WSL)", "virtueel"},
+		{"192.168.56.1", "VirtualBox Host-Only Network", "virtueel"},
+		{"100.101.102.103", "Tailscale", "vpn"},
+		{"100.70.1.2", "Ethernet 3", "vpn"},
+	} {
+		if s := adresSoort(net.ParseIP(g.ip), g.naam); s != g.wil {
+			t.Errorf("%s (%s): %s, wil %s", g.ip, g.naam, s, g.wil)
+		}
+	}
 }

@@ -1049,7 +1049,10 @@ h2.kop .hint,.hint,.wachthint,.empty{color:var(--dim)}
 .afadres{display:flex;gap:18px;align-items:flex-start;margin:12px 0}
 .afqr{background:#fff;padding:8px;border-radius:8px;line-height:0;flex:none}
 .afqr img,.afqr svg{width:150px;height:150px;image-rendering:pixelated}
-#afAdressen a{display:block;font:600 15px var(--mono,monospace);margin:2px 0}
+#afAdressen a{display:block;font:600 15px var(--mono,monospace);margin:6px 0 0}
+#afAdressen a.afander{font-size:13px;font-weight:500}
+#afAdressen a.gekozen{text-decoration:underline;text-decoration-color:#f08a24;text-decoration-thickness:3px}
+#afAdressen .afnogmeer{margin:12px 0 0}
 .afapp{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#8883)}
 .afapp .spacer{flex:1}
 h3.sub{margin:16px 0 6px;font-size:14px}
@@ -1073,3 +1076,33 @@ body.afstand #btnHandleiding,body.afstand #btnVol{display:none}
   #chatLog{max-height:45vh;min-height:30vh}
 }
 body.afstand #geenAudioIn{display:none}
+
+/* Telefoon (staand en liggend): alleen wat je onderweg nodig hebt, zodat het
+   gesprek en het invoerveld meteen in beeld zijn (3.6). */
+@media (max-width:620px), (max-height:500px) and (max-width:1000px){
+  #top{padding:6px 10px;gap:8px}
+  #top .ring{width:34px;height:34px}
+  #top .brandtxt h1{font-size:18px}
+  header#top .hdrfreq .freq{font-size:22px}
+  #top .flbl{display:none}
+  .bandkop .schuif,#btnWfWis,.bandkop h2.kop,.bandkop .spacer{display:none}
+  .bandkop #bandRow.bandtabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;min-width:0;max-width:100%}
+  .bandkop .bandtabs::-webkit-scrollbar{display:none}
+  .bandkop .bandtabs>*{flex:none}
+  main{grid-template-rows:auto auto 120px auto auto}
+  #top .hdrright .hrow{gap:6px}
+  #btnNieuws,#btnDagNacht{display:none}
+  .wfbalk .steprow,.wfbalk .lbl,#stepTxt,.wfbalk .scheid,#bandTxt{display:none}
+  .wfwrap.wfpanel{height:120px;max-height:120px;overflow:hidden}
+  .wfwrap #spec,.wfgreep{display:none}
+  .wflegenda{display:none}
+  .kolom.midden h2.kop .hint{display:none}
+  .afbalk{padding:4px 10px}
+  .noodstop{display:block}
+  #btnKaart,#btnHandleiding,#btnSteun,#btnVol,#btnFeedback,.hdrrig,.hklok,#top .callkaart{display:none}
+  #geenAudioTxt{display:none}
+}
+@media (max-height:500px) and (max-width:1000px){
+  #top{flex-wrap:nowrap}
+  #chatLog{max-height:60vh;min-height:40vh}
+}
