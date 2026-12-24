@@ -4,25 +4,37 @@ Project: **KOGGE Chat** — Windows-programma voor de digitale mode KOGGE (HF/VH
 Eigenaar: Richard A. Hendriksen, PD3RAH. Taal van overleg: **Nederlands**.
 Repository: https://github.com/PD3RAH/kogge-chat · Site: https://koggemode.org
 
-## Stand van deze map (23 december 2026)
-- Basis: GitHub `main` = uitgebrachte **3.5.0 bèta**.
-- Nog **niet gecommit**, bedoeld voor **3.5.1** (zie `git status` / `git diff`):
-  1. statusregel "verzenden…" vertaald (`ui/app.js`);
-  2. "afgeleverd ✓" blijft na herladen (`chatengine.go`, test `afgeleverd_test.go`);
-  3. demo antwoordt in de gekozen taal (`server.go`);
-  4. tabblad Uitleg/Help/Hilfe in NL/EN/DE (`ui/index.html` blokken `data-uitleg`, `ui/talen.js` zetTaal);
-  5. handleidingen: kop 3.5, taal kiezen via de kopbalk, "Geen CAT" (`res/manual`, `docs/manual`);
-  6. `CONTRIBUTING.md` + licentiezin in README/LEESMIJ (bèta's MIT, definitieve versie EUPL 1.2).
-- Nog te bouwen voor 3.5.1: knop **Handleiding** in de kopbalk (zoals in KOGGE Monitor), die de
-  handleiding als nette pagina opent in de gekozen taal; Startmenu-snelkoppeling daarnaar laten wijzen.
-- Later: bediening op afstand via het netwerk (met wachtwoord), Linux-versie, Japanse vertaling.
+## Stand van deze map (24 december 2026)
+- Branch **351-release** = testversie **3.5.1 bèta** (nog niet uitgebracht; main = 3.5.0 bèta).
+- Alles wat er veranderd is: `git log --oneline v3.5.0-beta..351-release` en
+  `git diff v3.5.0-beta..351-release`; samengevat in `CHANGELOG.md` onder 3.5.1.
+- Belangrijkste onderdelen om te controleren:
+  1. Veilig zendpad: `engine.go` zendVeilig (audio-uitgang eerst, geen audio bij PTT-fout, PTT
+     altijd los, ook bij panic); `audio.go` controleerUitgang; `audio_windows.go` devID/Check.
+  2. Hamlib: `rigctld.go` (opvraag zonder RPRT, strikte RPRT, verbinding opnieuw na time-out).
+  3. ARQ: `modem/chatlink.go` sessiecontrole bij lange kop; postbus-volgnummer (`postbus.go`).
+  4. Auto-ALC: `cat.go` Meters.ALCOK; PTT-opdracht onderbreekt meterrij (Icom/Hamlib).
+  5. Logboek: band/frequentie van het begin van het contact; ADIF met één schrijver.
+  6. WinMM-foutafhandeling, geserialiseerde herconfiguratie, decompressie, Notch.
+  7. Interface: knop Handleiding, Uitleg in 3 talen, compacte indeling, waterval versleepbaar,
+     A-/A+, Gehoord (wissen, sterkste bovenaan), statusvlag in kleur, linkerkolom inklapbaar.
+- Bij elke opgeloste fout hoort een test (o.a. `zendveilig_test.go`, `rigctld_test.go`,
+  `modem/oudesessie_test.go`, `alcgeldig_test.go`, `logband_test.go`, `postbusseq_test.go`).
+- Later (niet in 3.5.1): bediening op afstand via het netwerk (met wachtwoord), Linux-uitgave,
+  Japanse vertaling, versie 4: CHAT-S (94 Hz) met frequentievolging, QO-100, EUPL 1.2.
+
+## Opdracht voor een review
+Beoordeel de wijzigingen sinds v3.5.0-beta kritisch: correctheid, concurrency, fail-safe
+gedrag van PTT/TX, en regressies. Draai `go vet ./...`, `go test ./...` (en waar mogelijk
+`go test -race ./...`) en `python3 tools/taalcheck.py ui en de`. Meld bevindingen met bestand,
+regel, ernst en een concreet scenario. Pas niets aan in main en push niets.
 
 ## Bouwen en testen
 - Go 1.23. `go vet ./...` en `go test ./...` moeten slagen.
 - `./build.sh` bouwt de Windows-exe en de NSIS-installer en draait de vertaalcheck
   (`python3 tools/taalcheck.py ui en de`): elke tekst in de interface moet in EN en DE bestaan.
 - Linux-testbuild: `go build -o kc-linux .` en `./kc-linux -port 47399` (opent in de browser).
-- Versienummer staat op vier plekken: `main.go`, `installer.nsi`, `res/kogge.rc`, `ui/index.html`.
+- Versienummer staat op drie plekken: `main.go`, `installer.nsi`, `res/kogge.rc` (de interface haalt het uit main.go).
 
 ## Vaste regels
 - **Nooit** echte roepnamen in tests, demo's of schermafbeeldingen. Alleen PA3TEST, PE1DEMO,
