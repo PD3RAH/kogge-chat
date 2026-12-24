@@ -33,6 +33,13 @@
 - New **Manual** button in the header: opens the manual as a readable page in your language.
   The Start menu shortcut and the last installer page open the same page (no more Notepad).
 - Manuals updated.
+- More room for the conversation: F1–F8 and the transmitter meters each on one line; the
+  waterfall height can be dragged (double-click resets); A−/A+ for the conversation text;
+  your own messages have a light background; a "New message" badge when you scroll back.
+- The left column can be collapsed (◀); *Heard* uses the free space on the right; the status
+  pennant in the header is green when connected and orange while transmitting.
+- Hint texts are easier to read; the Send button no longer looks faded when it is ready.
+- After switching language, "Heard / On the air now" and the path caption follow at once.
 
 **Other**
 - ADIF log: one writer at a time, write errors are reported, `PROGRAMID` length fixed.

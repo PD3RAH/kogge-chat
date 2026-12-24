@@ -311,6 +311,7 @@ function onState(s) {
   $$("#widthSeg button").forEach(b => b.classList.toggle("on", b.dataset.m === s.mode));
   $("#widthChip").textContent = s.mode;
   const tx = s.transmitting || s.tuning;
+  document.body.classList.toggle("zendt", !!tx);
   const lamp = $("#txLamp");
   lamp.className = "rxlamp" + (tx ? " on" : "");
   lamp.textContent = s.tuning ? "TUNE" : s.transmitting ? T("ZENDEN") : "RX";
@@ -863,6 +864,19 @@ const chatLog = () => $("#chatLog");
 // laatste te zien (wens van 19-12-2026). Staat de lijst al bovenaan, dan
 // blijft hij daar; heeft de gebruiker naar beneden gescrold om iets terug te
 // lezen, dan blijft wat hij leest op zijn plek staan.
+// De melding "nieuw bericht" staat altijd als eerste in het gespreksvak en
+// blijft bovenaan zichtbaar (sticky) zolang je verder terugleest.
+function nieuwMelding() {
+  const L = chatLog();
+  let m = L.querySelector(".nieuwmelding");
+  if (!m) {
+    m = document.createElement("button");
+    m.className = "nieuwmelding hidden";
+    m.onclick = () => { L.scrollTop = 0; m.classList.add("hidden"); };
+    L.prepend(m);
+  }
+  return m;
+}
 function rxLine(cls, html) {
   const L = chatLog();
   const bovenaan = L.scrollTop < 60;
@@ -870,12 +884,19 @@ function rxLine(cls, html) {
   const d = document.createElement("div");
   d.className = "rxline " + cls;
   d.innerHTML = html;
-  L.prepend(d);
+  const m = nieuwMelding();
+  m.after(d);
   if (bovenaan) L.scrollTop = 0;
-  else L.scrollTop += L.scrollHeight - hoogte;
+  else {
+    L.scrollTop += L.scrollHeight - hoogte;
+    if (cls !== "sys") { m.textContent = "↑ " + T("Nieuw bericht"); m.classList.remove("hidden"); }
+  }
   while (L.children.length > 500) L.lastChild.remove();
   return d;
 }
+chatLog().addEventListener("scroll", () => {
+  if (chatLog().scrollTop < 60) { const m = chatLog().querySelector(".nieuwmelding"); if (m) m.classList.add("hidden"); }
+});
 // vulWachtpaneel laat rechtsonder zien wat er klaarstaat: berichten die nog
 // afgeleverd moeten worden en wanneer het volgende baken de lucht in gaat.
 function vulWachtpaneel(s) {
@@ -1057,6 +1078,7 @@ async function pollChat() {
       : s.state === "verbinden" && s.peer ? T("verbinden met") + " " + s.peer
       : s.state === "uitzenden" ? T("testuitzending bezig") : "";
     vw.textContent = vt; vw.classList.toggle("hidden", !vt);
+    vw.classList.toggle("verbonden", s.state === "verbonden");
     $("#gesprekKop").textContent = s.state === "verbonden" && s.peer ? T("Gesprek met") + " " + s.peer : T("Ontvangen");
     const lvlTxt = s.state === "verbonden" ? `${T("niveau")} ${s.level}` : `${T("niveau")} —`;
     $("#chatLvl").textContent = lvlTxt;
@@ -1425,6 +1447,7 @@ function kiesTaal(code) {
   zetTaal(code);
   buildMacros(); // knopnamen en ballonnetjes van F1-F8 in de nieuwe taal
   tekenPad();    // het onderschrift van het pad in de nieuwe taal
+  haalActief();  // en de lijst "Nu in de lucht" (die tekst staat er al en wordt anders niet terugvertaald)
   for (const o of [cfg, hdrCfg]) if (o) o.taal = TAALNU;
   $("#cfgTaal").value = TAALNU; $("#hdrTaal").value = TAALNU;
   fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -2105,3 +2128,57 @@ try {
     if (t) t.value = v;
   }
 } catch (e) { }
+
+// linkerkolom in- en uitklappen; de stand wordt onthouden
+(function () {
+  const k = $("#btnLinksKlap");
+  if (!k) return;
+  const zet = dicht => {
+    document.body.classList.toggle("linksdicht", dicht);
+    k.textContent = dicht ? "▶" : "◀";
+    try { localStorage.setItem("koggeLinksDicht", dicht ? "1" : ""); } catch (e) { }
+  };
+  let begin = false;
+  try { begin = localStorage.getItem("koggeLinksDicht") === "1"; } catch (e) { }
+  zet(begin);
+  k.onclick = () => zet(!document.body.classList.contains("linksdicht"));
+})();
+
+// waterval hoger of lager slepen; de hoogte wordt onthouden
+(function () {
+  const g = $("#wfGreep"), w = $("#wfWrap");
+  if (!g || !w) return;
+  const zet = h => {
+    if (h) document.documentElement.style.setProperty("--wfh", h + "px");
+    else document.documentElement.style.removeProperty("--wfh");
+    try { localStorage.setItem("koggeWfHoogte", h ? String(h) : ""); } catch (e) { }
+  };
+  try { const h = +localStorage.getItem("koggeWfHoogte"); if (h > 0) zet(h); } catch (e) { }
+  g.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    const y0 = e.clientY, h0 = w.getBoundingClientRect().height;
+    g.setPointerCapture(e.pointerId);
+    const beweeg = ev => {
+      const max = Math.round(window.innerHeight * 0.6);
+      zet(Math.max(90, Math.min(max, Math.round(h0 + ev.clientY - y0))));
+    };
+    const los = () => { g.removeEventListener("pointermove", beweeg); g.removeEventListener("pointerup", los); };
+    g.addEventListener("pointermove", beweeg);
+    g.addEventListener("pointerup", los);
+  });
+  g.addEventListener("dblclick", () => zet(0));
+})();
+
+// lettergrootte van het gesprek (A− / A+); wordt onthouden
+(function () {
+  let f = 1;
+  try { f = +localStorage.getItem("koggeLetter") || 1; } catch (e) { }
+  const zet = v => {
+    f = Math.max(0.85, Math.min(1.6, Math.round(v * 100) / 100));
+    document.documentElement.style.setProperty("--chatschaal", f);
+    try { localStorage.setItem("koggeLetter", String(f)); } catch (e) { }
+  };
+  zet(f);
+  $("#btnLetterKlein").onclick = () => zet(f - 0.1);
+  $("#btnLetterGroot").onclick = () => zet(f + 0.1);
+})();

@@ -978,3 +978,59 @@ header #btnNieuws.nieuw:hover{background:#ff9d33;border-color:#fff}
 @keyframes zendlamp{0%,100%{opacity:1}50%{opacity:.45}}
 #progFill.tx{animation:zendlamp 1.2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){#progFill.tx{animation:none}}
+
+/* 3.5.1: meer ruimte voor het gesprek, compacter blok eronder (wens 24-12-2026)
+   - F-toetsen op één regel: "F1 CQ" in plaats van twee regels
+   - zender op één regel: kop, vier meters en de spanning naast elkaar;
+     de uitleg van de oranje streep staat als tooltip op de ALC-meter */
+.kolom.midden{gap:7px}
+.kolom.midden .fkeys{gap:6px}
+.kolom.midden .fkeys button{flex-direction:row;align-items:baseline;gap:6px;padding:4px 8px;border-bottom-width:2px}
+.kolom.midden .fkeys .fk{font-size:10px}
+.kolom.midden .fkeys .fn{font-size:13px}
+.kolom.midden .meterpanel.horizontaal{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;
+  column-gap:16px;padding-top:6px}
+.meterpanel.horizontaal .kop{font-size:13px;margin:0;gap:8px}
+.meterpanel.horizontaal .bars{gap:0 18px;margin:0}
+.meterpanel.horizontaal .metervoet{display:block}
+.meterpanel.horizontaal .metervoet .alcuitleg{display:none}
+.meterpanel.horizontaal .meterwaarschuwing{grid-column:1 / -1}
+
+/* 3.5.1-proef: rechterkolom benutten - "Gehoord" groeit mee met de ruimte */
+.kolom.rechts{display:flex;flex-direction:column;min-height:0}
+.kolom.rechts > section.sigpanel{flex:1 1 auto;min-height:120px;flex-shrink:1;overflow:hidden}
+.kolom.rechts > section.sigpanel .gehoord{overflow:auto;max-height:100%}
+/* 3.5.1-proef: linkerkolom inklapbaar */
+.klapknop{padding:0 7px;font-size:11px;line-height:20px;margin-right:2px}
+@media (min-width:1051px){
+  body.linksdicht .werk{grid-template-columns:minmax(0,1fr) 310px}
+  body.linksdicht .kolom.links{display:none}
+}
+/* 3.5.1-proef: verbindingsstatus in de kop met kleur */
+.verbwimpel.verbonden{background:#1e9e5a;color:#fff}
+body.zendt .verbwimpel,body.zendt .verbwimpel.verbonden{background:#f58c1e;color:#fff}
+
+/* 3.5.1: waterval in hoogte verstelbaar (sleepgreep onderaan) */
+.wfwrap{position:relative}
+.wfgreep{position:absolute;left:0;right:0;bottom:0;height:7px;cursor:ns-resize;z-index:5;
+  background:linear-gradient(var(--line2),var(--line2)) center/44px 3px no-repeat}
+.wfgreep:hover{background-color:rgba(127,160,200,.25)}
+@media (min-width:1051px){
+  main{grid-template-rows:auto auto var(--wfh,clamp(130px,24vh,270px)) auto minmax(0,1fr)}
+}
+/* 3.5.1: lettergrootte van het gesprek */
+.kolom.midden #chatLog.rxtext{font-size:calc(15.5px * var(--chatschaal,1))}
+#chatLog .rk .c{font-size:calc(12.5px * var(--chatschaal,1))}
+#chatLog .rk .t,#chatLog .rk .st{font-size:calc(11.5px * var(--chatschaal,1))}
+/* 3.5.1: eigen berichten met een lichte achtergrond */
+#chatLog .rxline.me .m{display:inline-block;background:color-mix(in srgb,var(--accf) 9%,transparent);
+  border-radius:7px;padding:3px 9px;margin-left:-9px}
+/* 3.5.1: melding "nieuw bericht" als je aan het teruglezen bent */
+#chatLog .nieuwmelding{position:sticky;top:0;z-index:4;display:block;margin:0 auto 6px;padding:3px 14px;
+  border-radius:14px;border:none;background:var(--oranje);color:#fff;font:600 12.5px var(--sans);cursor:pointer;
+  box-shadow:0 2px 6px rgba(0,0,0,.25)}
+#chatLog .nieuwmelding.hidden{display:none}
+/* 3.5.1: hulpteksten beter leesbaar */
+h2.kop .hint,.hint,.wachthint,.empty{color:var(--dim)}
+/* 3.5.1: Zend-knop zonder verbinding duidelijk "nog niet", niet flets */
+.kolom.midden .sendrow #chatSend.dim{background:var(--panel2);color:var(--dim);border:1.5px solid var(--line2);opacity:1}

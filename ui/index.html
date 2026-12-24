@@ -85,6 +85,7 @@
     </div>
   </div>
   <div class="wfwrap wfpanel" id="wfWrap">
+    <div class="wfgreep" id="wfGreep" title="Sleep om de waterval hoger of lager te maken; dubbelklik zet hem terug"></div>
     <canvas id="wfScale" height="18"></canvas>
     <canvas id="spec" height="56"></canvas>
     <div class="wfstack">
@@ -146,8 +147,8 @@
     </div>
 
     <section class="kolom midden">
-      <h2 class="kop"><span id="gesprekKop">Ontvangen</span><span class="hint">klik een roepnaam om er verbinding mee te maken</span>
-        <span class="spacer"></span><button class="sbtn" id="btnClearRx">Wissen</button></h2>
+      <h2 class="kop"><button class="sbtn klapknop" id="btnLinksKlap" title="Linkerkolom in- of uitklappen">◀</button><span id="gesprekKop">Ontvangen</span><span class="hint">klik een roepnaam om er verbinding mee te maken</span>
+        <span class="spacer"></span><button class="sbtn" id="btnLetterKlein" title="Kleinere letters in het gesprek">A−</button><button class="sbtn" id="btnLetterGroot" title="Grotere letters in het gesprek">A+</button><button class="sbtn" id="btnClearRx">Wissen</button></h2>
       <div id="chatLog" class="rxtext" data-noi18n></div>
       <div class="verbindrij">
         <input autocomplete="off" spellcheck="false" id="chatCall" spellcheck="false" placeholder="roepnaam" maxlength="11" aria-label="Roepnaam">
@@ -197,9 +198,7 @@
         <h2 class="kop">Staat klaar<span class="spacer"></span><button class="sbtn" id="btnSkedOpen" title="Een afspraak (sked) met een station: het programma waarschuwt op tijd en zet de band goed">Sked…</button><button class="sbtn" id="btnPostOpen">Postbus…</button></h2>
         <div id="skedLijst" class="wachtlijst skedlijst" data-noi18n></div>
         <div id="wachtLijst" class="wachtlijst" data-noi18n></div>
-        <div class="wachthint" id="wachtHint">Niets klaargezet. Met de postbus laat je een bericht
-          achter voor een station dat nu niet in de lucht is; het programma levert het zelf af
-          zodra het die roepnaam hoort.</div>
+        <div class="wachthint" id="wachtHint" title="Met de postbus laat je een bericht achter voor een station dat nu niet in de lucht is; het programma levert het zelf af zodra het die roepnaam hoort.">Niets klaargezet.</div>
       </section>
     </div>
   </div>
