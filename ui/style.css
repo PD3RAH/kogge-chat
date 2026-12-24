@@ -1106,3 +1106,11 @@ body.afstand #geenAudioIn{display:none}
   #top{flex-wrap:nowrap}
   #chatLog{max-height:60vh;min-height:40vh}
 }
+
+/* Vensters nooit breder dan het scherm: .dialog.smal (520px) was op een
+   telefoon breder dan het beeld, waardoor de hele pagina breder werd (3.6). */
+.modal .dialog,.modal .dialog.smal{max-width:calc(100vw - 14px)}
+/* De oranje afstandsbalk krijgt een eigen rij in het raster van de pagina;
+   anders nam hij op een iPad de rij van het hele scherm in (3.6). */
+body.afstand{grid-template-rows:auto 3px auto minmax(0,1fr) 28px}
+body.afstand #rcAnders{display:none}

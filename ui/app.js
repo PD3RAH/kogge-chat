@@ -1805,8 +1805,8 @@ function openRadioCheck(c) {
   // de stand van de CAT-verbinding erbij, zodra die bekend is
   if (!c.demoMode && c.rigProtocol && c.rigProtocol !== "none") {
     fetch("/api/state").then(r => r.json()).then(s => {
-      $("#rcStatus").textContent = s.rigOK ? "CAT antwoordt: " + (s.rigStatus || "verbonden")
-        : "CAT: " + (s.rigStatus || "nog geen antwoord van de set");
+      $("#rcStatus").textContent = s.rigOK ? T("CAT antwoordt:") + " " + (s.rigStatus ? T(s.rigStatus) : T("verbonden"))
+        : "CAT: " + (s.rigStatus ? T(s.rigStatus) : T("nog geen antwoord van de set"));
       $("#rcStatus").classList.remove("hidden");
     }).catch(() => { });
   }
