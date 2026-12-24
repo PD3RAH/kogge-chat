@@ -599,7 +599,7 @@ func apparaatNaam(ua string) string {
 	return "Apparaat"
 }
 
-const inlogHTML = `<!doctype html><html lang="%s"><head><meta charset="utf-8">
+const inlogHTML = `<!doctype html><html lang="%s" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>%[2]s</title>
 <style>
