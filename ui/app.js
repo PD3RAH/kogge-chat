@@ -1790,7 +1790,7 @@ function openRadioCheck(c) {
   let regel;
   if (c.demoMode) regel = "demo-modus — er gaat niets de lucht in";
   else if (c.rigSource === "rigctld") regel = `${c.rigModel || "via Hamlib"} · ${T("rigctld op")} ${c.rigctldHost}:${c.rigctldPort}`;
-  else if (!c.rigProtocol || c.rigProtocol === "none") regel = "geen CAT — frequentie met de hand, PTT via " + (c.pttMethod || "VOX").toUpperCase();
+  else if (!c.rigProtocol || c.rigProtocol === "none") regel = T("geen CAT — frequentie met de hand, PTT via") + " " + (c.pttMethod || "VOX").toUpperCase();
   else regel = `${c.rigModel} · ${c.port || "geen poort"} · ${c.baud} Bd · PTT ${(c.pttMethod || "cat").toUpperCase()}` +
     (c.rigProtocol === "icom" ? ` · CI-V ${(c.civAddr || 0).toString(16).toUpperCase()}` : "");
   // de set in de kop, zodat je met één blik ziet waar het over gaat
