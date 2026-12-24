@@ -57,6 +57,7 @@
 - F6 now names your radio automatically: the new placeholder %S% fills in the make and model
   chosen under Settings › Radio ("My rig here: Icom IC-7300."). The old default F6 text is
   replaced; your own F6 text is kept.
+- The browser's own translate function (Chrome, Safari, Edge) is switched off for the KOGGE Chat screen: it translated the already translated texts again, and because the screen updates every second, texts jumped back and forth.
 - "Free the port…" in Settings opened its window behind Settings: the screen only went
   darker, and the window appeared after Cancel. It now opens on top.
 - More robust Windows audio handling and settings changes; input buffers are only freed once
