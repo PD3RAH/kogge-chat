@@ -2254,6 +2254,28 @@ function afTeken(st) {
   if (eerste) { afQr(url(eerste)); const a0 = $("#afAdressen a"); if (a0) a0.classList.add("gekozen"); }
   $("#afQrVoor") && ($("#afQrVoor").textContent = "");
   $("#afVinger").textContent = st.vingerafdruk || "—";
+  // tweestapsinlog
+  $("#afTotpStatus").textContent = st.totp ? T("Aan: bij het inloggen is naast het wachtwoord een code uit de app nodig.")
+    : T("Uit. Op het thuisnetwerk mag dat; via internet is tweestapsinlog verplicht.");
+  $("#afTotpStart").textContent = st.totp ? T("Opnieuw instellen (nieuwe telefoon)") : T("Tweestapsinlog instellen");
+  $("#afTotpUit").classList.toggle("hidden", !st.totp);
+  // via internet
+  if (document.activeElement !== $("#afDomein")) $("#afDomein").value = st.domein || "";
+  $("#afLE").checked = !!st.letsencrypt;
+  const thuis = lijst.find(a => a.soort === "thuis") || lijst[0];
+  let n = "";
+  if (st.domein) {
+    n += T("Adres van buiten:") + ` <b>https://${esc(st.domein)}/</b><br>`;
+    n += T("Zet in je router poort 443 door naar") + ` <b>${esc(thuis ? thuis.ip : "?")}</b>, ` + T("poort") + ` <b>${st.poort}</b>.<br>`;
+    if (st.letsencrypt) {
+      if (st.leTot) n += "✓ " + T("Certificaat van Let's Encrypt geldig tot") + " " + esc(st.leTot) + ".";
+      else if (st.leFout) n += "⚠ " + T("Certificaat nog niet gelukt:") + " " + esc(st.leFout);
+      else n += T("Certificaat wordt aangevraagd…");
+    }
+  }
+  if (st.dicht) n += (n ? "<br>" : "") + "⚠ " + T("Te veel foute pogingen van buitenaf: inloggen van buiten is dicht tot") + " " + esc(st.dicht) + ".";
+  $("#afNetStatus").innerHTML = n;
+  $("#afNetStatus").classList.toggle("hidden", !n);
   const ap = st.apparaten || [];
   $("#afApparaten").innerHTML = ap.length ? ap.map(a => `<div class="afapp"><b>${esc(a.naam || "?")}</b>
     <span class="muted small">${T("laatst")} ${new Date(a.laatst).toLocaleString()}</span><span class="spacer"></span>
@@ -2281,3 +2303,23 @@ $("#afBewaar").onclick = async () => {
   $("#afWw").value = "";
 };
 $("#afAllesUit").onclick = () => afPost({ afmelden: "alle" });
+$("#afBewaar2").onclick = () => afPost({ domein: $("#afDomein").value.trim(), letsencrypt: $("#afLE").checked });
+$("#afTotpStart").onclick = async () => {
+  const r = await fetch("/api/afstand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ totpStart: true }) })
+    .then(r => r.json()).catch(() => null);
+  if (!r || !r.ok) { if (r && r.msg) toast(r.msg, "err"); return; }
+  $("#afTotpBlok").classList.remove("hidden");
+  $("#afTotpSleutel").textContent = r.geheim.replace(/(.{4})/g, "$1 ").trim();
+  try { const q = qrcode(0, "M"); q.addData(r.uri); q.make(); $("#afTotpQr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 }); } catch (e) { }
+  $("#afTotpCode").value = ""; $("#afTotpCode").focus();
+};
+$("#afTotpBevestig").onclick = async () => {
+  const r = await fetch("/api/afstand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ totpBevestig: $("#afTotpCode").value }) })
+    .then(r => r.json()).catch(() => null);
+  if (!r) return;
+  if (!r.ok) { toast(r.msg || "?", "err"); return; }
+  $("#afTotpBlok").classList.add("hidden"); $("#afTotpQr").innerHTML = ""; $("#afTotpSleutel").textContent = "";
+  toast(T("Tweestapsinlog staat aan."));
+  afTeken(r.stand);
+};
+$("#afTotpUit").onclick = () => afPost({ totpUit: true });

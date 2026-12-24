@@ -44,6 +44,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"kogge/internal/acme/autocert"
 	"log"
 	"math/big"
 	"net"
@@ -74,6 +75,7 @@ type AfstandSessie struct {
 	Naam    string    `json:"naam"`
 	Gemaakt time.Time `json:"gemaakt"`
 	Laatst  time.Time `json:"laatst"`
+	IP      string    `json:"ip,omitempty"` // laatst gezien vanaf dit adres
 }
 
 type afstandBestand struct {
@@ -83,6 +85,13 @@ type afstandBestand struct {
 	Hash      string           `json:"hash"`
 	Iteraties int              `json:"iteraties"`
 	Sessies   []*AfstandSessie `json:"sessies"`
+	// via internet (router met port forwarding)
+	Domein      string `json:"domein,omitempty"`
+	LetsEncrypt bool   `json:"letsencrypt,omitempty"`
+	// tweestapsinlog
+	TOTPAan    bool   `json:"totpAan,omitempty"`
+	TOTPGeheim string `json:"totpGeheim,omitempty"`
+	TOTPLaatst uint64 `json:"totpLaatst,omitempty"`
 }
 
 type afstandPoging struct {
@@ -104,6 +113,13 @@ type Afstand struct {
 	laatsteBediening time.Time // laatste opdracht van een apparaat op afstand
 	zondOpAfstand    bool      // de lopende of laatste uitzending kwam van afstand
 	wegSinds         time.Time // sinds wanneer er geen apparaat op afstand meer verbonden is
+	// via internet
+	le         *autocert.Manager
+	leFout     string
+	leTot      time.Time
+	totpWacht  string      // nieuw geheim dat nog bevestigd moet worden
+	globaal    []time.Time // foute pogingen van buiten het eigen netwerk
+	globaalTot time.Time   // tot wanneer inloggen van buiten dicht is
 }
 
 type afstandSleutel struct{}
@@ -232,8 +248,10 @@ func (a *Afstand) sessieVan(r *http.Request) *AfstandSessie {
 	defer a.mu.Unlock()
 	for _, s := range a.b.Sessies {
 		if subtle.ConstantTimeCompare([]byte(s.Hash), []byte(h)) == 1 {
-			if time.Since(s.Laatst) > time.Minute {
+			ip := klantIPVan(r)
+			if time.Since(s.Laatst) > time.Minute || s.IP != ip {
 				s.Laatst = time.Now()
+				s.IP = ip
 				_ = a.bewaarLocked()
 			}
 			return s
@@ -266,10 +284,18 @@ func klantIP(r *http.Request) string {
 }
 
 // magProberen: false als dit adres nog even moet wachten. Na vijf fouten
-// een minuut, daarna steeds twee keer zo lang, tot een kwartier.
+// een minuut, daarna steeds twee keer zo lang, tot een kwartier. Daarnaast:
+// na 20 foute pogingen van buiten het eigen netwerk binnen 10 minuten gaat
+// inloggen van buitenaf een kwartier helemaal dicht (tegen raden vanaf veel
+// adressen tegelijk); het eigen netwerk kan dan gewoon inloggen.
 func (a *Afstand) magProberen(ip string) (bool, time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if !eigenNetwerk(ip) {
+		if w := time.Until(a.globaalTot); w > 0 {
+			return false, w
+		}
+	}
 	p := a.pogin[ip]
 	if p == nil {
 		return true, 0
@@ -294,6 +320,21 @@ func (a *Afstand) poging(ip string, goed bool) {
 	}
 	p.fout++
 	p.laatste = time.Now()
+	if !eigenNetwerk(ip) {
+		nu := time.Now()
+		var rest []time.Time
+		for _, t := range a.globaal {
+			if nu.Sub(t) < 10*time.Minute {
+				rest = append(rest, t)
+			}
+		}
+		a.globaal = append(rest, nu)
+		if len(a.globaal) >= 20 {
+			a.globaalTot = nu.Add(15 * time.Minute)
+			a.globaal = nil
+			log.Println("bediening op afstand: te veel foute pogingen van buitenaf; inloggen van buiten een kwartier dicht")
+		}
+	}
 	if p.fout >= 5 {
 		w := time.Minute << uint(min(p.fout-5, 4))
 		if w > 15*time.Minute {
@@ -522,13 +563,15 @@ func (a *Afstand) inloggen(w http.ResponseWriter, r *http.Request) {
 			verboden(w, "verboden")
 			return
 		}
-		ip := klantIP(r)
+		ip := klantIPVan(r)
 		if ok, wacht := a.magProberen(ip); !ok {
 			melding = fmt.Sprintf(tekstAfstand("wacht"), int(wacht.Seconds())+1)
 		} else {
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
 			_ = r.ParseForm()
-			if a.wachtwoordKlopt(r.PostForm.Get("wachtwoord")) {
+			wwGoed := a.wachtwoordKlopt(r.PostForm.Get("wachtwoord"))
+			codeGoed := !a.totpNodig() || (wwGoed && a.totpControle(r.PostForm.Get("code")))
+			if wwGoed && codeGoed {
 				a.poging(ip, true)
 				naam := r.PostForm.Get("naam")
 				if naam == "" {
@@ -539,6 +582,9 @@ func (a *Afstand) inloggen(w http.ResponseWriter, r *http.Request) {
 					http.SetCookie(w, &http.Cookie{Name: afstandCookie, Value: tok, Path: "/", MaxAge: 400 * 24 * 3600,
 						Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 					log.Printf("bediening op afstand: %q ingelogd vanaf %s", naam, ip)
+					if !eigenNetwerk(ip) {
+						a.e.setNotice(fmt.Sprintf("Ingelogd op afstand via internet: %s (%s)", naam, ip))
+					}
 					http.Redirect(w, r, "/", http.StatusSeeOther)
 					return
 				}
@@ -547,15 +593,26 @@ func (a *Afstand) inloggen(w http.ResponseWriter, r *http.Request) {
 				// wat vertraging maakt raden ook trager
 				time.Sleep(700 * time.Millisecond)
 				a.poging(ip, false)
-				log.Printf("bediening op afstand: fout wachtwoord vanaf %s", ip)
+				log.Printf("bediening op afstand: fout wachtwoord of code vanaf %s", ip)
 				melding = tekstAfstand("fout")
+				if wwGoed && !codeGoed {
+					melding = tekstAfstand("foutcode")
+				}
 			}
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprintf(w, inlogHTML, html.EscapeString(huidigeTaal()), tekstAfstand("titel"), tekstAfstand("uitleg"),
 		tekstAfstand("wachtwoord"), tekstAfstand("naam"), html.EscapeString(apparaatNaam(r.UserAgent())),
-		tekstAfstand("knop"), html.EscapeString(melding))
+		tekstAfstand("knop"), html.EscapeString(melding), codeVeld(a.totpNodig()))
+}
+
+// codeVeld: het veld voor de code uit de app, alleen als tweestapsinlog aan staat.
+func codeVeld(nodig bool) string {
+	if !nodig {
+		return ""
+	}
+	return `<label for="cd">` + tekstAfstand("code") + `</label><input id="cd" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required>`
 }
 
 func tekstAfstand(k string) string {
@@ -566,6 +623,8 @@ func tekstAfstand(k string) string {
 		"naam":       {"Naam van dit apparaat", "Name of this device", "Name dieses Geräts"},
 		"knop":       {"Inloggen", "Log in", "Anmelden"},
 		"fout":       {"Dat wachtwoord klopt niet.", "That password is not correct.", "Das Passwort stimmt nicht."},
+		"foutcode":   {"Die code klopt niet (of is al gebruikt). Neem de nieuwe code uit de app.", "That code is not correct (or already used). Take the new code from the app.", "Der Code stimmt nicht (oder wurde schon benutzt). Nimm den neuen Code aus der App."},
+		"code":       {"Code uit de app (6 cijfers)", "Code from the app (6 digits)", "Code aus der App (6 Ziffern)"},
 		"wacht":      {"Te vaak geprobeerd. Probeer het over %d seconden opnieuw.", "Too many attempts. Try again in %d seconds.", "Zu viele Versuche. Versuche es in %d Sekunden erneut."},
 	}[k]
 	switch huidigeTaal() {
@@ -614,6 +673,7 @@ button{margin-top:18px;width:100%%;padding:12px;border:0;border-radius:9px;backg
 <form method="post" action="/inloggen" autocomplete="on">
 <h1>%[2]s</h1><p>%[3]s</p>
 <label for="ww">%[4]s</label><input id="ww" name="wachtwoord" type="password" autocomplete="current-password" required autofocus>
+%[9]s
 <label for="nm">%[5]s</label><input id="nm" name="naam" value="%[6]s" maxlength="40">
 <button type="submit">%[7]s</button>
 <div class="fout">%[8]s</div>
@@ -809,7 +869,7 @@ func (a *Afstand) Start() {
 	}
 	srv := &http.Server{
 		Handler:           a.handler(),
-		TLSConfig:         &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
+		TLSConfig:         a.tlsInstellingen(cert),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          log.New(stilLog{}, "", 0),
@@ -823,6 +883,7 @@ func (a *Afstand) Start() {
 			a.zetFout(err.Error())
 		}
 	}()
+	a.vraagCertificaat()
 }
 
 // stilLog: TLS-handdrukfouten (browser die het certificaat nog niet kent)
@@ -863,6 +924,13 @@ type afstandStand struct {
 	Fout         string           `json:"fout"`
 	Verbonden    int              `json:"verbonden"`
 	Apparaten    []*AfstandSessie `json:"apparaten"`
+	// via internet
+	Domein      string `json:"domein"`
+	LetsEncrypt bool   `json:"letsencrypt"`
+	LEFout      string `json:"leFout"`
+	LETot       string `json:"leTot"` // datum tot wanneer het certificaat geldt
+	TOTP        bool   `json:"totp"`
+	Dicht       string `json:"dicht"` // inloggen van buiten tijdelijk dicht tot ...
 }
 
 func (a *Afstand) Stand() afstandStand {
@@ -873,7 +941,14 @@ func (a *Afstand) Stand() afstandStand {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	st := afstandStand{Aan: a.b.Aan, Draait: a.srv != nil, Poort: a.b.Poort, Wachtwoord: a.b.Hash != "",
-		Adressen: adresLijst(), Vingerafdruk: vinger, Fout: vertaalMelding(huidigeTaal(), a.fout), Verbonden: a.hub.afstandKlanten()}
+		Adressen: adresLijst(), Vingerafdruk: vinger, Fout: vertaalMelding(huidigeTaal(), a.fout), Verbonden: a.hub.afstandKlanten(),
+		Domein: a.b.Domein, LetsEncrypt: a.b.LetsEncrypt, LEFout: a.leFout, TOTP: a.b.TOTPAan}
+	if !a.leTot.IsZero() {
+		st.LETot = a.leTot.Format("2006-01-02")
+	}
+	if time.Now().Before(a.globaalTot) {
+		st.Dicht = a.globaalTot.Format("15:04")
+	}
 	for _, s := range a.b.Sessies {
 		k := *s
 		k.Hash = ""
@@ -895,6 +970,13 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			Poort      int    `json:"poort"`
 			Wachtwoord string `json:"wachtwoord"`
 			Afmelden   string `json:"afmelden"` // id, of "alle"
+			// via internet
+			Domein      *string `json:"domein"`
+			LetsEncrypt *bool   `json:"letsencrypt"`
+			// tweestapsinlog
+			TOTPStart    bool   `json:"totpStart"`
+			TOTPBevestig string `json:"totpBevestig"`
+			TOTPUit      bool   `json:"totpUit"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req); err != nil {
 			http.Error(w, err.Error(), 400)
@@ -909,7 +991,76 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
 			return
 		}
+		// tweestapsinlog: eerst een nieuw geheim tonen, pas na een goede code
+		// uit de app wordt het actief
+		if req.TOTPStart {
+			g, err := nieuwTotpGeheim()
+			if err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+				return
+			}
+			a.mu.Lock()
+			a.totpWacht = g
+			a.mu.Unlock()
+			writeJSON(w, map[string]any{"ok": true, "geheim": g, "uri": totpURI(g, a.e.roepnaam()), "stand": a.Stand()})
+			return
+		}
+		if req.TOTPBevestig != "" {
+			a.mu.Lock()
+			g := a.totpWacht
+			geh, err := totpGeheimUit(g)
+			c, ok := uint64(0), false
+			if g != "" && err == nil {
+				c, ok = totpKlopt(geh, req.TOTPBevestig, time.Now(), 0)
+			}
+			if ok {
+				a.b.TOTPGeheim, a.b.TOTPAan, a.b.TOTPLaatst, a.totpWacht = g, true, c, ""
+				_ = a.bewaarLocked()
+			}
+			a.mu.Unlock()
+			if !ok {
+				writeJSON(w, map[string]any{"ok": false, "msg": "Die code klopt niet. Kijk of de klok van je telefoon goed staat en probeer de nieuwe code."})
+				return
+			}
+			log.Println("bediening op afstand: tweestapsinlog aangezet")
+			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
+			return
+		}
+		if req.TOTPUit {
+			a.mu.Lock()
+			if a.b.Domein != "" {
+				a.mu.Unlock()
+				writeJSON(w, map[string]any{"ok": false, "msg": "Haal eerst de domeinnaam weg: via internet blijft tweestapsinlog verplicht."})
+				return
+			}
+			a.b.TOTPAan, a.b.TOTPGeheim, a.b.TOTPLaatst = false, "", 0
+			_ = a.bewaarLocked()
+			a.mu.Unlock()
+			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
+			return
+		}
 		a.mu.Lock()
+		if req.Domein != nil {
+			d := strings.ToLower(strings.TrimSpace(*req.Domein))
+			d = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(d, "https://"), "http://"), "/")
+			if d != "" && !geldigDomein(d) {
+				a.mu.Unlock()
+				writeJSON(w, map[string]any{"ok": false, "msg": "Dat is geen geldige domeinnaam (bijvoorbeeld naam.duckdns.org)."})
+				return
+			}
+			if d != "" && !a.b.TOTPAan {
+				a.mu.Unlock()
+				writeJSON(w, map[string]any{"ok": false, "msg": "Zet eerst tweestapsinlog aan: via internet is dat verplicht."})
+				return
+			}
+			if d != a.b.Domein {
+				a.leFout, a.leTot = "", time.Time{}
+			}
+			a.b.Domein = d
+		}
+		if req.LetsEncrypt != nil {
+			a.b.LetsEncrypt = *req.LetsEncrypt
+		}
 		if req.Wachtwoord != "" {
 			if err := a.zetWachtwoordLocked(req.Wachtwoord); err != nil {
 				a.mu.Unlock()

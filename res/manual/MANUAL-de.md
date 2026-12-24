@@ -1,6 +1,6 @@
 # KOGGE Chat — Bedienungsanleitung (Beta)
 
-KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.6 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Andere Sprachen: [English](MANUAL-en.md) · [Nederlands](MANUAL-nl.md) · [Français](MANUAL-fr.md) · [Español](MANUAL-es.md)
 
@@ -210,5 +210,55 @@ anderen PC? Beide Ordner mitnehmen.
 Dies ist eine Beta. Melde Probleme und Ideen mit der Sprechblase oben (oder *Einstellungen → Feedback*): Funkgerät, Computer, Betriebssystem und eine eventuelle Fehlermeldung eintragen und bei Bedarf ein Bildschirmfoto anhängen (Win+Shift+S, dann Strg+V im Formular). Oder, per E-Mail an
 feedback@koggemode.org oder als Issue auf GitHub. Nenne bitte die Version (unten rechts), dein
 Gerät und deine Windows-Version.
+
+## 14. Fernbedienung (ab 3.6)
+
+Mit der Fernbedienung benutzt du KOGGE Chat von einem anderen PC, einem Handy oder einem Tablet aus. Funkgerät, Soundkarte und KOGGE Chat selbst bleiben auf dem PC im Shack; das andere Gerät bekommt nur den Bildschirm. Es geht kein Ton über das Netzwerk, eine normale Mobilfunkverbindung reicht also.
+
+Aus der Ferne kannst du chatten, CQ rufen, verbinden, das Band wechseln und Tune benutzen. Einstellungen, COM-Port und Updates gehen nur am PC im Shack. Lass KOGGE Chat dort geöffnet: schließt du das Fenster, endet auch die Fernbedienung.
+
+**Sicherheit**
+
+- Bricht die Verbindung zum Gerät ab, während KOGGE Chat sendet, stoppt das Senden innerhalb von etwa 15 Sekunden, und eine laufende Verbindung wird ordentlich getrennt.
+- Der rote Knopf **Stop TX** ist aus der Ferne immer zu sehen.
+- Beachte auch die Regeln deiner Lizenz für den Fernbetrieb deiner Station.
+
+### A. Im eigenen Netzwerk
+
+1. Öffne am PC *Einstellungen → Fernbedienung*. Hake **Fernbedienung an** an, wähle ein Passwort mit mindestens 8 Zeichen und klicke auf **Übernehmen**.
+2. Beim ersten Mal fragt Windows, ob KOGGE Chat ins Netzwerk darf. Wähle **Private Netzwerke**.
+3. Scanne den QR-Code mit deinem Handy oder Tablet; es muss im selben WLAN sein. Stehen mehrere Adressen da, ist die oberste meist die richtige. Adressen mit „virtuell“ (WSL, VirtualBox) funktionieren meist nicht.
+4. Beim ersten Mal warnt der Browser, dass er das Zertifikat nicht kennt. Das stimmt: es ist das eigene Zertifikat deines PCs. Vergleiche bei Bedarf den Fingerabdruck und fahre fort.
+5. Melde dich mit deinem Passwort an. Unter *Angemeldete Geräte* siehst du jedes Gerät und kannst es dort wieder abmelden.
+
+### B. Unterwegs mit einem VPN (am einfachsten)
+
+Installiere das kostenlose Programm **Tailscale** auf dem PC im Shack und auf deinem Handy, Tablet oder Laptop, und melde dich auf beiden mit demselben Konto an. Unter *Fernbedienung* erscheint dann eine zusätzliche Adresse (100.x.x.x) mit „VPN (unterwegs)“. Scanne diese Adresse; sie funktioniert dann überall, auch über 4G. Am Router musst du nichts ändern.
+
+### C. Über das Internet mit deinem Router
+
+So erreichst du KOGGE Chat von jedem Browser aus, zum Beispiel bei der Arbeit, ohne zusätzliches Programm. Dein PC ist dann aber offen im Internet; mach deshalb alle Schritte.
+
+1. **Zwei-Schritt-Anmeldung einschalten (Pflicht).** Klicke unter *Zwei-Schritt-Anmeldung* auf **Zwei-Schritt-Anmeldung einrichten**. Scanne den Code mit einer Authenticator-App (zum Beispiel Google Authenticator oder Microsoft Authenticator), gib den 6-stelligen Code ein und klicke auf **Bestätigen**. Ab dann ist beim Anmelden neben dem Passwort auch dieser Code nötig.
+2. **Ein fester Name (DDNS).** Deine Adresse im Internet kann sich ändern. Lege auf duckdns.org einen kostenlosen Namen an, zum Beispiel `meincall.duckdns.org`. Stelle im Router unter *DDNS* den Anbieter auf **DuckDNS** und trage Namen und Token von DuckDNS ein.
+3. **Eine feste Adresse für deinen PC.** Gib deinem PC im Router eine feste Adresse (*IP-Adressreservierung* oder *DHCP-Reservierung*). Die MAC-Adresse findest du am PC mit `ipconfig /all`: die *Physische Adresse* der Netzwerkverbindung mit deiner IPv4-Adresse.
+4. **Portweiterleitung.** Leite im Router den äußeren Port **443** (TCP) an die Adresse deines PCs weiter, Port **47450** (oder den Port unter *Fernbedienung*). Nimm 443: Netzwerke bei der Arbeit oder im Hotel lassen meist nur 80 und 443 durch. Benutzt dein Router Port 443 selbst, etwa für den Fernzugriff, schalte das ab.
+5. **In KOGGE Chat.** Trage unter *Über das Internet* deinen **Domainnamen** ein (zum Beispiel `meincall.duckdns.org`), hake **Zertifikat bei Let's Encrypt anfordern** an und klicke auf **Übernehmen**. KOGGE Chat fordert dann selbst ein Zertifikat an und erneuert es auch selbst. Nach einer Minute steht dort „gültig bis“ mit einem Datum.
+6. **Testen.** Schalte das WLAN am Handy aus und öffne über 4G `https://meincall.duckdns.org/`. Melde dich mit Passwort und dem Code aus der App an.
+
+Meldet sich jemand von außen an, erscheint eine Meldung auf dem Bildschirm im Shack, und es wird in `kogge.log` vermerkt. Nach 20 Fehlversuchen von außen innerhalb von 10 Minuten wird das Anmelden von außen für eine Viertelstunde gesperrt; aus deinem eigenen Netz kannst du dich weiter anmelden.
+
+Klappt das Zertifikat nicht? Prüfe die Portweiterleitung und den DDNS-Namen. Vergleiche auch die Internetadresse (WAN-IP) im Router mit der Anzeige einer „Wie ist meine IP“-Seite: sind sie verschieden, nutzt dein Anbieter geteilte Adressen (CGNAT), und Portweiterleitung funktioniert nicht. Nimm dann B.
+
+### D. Cloudflare Tunnel (wenn du eine eigene Domain bei Cloudflare hast)
+
+Installiere `cloudflared` auf dem PC und lege in Cloudflare Zero Trust einen Tunnel mit einem *Public Hostname* auf `https://localhost:47450` an, mit *No TLS Verify* an. Setze eine *Access*-Regel davor, nur mit deiner eigenen E-Mail-Adresse. Dein Router bleibt dann zu; KOGGE Chat erkennt die echte Adresse des Besuchers hinter dem Tunnel.
+
+### Wenn es nicht klappt
+
+- **Das Handy findet die Adresse nicht:** ist es im selben Netzwerk? Hast du bei der Windows-Frage *Private Netzwerke* gewählt?
+- **„Zu viele Versuche“:** warte die angezeigte Zeit ab.
+- **Der Code wird nicht angenommen:** stelle die Uhrzeit am Handy auf automatisch. Ein Code gilt nur einmal; nimm sonst den nächsten.
+- **Handy verloren:** klicke am PC unter *Zwei-Schritt-Anmeldung* auf **Neu einrichten** und melde unter *Angemeldete Geräte* alles ab.
 
 KOGGE Chat ist freie Software unter der MIT-Lizenz.

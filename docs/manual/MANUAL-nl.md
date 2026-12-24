@@ -1,6 +1,6 @@
 # KOGGE Chat — handleiding (bèta)
 
-KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.6 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Andere talen: [English](MANUAL-en.md) · [Deutsch](MANUAL-de.md) · [Français](MANUAL-fr.md) · [Español](MANUAL-es.md)
 
@@ -207,5 +207,55 @@ Neem beide mappen mee.
 Dit is een bèta. Meld problemen en ideeën met het tekstballonnetje bovenin (of *Instellingen → Feedback*): vul je set, computer, besturingssysteem en eventuele foutmelding in, en voeg zo nodig een schermafdruk toe (Win+Shift+S, daarna Ctrl+V in het formulier). Of, per e-mail aan
 feedback@koggemode.org, of als issue op GitHub. Vermeld de versie (rechtsonder), je set en je
 Windows-versie.
+
+## 14. Bediening op afstand (vanaf 3.6)
+
+Met bediening op afstand gebruik je KOGGE Chat vanaf een andere pc, een telefoon of een tablet. De set, de geluidskaart en KOGGE Chat zelf blijven op de pc in de shack; het andere apparaat krijgt alleen het scherm. Er gaat geen geluid over het netwerk, dus een gewone mobiele verbinding is genoeg.
+
+Op afstand kun je chatten, CQ roepen, verbinden, van band wisselen en Tune gebruiken. Instellingen, COM-poort en updates kunnen alleen op de pc in de shack. Laat KOGGE Chat daar openstaan: sluit je het venster, dan stopt ook de bediening op afstand.
+
+**Veiligheid**
+
+- Valt de verbinding met het apparaat weg terwijl KOGGE Chat zendt, dan stopt het zenden binnen ongeveer 15 seconden en wordt een lopende verbinding netjes verbroken.
+- De rode knop **Stop TX** staat op afstand altijd in beeld.
+- Kijk ook naar de regels die bij je machtiging horen voor het bedienen van je station op afstand.
+
+### A. In je eigen netwerk
+
+1. Open op de pc *Instellingen → Op afstand*. Vink **Bediening op afstand aan** aan, kies een wachtwoord van minstens 8 tekens en klik op **Toepassen**.
+2. Windows vraagt de eerste keer of KOGGE Chat het netwerk op mag. Kies **Privénetwerken**.
+3. Scan de QR-code met je telefoon of tablet; die moet op hetzelfde wifi-netwerk zitten. Staan er meer adressen, dan is het bovenste meestal het goede. Adressen met "virtueel" (WSL, VirtualBox) werken meestal niet.
+4. De eerste keer waarschuwt de browser dat hij het certificaat niet kent. Dat klopt: het is het eigen certificaat van je pc. Vergelijk eventueel de vingerafdruk en ga door.
+5. Log in met je wachtwoord. Onder *Ingelogde apparaten* zie je elk apparaat; daar kun je het ook weer afmelden.
+
+### B. Onderweg met een VPN (het makkelijkst)
+
+Zet het gratis programma **Tailscale** op de pc in de shack en op je telefoon, tablet of laptop, en log op allebei in met hetzelfde account. Daarna staat bij *Op afstand* een extra adres (100.x.x.x) met "VPN (onderweg)". Scan dat adres; het werkt dan overal, ook via 4G. Je hoeft niets aan je router te veranderen.
+
+### C. Via internet met je router
+
+Hiermee bereik je KOGGE Chat vanaf elke browser, bijvoorbeeld op je werk, zonder extra programma. Je pc staat dan wel open op internet; doe daarom alle stappen.
+
+1. **Tweestapsinlog aanzetten (verplicht).** Klik bij *Tweestapsinlog* op **Tweestapsinlog instellen**. Scan de code met een authenticator-app (bijvoorbeeld Google Authenticator of Microsoft Authenticator), vul de code van 6 cijfers in en klik op **Bevestigen**. Voortaan is bij het inloggen naast het wachtwoord ook die code nodig.
+2. **Een vaste naam (DDNS).** Je thuisadres op internet kan veranderen. Maak op duckdns.org een gratis naam aan, bijvoorbeeld `mijncall.duckdns.org`. Zet in je router bij *DDNS* de aanbieder op **DuckDNS** en vul de naam en het token van DuckDNS in.
+3. **Een vast adres voor je pc.** Geef je pc in de router een vast adres (*IP-adres reservering* of *DHCP-reservering*). Het MAC-adres vind je op de pc met `ipconfig /all`: het *Fysiek adres* bij de netwerkverbinding met jouw IPv4-adres.
+4. **Port forwarding.** Stuur in de router de buitenpoort **443** (TCP) door naar het adres van je pc, poort **47450** (of de poort die bij *Op afstand* staat). Neem 443: netwerken op het werk of in een hotel laten meestal alleen 80 en 443 door. Gebruikt je router poort 443 zelf, bijvoorbeeld voor beheer op afstand, zet dat dan uit.
+5. **In KOGGE Chat.** Vul bij *Via internet* je **Domeinnaam** in (bijvoorbeeld `mijncall.duckdns.org`), vink **Certificaat van Let's Encrypt aanvragen** aan en klik op **Toepassen**. KOGGE Chat vraagt dan zelf een certificaat aan en vernieuwt het ook zelf. Na een minuut staat er "geldig tot" met een datum.
+6. **Testen.** Zet de wifi op je telefoon uit en open via 4G `https://mijncall.duckdns.org/`. Log in met je wachtwoord en de code uit de app.
+
+Logt iemand van buitenaf in, dan verschijnt er een melding op het scherm in de shack en komt het in `kogge.log`. Na 20 foute pogingen van buitenaf binnen 10 minuten gaat inloggen van buiten een kwartier dicht; vanaf je eigen netwerk kun je dan gewoon blijven inloggen.
+
+Lukt het certificaat niet? Controleer de port forwarding en de DDNS-naam. Vergelijk ook het internetadres (WAN-IP) in je router met wat wieismijnip.nl laat zien: zijn ze verschillend, dan gebruikt je provider gedeelde adressen (CGNAT) en werkt port forwarding niet. Gebruik dan B.
+
+### D. Cloudflare Tunnel (als je een eigen domein bij Cloudflare hebt)
+
+Installeer `cloudflared` op de pc en maak in Cloudflare Zero Trust een tunnel met een *public hostname* naar `https://localhost:47450`, met *No TLS Verify* aan. Zet er een *Access*-regel voor met alleen je eigen e-mailadres. Je router hoeft dan niet open; KOGGE Chat herkent het echte adres van de bezoeker achter de tunnel.
+
+### Als het niet lukt
+
+- **De telefoon vindt het adres niet:** zit hij op hetzelfde netwerk? Heb je bij de vraag van Windows *Privénetwerken* gekozen?
+- **"Te vaak geprobeerd":** wacht de tijd af die erbij staat.
+- **De code klopt niet:** zet de tijd op je telefoon op automatisch. Een code werkt maar één keer; neem anders de volgende.
+- **Telefoon kwijt:** klik op de pc bij *Tweestapsinlog* op **Opnieuw instellen** en meld bij *Ingelogde apparaten* alles af.
 
 KOGGE Chat is vrije software onder de MIT-licentie.

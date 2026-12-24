@@ -30,8 +30,8 @@ func TestHandleidingAlleTalen(t *testing.T) {
 				t.Errorf("%s: markdown %q staat nog in de pagina", taal, rest)
 			}
 		}
-		if n := strings.Count(p, `<h2 id="h`); n != 13 || strings.Count(p, `<a href="#h`) != n {
-			t.Errorf("%s: %d hoofdstukken, wil 13, elk in de inhoudsopgave", taal, n)
+		if n := strings.Count(p, `<h2 id="h`); n != 14 || strings.Count(p, `<a href="#h`) != n {
+			t.Errorf("%s: %d hoofdstukken, wil 14, elk in de inhoudsopgave", taal, n)
 		}
 		if !strings.Contains(p, `<html lang="`+taal+`">`) {
 			t.Errorf("%s: lang ontbreekt", taal)

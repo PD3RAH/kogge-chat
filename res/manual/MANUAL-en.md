@@ -1,6 +1,6 @@
 # KOGGE Chat — user manual (beta)
 
-KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.6 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Other languages: [Nederlands](MANUAL-nl.md) · [Deutsch](MANUAL-de.md) · [Français](MANUAL-fr.md) · [Español](MANUAL-es.md)
 
@@ -204,5 +204,55 @@ both folders with you.
 This is a beta. Report problems and ideas with the speech-bubble button at the top (or *Settings → Feedback*): fill in your radio, computer, operating system and any error message, and add a screenshot if it helps (Win+Shift+S, then Ctrl+V in the form). Or, by e-mail to
 feedback@koggemode.org, or as an issue on GitHub. Please mention the version (bottom right),
 your radio and Windows version.
+
+## 14. Remote operation (from 3.6)
+
+With remote operation you use KOGGE Chat from another PC, a phone or a tablet. The radio, the sound card and KOGGE Chat itself stay on the PC in the shack; the other device only gets the screen. No audio goes over the network, so an ordinary mobile connection is enough.
+
+Remotely you can chat, call CQ, connect, change band and use Tune. Settings, COM port and updates can only be done on the PC in the shack. Keep KOGGE Chat open there: if you close the window, remote operation stops too.
+
+**Safety**
+
+- If the connection with the device drops while KOGGE Chat is transmitting, transmitting stops within about 15 seconds and a running connection is closed properly.
+- The red **Stop TX** button is always visible remotely.
+- Also check the rules that come with your licence for operating your station remotely.
+
+### A. On your own network
+
+1. On the PC, open *Settings → Remote*. Tick **Remote operation on**, choose a password of at least 8 characters and click **Apply**.
+2. The first time, Windows asks whether KOGGE Chat may use the network. Choose **Private networks**.
+3. Scan the QR code with your phone or tablet; it must be on the same Wi-Fi network. If several addresses are listed, the top one is usually right. Addresses marked "virtual" (WSL, VirtualBox) usually do not work.
+4. The first time, the browser warns that it does not know the certificate. That is correct: it is your PC's own certificate. Compare the fingerprint if you like and continue.
+5. Log in with your password. Under *Logged-in devices* you see every device and can log it out again.
+
+### B. Away from home with a VPN (the easiest)
+
+Install the free program **Tailscale** on the PC in the shack and on your phone, tablet or laptop, and log in on both with the same account. *Remote* then shows an extra address (100.x.x.x) marked "VPN (away from home)". Scan that address; it then works anywhere, also over 4G. You do not need to change anything in your router.
+
+### C. Over the internet with your router
+
+This lets you reach KOGGE Chat from any browser, for example at work, without an extra program. Your PC is then open to the internet, so do all the steps.
+
+1. **Turn on two-step login (required).** Under *Two-step login*, click **Set up two-step login**. Scan the code with an authenticator app (for example Google Authenticator or Microsoft Authenticator), enter the 6-digit code and click **Confirm**. From then on, logging in needs that code as well as the password.
+2. **A fixed name (DDNS).** Your home address on the internet can change. Create a free name at duckdns.org, for example `mycall.duckdns.org`. In your router under *DDNS*, set the provider to **DuckDNS** and enter the name and the DuckDNS token.
+3. **A fixed address for your PC.** Give your PC a fixed address in the router (*IP address reservation* or *DHCP reservation*). You find the MAC address on the PC with `ipconfig /all`: the *Physical address* of the network connection that has your IPv4 address.
+4. **Port forwarding.** In the router, forward outside port **443** (TCP) to your PC's address, port **47450** (or the port shown under *Remote*). Use 443: networks at work or in a hotel usually only let 80 and 443 through. If your router uses port 443 itself, for example for remote management, turn that off.
+5. **In KOGGE Chat.** Under *Over the internet*, enter your **Domain name** (for example `mycall.duckdns.org`), tick **Request a certificate from Let's Encrypt** and click **Apply**. KOGGE Chat then requests a certificate itself and renews it itself. After a minute it shows "valid until" with a date.
+6. **Test.** Turn off Wi-Fi on your phone and open `https://mycall.duckdns.org/` over 4G. Log in with your password and the code from the app.
+
+When someone logs in from outside, a notice appears on the screen in the shack and it is written to `kogge.log`. After 20 failed attempts from outside within 10 minutes, logging in from outside is closed for a quarter of an hour; from your own network you can still log in.
+
+Certificate not working? Check the port forwarding and the DDNS name. Also compare the internet address (WAN IP) in your router with what a "what is my IP" site shows: if they differ, your provider uses shared addresses (CGNAT) and port forwarding will not work. Use B instead.
+
+### D. Cloudflare Tunnel (if you have your own domain at Cloudflare)
+
+Install `cloudflared` on the PC and, in Cloudflare Zero Trust, create a tunnel with a *public hostname* pointing to `https://localhost:47450`, with *No TLS Verify* on. Put an *Access* rule in front of it with only your own e-mail address. Your router then stays closed; KOGGE Chat recognises the visitor's real address behind the tunnel.
+
+### When it does not work
+
+- **The phone cannot find the address:** is it on the same network? Did you choose *Private networks* when Windows asked?
+- **"Too many attempts":** wait for the time shown.
+- **The code is not accepted:** set the time on your phone to automatic. A code works only once; otherwise take the next one.
+- **Phone lost:** on the PC, click **Set up again** under *Two-step login* and log out everything under *Logged-in devices*.
 
 KOGGE Chat is free software under the MIT licence.

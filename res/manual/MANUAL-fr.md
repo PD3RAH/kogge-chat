@@ -1,6 +1,6 @@
 # KOGGE Chat — mode d'emploi (bêta)
 
-KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.6 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Autres langues : [English](MANUAL-en.md) · [Nederlands](MANUAL-nl.md) · [Deutsch](MANUAL-de.md) · [Español](MANUAL-es.md)
 
@@ -207,5 +207,57 @@ Emportez les deux dossiers.
 Ceci est une bêta. Signalez problèmes et idées avec la bulle en haut (ou *Settings → Feedback*) : indiquez radio, ordinateur, système et message d'erreur éventuel, et joignez une capture d'écran si utile (Win+Maj+S, puis Ctrl+V dans le formulaire). Ou, par e-mail à
 feedback@koggemode.org, ou par une *issue* sur GitHub. Indiquez la version (en bas à droite), votre
 radio et votre version de Windows.
+
+## 14. Commande à distance (à partir de 3.6)
+
+La commande à distance permet d'utiliser KOGGE Chat depuis un autre PC, un téléphone ou une tablette. La radio, la carte son et KOGGE Chat lui-même restent sur le PC de la station ; l'autre appareil ne reçoit que l'écran. Aucun son ne passe par le réseau : une connexion mobile ordinaire suffit.
+
+À distance, vous pouvez converser, appeler CQ, vous connecter, changer de bande et utiliser **Tune**. Les réglages, le port COM et les mises à jour ne se font que sur le PC de la station. Laissez KOGGE Chat ouvert : si vous fermez la fenêtre, la commande à distance s'arrête aussi.
+
+**Sécurité**
+
+- Si la liaison avec l'appareil est perdue pendant une émission, l'émission s'arrête en 15 secondes environ et une liaison en cours est fermée proprement.
+- Le bouton rouge **Stop TX** reste toujours visible à distance.
+- Vérifiez aussi les règles de votre licence pour l'exploitation de votre station à distance.
+
+L'interface existe en anglais, néerlandais et allemand ; les noms ci-dessous sont ceux de l'interface anglaise.
+
+### A. Sur votre propre réseau
+
+1. Sur le PC, ouvrez *Settings → Remote*. Cochez **Remote operation on**, choisissez un mot de passe d'au moins 8 caractères et cliquez sur **Apply**.
+2. La première fois, Windows demande si KOGGE Chat peut utiliser le réseau. Choisissez **Réseaux privés**.
+3. Scannez le code QR avec votre téléphone ou votre tablette, connecté au même Wi-Fi. S'il y a plusieurs adresses, celle du haut est en général la bonne. Les adresses marquées « virtual » (WSL, VirtualBox) ne fonctionnent généralement pas.
+4. La première fois, le navigateur signale qu'il ne connaît pas le certificat. C'est normal : c'est le certificat propre à votre PC. Comparez l'empreinte si vous le souhaitez et continuez.
+5. Connectez-vous avec votre mot de passe. Sous *Logged-in devices*, vous voyez chaque appareil et pouvez le déconnecter.
+
+### B. En déplacement avec un VPN (le plus simple)
+
+Installez le programme gratuit **Tailscale** sur le PC de la station et sur votre téléphone, tablette ou portable, et connectez-vous sur les deux avec le même compte. *Remote* affiche alors une adresse de plus (100.x.x.x), marquée « VPN (away from home) ». Scannez cette adresse : elle fonctionne partout, aussi en 4G. Rien à changer dans votre box.
+
+### C. Par Internet avec votre box
+
+Vous accédez ainsi à KOGGE Chat depuis n'importe quel navigateur, par exemple au travail, sans programme supplémentaire. Votre PC est alors ouvert sur Internet : suivez toutes les étapes.
+
+1. **Activer la connexion en deux étapes (obligatoire).** Sous *Two-step login*, cliquez sur **Set up two-step login**. Scannez le code avec une application d'authentification (par exemple Google Authenticator ou Microsoft Authenticator), saisissez le code à 6 chiffres et cliquez sur **Confirm**. Désormais, la connexion demande ce code en plus du mot de passe.
+2. **Un nom fixe (DDNS).** Votre adresse Internet peut changer. Créez un nom gratuit sur duckdns.org, par exemple `monindicatif.duckdns.org`. Dans votre box, sous *DDNS*, choisissez **DuckDNS** et saisissez le nom et le jeton DuckDNS.
+3. **Une adresse fixe pour le PC.** Donnez au PC une adresse fixe dans la box (*réservation d'adresse IP* ou *réservation DHCP*). L'adresse MAC se trouve sur le PC avec `ipconfig /all` : l'*adresse physique* de la connexion qui porte votre adresse IPv4.
+4. **Redirection de port.** Dans la box, redirigez le port extérieur **443** (TCP) vers l'adresse du PC, port **47450** (ou le port indiqué sous *Remote*). Prenez 443 : les réseaux d'entreprise ou d'hôtel ne laissent souvent passer que 80 et 443. Si votre box utilise elle-même le port 443, par exemple pour l'administration à distance, désactivez-la.
+5. **Dans KOGGE Chat.** Sous *Over the internet*, saisissez votre **Domain name** (par exemple `monindicatif.duckdns.org`), cochez **Request a certificate from Let's Encrypt** et cliquez sur **Apply**. KOGGE Chat demande alors lui-même un certificat et le renouvelle lui-même. Au bout d'une minute, « valid until » s'affiche avec une date.
+6. **Tester.** Coupez le Wi-Fi du téléphone et ouvrez `https://monindicatif.duckdns.org/` en 4G. Connectez-vous avec le mot de passe et le code de l'application.
+
+Quand quelqu'un se connecte depuis l'extérieur, un message apparaît à l'écran de la station et c'est noté dans `kogge.log`. Après 20 tentatives échouées depuis l'extérieur en 10 minutes, la connexion depuis l'extérieur est fermée un quart d'heure ; depuis votre propre réseau, vous pouvez toujours vous connecter.
+
+Le certificat ne vient pas ? Vérifiez la redirection de port et le nom DDNS. Comparez aussi l'adresse Internet (IP WAN) de la box avec celle qu'affiche un site « quelle est mon IP » : si elles diffèrent, votre fournisseur utilise des adresses partagées (CGNAT) et la redirection ne marchera pas. Utilisez alors B.
+
+### D. Cloudflare Tunnel (si vous avez votre propre domaine chez Cloudflare)
+
+Installez `cloudflared` sur le PC et créez dans Cloudflare Zero Trust un tunnel avec un *public hostname* vers `https://localhost:47450`, avec *No TLS Verify* activé. Placez devant une règle *Access* avec seulement votre propre adresse e-mail. La box reste alors fermée ; KOGGE Chat reconnaît la véritable adresse du visiteur derrière le tunnel.
+
+### En cas de problème
+
+- **Le téléphone ne trouve pas l'adresse :** est-il sur le même réseau ? Avez-vous choisi *Réseaux privés* à la question de Windows ?
+- **« Trop de tentatives » :** attendez le temps indiqué.
+- **Le code est refusé :** réglez l'heure du téléphone sur automatique. Un code ne sert qu'une fois ; sinon, prenez le suivant.
+- **Téléphone perdu :** sur le PC, cliquez sur **Set up again** sous *Two-step login* et déconnectez tout sous *Logged-in devices*.
 
 KOGGE Chat est un logiciel libre sous licence MIT.

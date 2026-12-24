@@ -1,6 +1,6 @@
 # KOGGE Chat — manual de uso (beta)
 
-KOGGE Chat 3.5 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
+KOGGE Chat 3.6 · Richard A. Hendriksen, PD3RAH · https://koggemode.org
 
 Otros idiomas: [English](MANUAL-en.md) · [Nederlands](MANUAL-nl.md) · [Deutsch](MANUAL-de.md) · [Français](MANUAL-fr.md)
 
@@ -205,5 +205,57 @@ Lleve ambas carpetas.
 Esto es una beta. Comunique problemas e ideas con el botón de bocadillo arriba (o *Settings → Feedback*): indique radio, ordenador, sistema operativo y el mensaje de error si lo hay, y adjunte una captura si ayuda (Win+Mayús+S y luego Ctrl+V en el formulario). O, por correo a
 feedback@koggemode.org o como *issue* en GitHub. Indique la versión (abajo a la derecha), su radio
 y su versión de Windows.
+
+## 14. Control remoto (desde 3.6)
+
+Con el control remoto usa KOGGE Chat desde otro PC, un teléfono o una tableta. La radio, la tarjeta de sonido y el propio KOGGE Chat se quedan en el PC de la estación; el otro aparato solo recibe la pantalla. No pasa audio por la red, así que basta una conexión móvil normal.
+
+En remoto puede chatear, llamar CQ, conectar, cambiar de banda y usar **Tune**. Los ajustes, el puerto COM y las actualizaciones solo se pueden hacer en el PC de la estación. Deje KOGGE Chat abierto allí: si cierra la ventana, el control remoto también se detiene.
+
+**Seguridad**
+
+- Si se pierde la conexión con el aparato mientras KOGGE Chat transmite, la transmisión se detiene en unos 15 segundos y una conexión en curso se cierra correctamente.
+- El botón rojo **Stop TX** siempre está visible en remoto.
+- Consulte también las normas de su licencia sobre el manejo remoto de su estación.
+
+La interfaz existe en inglés, neerlandés y alemán; los nombres de abajo son los de la interfaz en inglés.
+
+### A. En su propia red
+
+1. En el PC, abra *Settings → Remote*. Marque **Remote operation on**, elija una contraseña de al menos 8 caracteres y pulse **Apply**.
+2. La primera vez, Windows pregunta si KOGGE Chat puede usar la red. Elija **Redes privadas**.
+3. Escanee el código QR con el teléfono o la tableta, conectados a la misma wifi. Si aparecen varias direcciones, la de arriba suele ser la correcta. Las marcadas como «virtual» (WSL, VirtualBox) normalmente no funcionan.
+4. La primera vez, el navegador avisa de que no conoce el certificado. Es correcto: es el certificado propio de su PC. Compare la huella si quiere y continúe.
+5. Entre con su contraseña. En *Logged-in devices* ve cada aparato y puede cerrar su sesión.
+
+### B. Fuera de casa con una VPN (lo más sencillo)
+
+Instale el programa gratuito **Tailscale** en el PC de la estación y en su teléfono, tableta o portátil, e inicie sesión en ambos con la misma cuenta. *Remote* muestra entonces una dirección más (100.x.x.x), marcada «VPN (away from home)». Escanee esa dirección: funciona en cualquier sitio, también por 4G. No hace falta cambiar nada en el router.
+
+### C. Por Internet con su router
+
+Así llega a KOGGE Chat desde cualquier navegador, por ejemplo en el trabajo, sin programa adicional. Su PC queda abierto a Internet: haga todos los pasos.
+
+1. **Activar el inicio de sesión en dos pasos (obligatorio).** En *Two-step login*, pulse **Set up two-step login**. Escanee el código con una aplicación de autenticación (por ejemplo Google Authenticator o Microsoft Authenticator), escriba el código de 6 cifras y pulse **Confirm**. A partir de entonces, entrar pide ese código además de la contraseña.
+2. **Un nombre fijo (DDNS).** Su dirección en Internet puede cambiar. Cree un nombre gratuito en duckdns.org, por ejemplo `miindicativo.duckdns.org`. En el router, en *DDNS*, elija **DuckDNS** y escriba el nombre y el token de DuckDNS.
+3. **Una dirección fija para el PC.** Dé al PC una dirección fija en el router (*reserva de dirección IP* o *reserva DHCP*). La dirección MAC se ve en el PC con `ipconfig /all`: la *dirección física* de la conexión que tiene su dirección IPv4.
+4. **Redirección de puertos.** En el router, redirija el puerto exterior **443** (TCP) a la dirección del PC, puerto **47450** (o el puerto que aparece en *Remote*). Use 443: las redes del trabajo o de un hotel suelen dejar pasar solo 80 y 443. Si el router usa el puerto 443 (por ejemplo para la gestión remota), desactive esa función.
+5. **En KOGGE Chat.** En *Over the internet*, escriba su **Domain name** (por ejemplo `miindicativo.duckdns.org`), marque **Request a certificate from Let's Encrypt** y pulse **Apply**. KOGGE Chat pide entonces un certificado y lo renueva solo. Al cabo de un minuto aparece «valid until» con una fecha.
+6. **Probar.** Apague la wifi del teléfono y abra `https://miindicativo.duckdns.org/` por 4G. Entre con la contraseña y el código de la aplicación.
+
+Cuando alguien entra desde fuera, aparece un aviso en la pantalla de la estación y queda anotado en `kogge.log`. Tras 20 intentos fallidos desde fuera en 10 minutos, la entrada desde fuera se cierra durante un cuarto de hora; desde su propia red puede seguir entrando.
+
+¿No llega el certificado? Revise la redirección de puertos y el nombre DDNS. Compare también la dirección de Internet (IP WAN) del router con la que muestra una página «cuál es mi IP»: si son distintas, su proveedor usa direcciones compartidas (CGNAT) y la redirección no funcionará. Use entonces B.
+
+### D. Cloudflare Tunnel (si tiene su propio dominio en Cloudflare)
+
+Instale `cloudflared` en el PC y cree en Cloudflare Zero Trust un túnel con un *public hostname* hacia `https://localhost:47450`, con *No TLS Verify* activado. Ponga delante una regla de *Access* con solo su propia dirección de correo. El router queda cerrado; KOGGE Chat reconoce la dirección real del visitante detrás del túnel.
+
+### Si no funciona
+
+- **El teléfono no encuentra la dirección:** ¿está en la misma red? ¿Eligió *Redes privadas* cuando Windows preguntó?
+- **«Demasiados intentos»:** espere el tiempo indicado.
+- **No acepta el código:** ponga la hora del teléfono en automática. Un código solo vale una vez; si no, use el siguiente.
+- **Teléfono perdido:** en el PC, pulse **Set up again** en *Two-step login* y cierre todas las sesiones en *Logged-in devices*.
 
 KOGGE Chat es software libre bajo la licencia MIT.

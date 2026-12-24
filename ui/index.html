@@ -677,6 +677,26 @@
           <p class="small">Vingerafdruk: <code id="afVinger">—</code></p>
         </div>
       </div>
+      <h3 class="sub">Tweestapsinlog</h3>
+      <div class="note" id="afTotpStatus">—</div>
+      <div class="row"><button class="ghost" id="afTotpStart">Tweestapsinlog instellen</button><button class="ghost" id="afTotpUit">Tweestapsinlog uitzetten</button></div>
+      <div class="afadres hidden" id="afTotpBlok">
+        <div class="afqr" id="afTotpQr"></div>
+        <div>
+          <p>1. Scan deze code met een authenticator-app op je telefoon (bijvoorbeeld Google Authenticator of Microsoft Authenticator).</p>
+          <p class="muted small">Lukt scannen niet? Typ dan deze sleutel in de app: <code id="afTotpSleutel"></code></p>
+          <label>2. Vul de code van 6 cijfers uit de app in<input id="afTotpCode" inputmode="numeric" maxlength="7" autocomplete="one-time-code"></label>
+          <div class="row"><button class="primary" id="afTotpBevestig">Bevestigen</button></div>
+        </div>
+      </div>
+      <h3 class="sub">Via internet (router)</h3>
+      <p class="muted small">Alleen nodig als je buiten je eigen netwerk wilt werken zonder VPN. Hoe je dat instelt, staat in de handleiding onder Bediening op afstand.</p>
+      <div class="grid2">
+        <label>Domeinnaam<input id="afDomein" placeholder="naam.duckdns.org" autocapitalize="off" spellcheck="false"></label>
+        <label class="chk"><input type="checkbox" id="afLE"> Certificaat van Let's Encrypt aanvragen</label>
+      </div>
+      <div class="note hidden" id="afNetStatus"></div>
+      <div class="row"><button class="primary" id="afBewaar2">Toepassen</button></div>
       <h3 class="sub">Ingelogde apparaten</h3>
       <div id="afApparaten" class="muted">Nog geen.</div>
       <div class="row"><button class="ghost" id="afAllesUit">Alle apparaten afmelden</button></div>

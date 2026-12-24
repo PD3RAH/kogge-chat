@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.6.0 — test (not released yet)
+
+**Remote operation**
+- Use KOGGE Chat from another PC, a phone or a tablet: *Settings → Remote*. The radio, sound card and modem stay in the shack; only the screen goes over the network.
+- Password, HTTPS with the PC's own certificate, devices list with log-out, brute-force throttling, limited rights remotely (no settings, COM port or updates), big Stop TX button, transmitting stops when the remote device disappears.
+- Over the internet: two-step login (authenticator app, RFC 6238) is required before a domain name can be set; KOGGE Chat requests and renews a Let's Encrypt certificate itself (port 443 forwarded); a global limit on failed attempts from outside; a notice in the shack when someone logs in from outside; real visitor address behind a Cloudflare tunnel.
+- Phone and tablet layouts; addresses listed with the most likely one first.
+- Manual: new chapter 14, Remote operation (home network, Tailscale, router with DDNS, Cloudflare Tunnel).
+- Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
+
 ## 3.5.1 — beta (2026-12)
 **Transmitter safety**
 - The audio output is checked *before* PTT is keyed. If the sound card is missing or cannot be
