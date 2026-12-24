@@ -1114,3 +1114,12 @@ body.afstand #geenAudioIn{display:none}
    anders nam hij op een iPad de rij van het hele scherm in (3.6). */
 body.afstand{grid-template-rows:auto 3px auto minmax(0,1fr) 28px}
 body.afstand #rcAnders{display:none}
+
+/* Tablet en kleine schermen op afstand (iPad liggend): het scherm in de
+   shack is gemaakt voor een vaste hoogte zonder scrollen. Op een tablet is er
+   minder hoogte, dus mag de pagina daar langer worden en scrollen (3.6). */
+@media (max-height:900px) and (min-width:621px){
+  html.afstand,html.afstand body{height:auto}
+  html.afstand body{min-height:100vh;overflow:visible}
+  html.afstand main{min-height:860px}
+}

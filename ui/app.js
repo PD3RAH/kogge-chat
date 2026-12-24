@@ -2210,6 +2210,7 @@ fetch("/api/wie").then(r => r.json()).then(w => {
   if (!w || !w.afstand) return;
   OPAFSTAND = true;
   document.body.classList.add("afstand");
+  document.documentElement.classList.add("afstand");
   $("#afBalk").classList.remove("hidden");
   $("#afNaam").textContent = w.naam || "";
 }).catch(() => {});
