@@ -1,0 +1,57 @@
+KOGGE Chat voor macOS (Mac met Apple-chip) — TESTVERSIE
+=======================================================
+
+Dit is een eerste proefversie voor de Mac. Ze is nog niet op een Mac getest.
+Werkt iets niet, meld het dan via feedback@koggemode.org.
+
+1. Installeren
+--------------
+Pak de zip uit en sleep "KOGGE Chat.app" naar de map Programma's.
+
+De app is niet door Apple ondertekend. Open daarom eenmalig de app Terminal
+(Programma's → Hulpprogramma's) en plak deze twee regels:
+
+    xattr -cr "/Applications/KOGGE Chat.app"
+    codesign --force --deep -s - "/Applications/KOGGE Chat.app"
+
+Daarna start je KOGGE Chat gewoon door erop te dubbelklikken.
+
+Krijg je toch "kan niet worden geopend": ga naar Systeeminstellingen →
+Privacy en beveiliging, scrol naar beneden en kies "Toch openen".
+
+2. Eerste start
+---------------
+- KOGGE Chat opent zich in Chrome of Edge (als eigen venster) of anders in
+  Safari, op http://127.0.0.1:47325/ .
+- macOS vraagt of KOGGE Chat de microfoon mag gebruiken: kies "Sta toe".
+  Zonder die toestemming hoort het programma niets van de set.
+  (Later aan te passen: Systeeminstellingen → Privacy en beveiliging →
+  Microfoon.)
+- KOGGE Chat heeft geen pictogram in het Dock. Sluit je het venster, dan
+  stopt het programma na zo'n 20 seconden vanzelf.
+
+3. Transceiver aansluiten (IC-7300 / IC-9700)
+--------------------------------------------
+- Sluit de set met de USB-kabel aan op de Mac (bij USB-C: een adapter of
+  een USB-C-naar-USB-B-kabel).
+- Geluid: kies onder Instellingen → Audio bij ingang én uitgang
+  "USB Audio CODEC".
+- CAT: kies de poort /dev/cu.SLAB_USBtoUART… of /dev/cu.usbserial-… .
+  Staat er geen poort in de lijst, installeer dan de "CP210x USB to UART
+  Bridge VCP Driver" voor macOS van Silicon Labs (silabs.com) en sluit de
+  set opnieuw aan.
+
+73 de PD3RAH
+
+
+KOGGE Chat for macOS (Apple silicon) — TEST VERSION
+---------------------------------------------------
+Unzip, drag "KOGGE Chat.app" to Applications, then run once in Terminal:
+
+    xattr -cr "/Applications/KOGGE Chat.app"
+    codesign --force --deep -s - "/Applications/KOGGE Chat.app"
+
+Allow microphone access when asked. Choose "USB Audio CODEC" for audio in
+and out, and /dev/cu.SLAB_USBtoUART… or /dev/cu.usbserial-… as CAT port
+(install the Silicon Labs CP210x VCP driver if no port shows up).
+Feedback: feedback@koggemode.org

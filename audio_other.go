@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Richard A. Hendriksen, PD3RAH
 // Vrije software onder de MIT-licentie; zie het bestand LICENSE.
 
-//go:build !windows && !linux
+//go:build !windows && !linux && !darwin
 
 package main
 
