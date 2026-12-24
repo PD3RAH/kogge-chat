@@ -265,6 +265,10 @@ func (a *winIn) ruimOp() {
 func (a *winIn) sluitNaFout() { a.ruimOp() }
 
 func (a *winIn) Stop() {
+	// het veld mu ook echt gebruiken, anders kan twee keer stoppen tegelijk
+	// het kanaal dubbel sluiten (gevonden bij het bijwerken van de Monitor)
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if a.stop == nil {
 		return
 	}
