@@ -109,6 +109,7 @@ type Engine struct {
 
 	transmitting bool
 	tuning       bool
+	afstand      *Afstand // bediening op afstand (3.6)
 	txStop       chan struct{}
 	// begin en lengte van de lopende uitzending, voor de voortgangsbalk
 	txBegin time.Time
@@ -561,6 +562,9 @@ func (e *Engine) pttUit() error {
 // en staat het in het logboek.
 func (e *Engine) Afsluiten() {
 	e.afsluitenEens.Do(func() {
+		if e.afstand != nil {
+			e.afstand.Stop()
+		}
 		e.Halt()
 		var err error
 		for poging := 0; poging < 3; poging++ {

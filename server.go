@@ -36,7 +36,7 @@ var licentieTekst string
 
 type Hub struct {
 	mu      sync.Mutex
-	clients map[chan []byte]bool
+	clients map[chan []byte]bool // true: een apparaat op afstand
 	last    time.Time
 }
 
@@ -58,13 +58,36 @@ func (h *Hub) Broadcast(ev string, data any) {
 	}
 }
 
+// Clients telt alleen de vensters op deze pc: een telefoon op afstand houdt
+// het programma niet in de lucht als het venster in de shack dichtgaat.
 func (h *Hub) Clients() (int, time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return len(h.clients), h.last
+	n := 0
+	for _, af := range h.clients {
+		if !af {
+			n++
+		}
+	}
+	return n, h.last
 }
 
-func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
+// afstandKlanten: hoeveel apparaten op afstand er nu verbonden zijn.
+func (h *Hub) afstandKlanten() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	n := 0
+	for _, af := range h.clients {
+		if af {
+			n++
+		}
+	}
+	return n
+}
+
+func (h *Hub) serve(w http.ResponseWriter, r *http.Request) { h.serveAls(w, r, false) }
+
+func (h *Hub) serveAls(w http.ResponseWriter, r *http.Request, afstand bool) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "no flush", 500)
@@ -74,12 +97,14 @@ func (h *Hub) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-cache")
 	c := make(chan []byte, 256)
 	h.mu.Lock()
-	h.clients[c] = true
+	h.clients[c] = afstand
 	h.mu.Unlock()
 	defer func() {
 		h.mu.Lock()
 		delete(h.clients, c)
-		h.last = time.Now()
+		if !afstand {
+			h.last = time.Now()
+		}
 		h.mu.Unlock()
 	}()
 	fmt.Fprint(w, ": hallo\n\n")
@@ -591,10 +616,23 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 		writeJSON(w, map[string]any{"ok": res == "", "msg": vertaalMelding(huidigeTaal(), res)})
 		hub.Broadcast("state", e.State())
 	})
+	// bediening op afstand: een tweede, beveiligde ingang op hetzelfde scherm
+	if e.afstand == nil {
+		e.afstand = nieuwAfstand(e, hub, mux)
+	} else {
+		e.afstand.mu.Lock()
+		e.afstand.mux = mux
+		e.afstand.mu.Unlock()
+	}
+	mux.HandleFunc("/api/afstand", e.afstand.beheer)
+	mux.HandleFunc("/api/wie", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"afstand": isAfstand(r)})
+	})
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		return "", err
 	}
+	e.afstand.Start()
 	echtePoort := ln.Addr().(*net.TCPAddr).Port
 	go http.Serve(ln, lokaalAlleen(echtePoort, mux))
 	return fmt.Sprintf("http://127.0.0.1:%d/", echtePoort), nil
