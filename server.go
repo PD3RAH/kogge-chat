@@ -777,6 +777,10 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		if e.chat != nil {
 			e.chat.Disconnect()
 		}
+	case "chatGehoordWis":
+		if e.chat != nil {
+			e.chat.WisGehoord()
+		}
 	case "chatCQ":
 		if e.chat == nil {
 			return errNoChat.Error()
@@ -788,7 +792,7 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		e.mu.Lock()
 		call, grid := e.cfg.MyCall, e.cfg.MyGrid
 		e.mu.Unlock()
-		return "OK:CQ " + modem.IDTekst(call, grid)
+		return "OK:CQ " + locatorNetjes(modem.IDTekst(call, grid))
 	case "chatSend":
 		if e.chat == nil {
 			return "chatmodus staat niet aan"
@@ -877,3 +881,15 @@ func zendtijd(prof modem.ChatProfile, blokken int) (int, float64) {
 // errNietTijdensZenden: band of frequentie wisselen terwijl er gezonden wordt
 // laat relais en tuner onder vermogen schakelen; dat kan de eindtrap kosten.
 const errNietTijdensZenden = "Niet tijdens het zenden. Wacht tot de uitzending klaar is, of druk op Stop TX."
+
+// locatorNetjes schrijft een Maidenhead-locator in de gangbare vorm: velden
+// en vierkanten in hoofdletters, subvierkanten in kleine letters (JO22ns).
+// Werkt op de laatste woord van een tekst als "PD3RAH JO22NS".
+func locatorNetjes(t string) string {
+	i := strings.LastIndex(t, " ")
+	if i < 0 || len(t)-i-1 < 6 {
+		return t
+	}
+	loc := t[i+1:]
+	return t[:i+1] + strings.ToUpper(loc[:4]) + strings.ToLower(loc[4:])
+}

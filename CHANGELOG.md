@@ -40,6 +40,8 @@
   pennant in the header is green when connected and orange while transmitting.
 - Hint texts are easier to read; the Send button no longer looks faded when it is ready.
 - After switching language, "Heard / On the air now" and the path caption follow at once.
+- A−/A+ also apply to the input box. *Heard* has a **Clear** button and lists the strongest
+  station first. The locator is shown as JO22ns in the CQ line.
 
 **Other**
 - ADIF log: one writer at a time, write errors are reported, `PROGRAMID` length fixed.

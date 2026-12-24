@@ -1033,6 +1033,8 @@ function renderHeard(list) {
   $("#sigEmpty").classList.toggle("hidden", !!(list && list.length));
   if (!list || !list.length) { T.innerHTML = ""; heardMarks = []; drawOverlay(); return; }
   const peer = padPeer;
+  // sterkste station bovenaan; bij gelijke sterkte het meest recente eerst
+  list = [...list].sort((a, b) => (b.snr - a.snr) || (a.ago - b.ago));
   T.innerHTML = list.map(h => {
     const k = snrKleur(h.snr), ago = h.ago < 60 ? h.ago + " s" : Math.floor(h.ago / 60) + " m";
     const af = afstandNaar(h.grid);
@@ -2182,3 +2184,7 @@ try {
   $("#btnLetterKlein").onclick = () => zet(f - 0.1);
   $("#btnLetterGroot").onclick = () => zet(f + 0.1);
 })();
+
+// Gehoord leegmaken (ook in het programma, anders komt de lijst bij de
+// volgende verversing terug); de wimpels in de waterval gaan mee
+$("#btnGehoordWis").onclick = () => api("chatGehoordWis").then(() => { renderHeard([]); wisWimpels(); });

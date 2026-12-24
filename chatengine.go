@@ -706,6 +706,19 @@ func (c *ChatEngine) SendText(s string) error {
 	return err
 }
 
+// WisGehoord maakt de lijst "Gehoord" leeg. Stations komen er weer in zodra
+// ze opnieuw gehoord worden.
+func (c *ChatEngine) WisGehoord() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.link == nil {
+		return
+	}
+	for k := range c.link.Heard {
+		delete(c.link.Heard, k)
+	}
+}
+
 // SendTextSeq verstuurt een tekst en geeft het volgnummer terug waaronder
 // hij straks als afgeleverd gemeld wordt. De postbus gebruikt dat, zodat een
 // ander bericht dat intussen aankomt nooit voor het postbusbericht wordt
