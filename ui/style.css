@@ -1142,3 +1142,12 @@ body.afstand #rcAnders{display:none}
 /* op afstand nooit zijwaarts verschuiven: was er toch iets te breed, dan
    schoof op de iPad de hele pagina een stukje naar links */
 html.afstand,html.afstand body{overflow-x:clip}
+
+/* De zenderregel (PO, SWR, ALC, Id, Vd) onder het gesprek: is de middelste
+   kolom smal (iPad, kleiner venster), dan twee meters per regel in plaats van
+   vier, zodat balk, waarde en volgende naam niet tegen elkaar aan staan (3.6). */
+.kolom.midden{container-type:inline-size;container-name:midden}
+@container midden (max-width:760px){
+  .meterpanel.horizontaal .bars{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px}
+  .meterpanel.horizontaal .brow{grid-template-columns:36px minmax(50px,1fr) 56px}
+}
