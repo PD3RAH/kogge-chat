@@ -256,7 +256,7 @@ type MacroDef struct {
 	F   string `json:"f"`             // "F1" tot en met "F8"
 	K   string `json:"k"`             // opschrift op de knop
 	Act string `json:"act,omitempty"` // "cq" of "conn"; leeg = tekst
-	Txt string `json:"txt,omitempty"` // de zin, met %C% %M% %L% %R%
+	Txt string `json:"txt,omitempty"` // de zin, met %C% %M% %L% %R% %S%
 }
 
 // StandaardMacros zijn de zinnen waarmee het programma begint. Ze noemen geen
@@ -269,11 +269,14 @@ func StandaardMacros() []MacroDef {
 		{F: "F3", K: "Groet", Txt: "Goedemiddag %C%, bedankt voor de verbinding. Hier %M% in %L%."},
 		{F: "F4", K: "Rapport", Txt: "Je komt hier binnen met %R% dB. Hoe ben ik bij jou?"},
 		{F: "F5", K: "QTH", Txt: "Mijn QTH is %L%. Hoe is het weer bij jou?"},
-		{F: "F6", K: "Rig", Txt: "Mijn set en antenne staan nog niet ingevuld — zet ze in Instellingen, Toetsen."},
+		{F: "F6", K: "Rig", Txt: "Mijn set is een %S%."},
 		{F: "F7", K: "Set?", Txt: "Wat voor set en antenne gebruik je daar?"},
 		{F: "F8", K: "73", Txt: "Bedankt voor het QSO %C%, 73 en tot ziens. %M% sluit af."},
 	}
 }
+
+// f6Oud: de standaardzin van F6 tot en met 3.5.0
+const f6Oud = "Mijn set en antenne staan nog niet ingevuld — zet ze in Instellingen, Toetsen."
 
 // macrosOpruimen zorgt dat er precies acht toetsen zijn, in de goede volgorde
 // en met de vaste rol van F1 en F2 op hun plek. Een bestand van de hand van
@@ -292,6 +295,11 @@ func macrosOpruimen(in []MacroDef) []MacroDef {
 			}
 			if uit[i].Act == "" {
 				uit[i].Txt = kortGenoeg(strings.TrimSpace(m.Txt), 300)
+				// de oude standaardzin van F6 vervangen door de nieuwe, die de
+				// gekozen set zelf invult (3.5.1); eigen zinnen blijven staan
+				if m.F == "F6" && uit[i].Txt == f6Oud {
+					uit[i].Txt = std[i].Txt
+				}
 			}
 		}
 	}

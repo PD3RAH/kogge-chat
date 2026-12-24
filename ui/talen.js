@@ -6,6 +6,10 @@
 // staat een tekst hier niet in, dan blijft hij zoals hij in de pagina staat.
 const TALEN = {
   en: {
+    "Mijn set is een %S%.": "My rig here: %S%.",
+    "(kies je set in Instellingen, Transceiver)": "(choose your radio in Settings, Radio)",
+    "het rapport dat je hem gaf ·": "the report you gave them ·",
+    "je set, zoals gekozen bij Transceiver.": "your radio, as chosen under Radio.",
     "(nog {0} s)": "({0} s left)",
     "Wacht {0} s": "Wait {0} s",
     "Set?": "Rig?",
@@ -670,6 +674,10 @@ const TALEN = {
     "Dialfrequenties (USB). Dit zijn": "Dial frequencies (USB). These are"
   },
   de: {
+    "Mijn set is een %S%.": "Mein Gerät hier: %S%.",
+    "(kies je set in Instellingen, Transceiver)": "(wähle dein Gerät unter Einstellungen, Funkgerät)",
+    "het rapport dat je hem gaf ·": "den Rapport, den du ihm gegeben hast ·",
+    "je set, zoals gekozen bij Transceiver.": "dein Gerät, wie unter Funkgerät gewählt.",
     "(nog {0} s)": "(noch {0} s)",
     "Wacht {0} s": "Warte {0} s",
     "Set?": "Gerät?",
