@@ -1161,7 +1161,7 @@ $("#chatText").addEventListener("keydown", e => {
 
 // --- macroknoppen, zoals de macrorij in fldigi -----------------------------
 // %C% = roepnaam tegenstation, %M% = eigen roepnaam, %L% = eigen locator,
-// %R% = ontvangen rapport.
+// %R% = ontvangen rapport, %S% = de set die in Instellingen gekozen is.
 // De zinnen staan in de instellingen (tabblad Toetsen) en komen met de
 // configuratie mee. Deze lijst is alleen wat er staat voordat die binnen is.
 let MACROS = [
@@ -1185,7 +1185,19 @@ function fillMacro(tpl) {
   return T(tpl).replace(/%C%/g, chatState.peer || "OM")
     .replace(/%M%/g, S.myCall || "")
     .replace(/%L%/g, S.myGrid || "")
-    .replace(/%R%/g, (chatState.snr > -40 ? sgn(chatState.snr) : "?"));
+    .replace(/%R%/g, (chatState.snr > -40 ? sgn(chatState.snr) : "?"))
+    .replace(/%S%/g, setNaam());
+}
+// setNaam: merk en model van de gekozen set, voor %S% in de F-toetsen.
+// "Geen CAT" en Hamlib zeggen niets over de set zelf; dan een vraag in de
+// plaats, zodat je het ziet voordat het de lucht in gaat.
+function setNaam() {
+  const m = (hdrCfg && hdrCfg.rigModel) || "";
+  if (!m || /[()]/.test(m) || (hdrCfg && hdrCfg.demoMode)) return T("(kies je set in Instellingen, Transceiver)");
+  const merk = { IC: "Icom", FT: "Yaesu", FTDX: "Yaesu", TS: "Kenwood", K: "Elecraft", KX: "Elecraft", X: "Xiegu", G: "Xiegu", FLEX: "FlexRadio" };
+  const vk = (m.match(/^[A-Za-z]+/) || [""])[0].toUpperCase();
+  const b = merk[vk];
+  return b && !m.startsWith(b) ? b + " " + m : m;
 }
 function runMacro(m) {
   if (m.act === "cq") api("chatCQ").then(r => { if (r && r.ok) chatSys(cqRegel(r)); });
@@ -1668,7 +1680,7 @@ $("#btnMacroStandaard").onclick = () => {
     { f: "F3", k: "Groet", txt: "Goedemiddag %C%, bedankt voor de verbinding. Hier %M% in %L%." },
     { f: "F4", k: "Rapport", txt: "Je komt hier binnen met %R% dB. Hoe ben ik bij jou?" },
     { f: "F5", k: "QTH", txt: "Mijn QTH is %L%. Hoe is het weer bij jou?" },
-    { f: "F6", k: "Rig", txt: "Mijn set en antenne staan nog niet ingevuld — zet ze in Instellingen, Toetsen." },
+    { f: "F6", k: "Rig", txt: "Mijn set is een %S%." },
     { f: "F7", k: "Set?", txt: "Wat voor set en antenne gebruik je daar?" },
     { f: "F8", k: "73", txt: "Bedankt voor het QSO %C%, 73 en tot ziens. %M% sluit af." },
   ]);
