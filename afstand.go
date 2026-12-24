@@ -260,6 +260,28 @@ func (a *Afstand) sessieVan(r *http.Request) *AfstandSessie {
 	return nil
 }
 
+// opruimen: dubbele apparaten (zelfde naam) weg, alleen de laatst gebruikte
+// blijft; en apparaten die een maand niet meer gebruikt zijn.
+func (a *Afstand) opruimen() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	sort.Slice(a.b.Sessies, func(i, j int) bool { return a.b.Sessies[i].Laatst.After(a.b.Sessies[j].Laatst) })
+	gezien := map[string]bool{}
+	var rest []*AfstandSessie
+	for _, s := range a.b.Sessies {
+		k := strings.ToLower(strings.TrimSpace(s.Naam))
+		if gezien[k] || time.Since(s.Laatst) > 30*24*time.Hour {
+			continue
+		}
+		gezien[k] = true
+		rest = append(rest, s)
+	}
+	weg := len(a.b.Sessies) - len(rest)
+	a.b.Sessies = rest
+	_ = a.bewaarLocked()
+	return weg
+}
+
 func (a *Afstand) afmelden(id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -985,6 +1007,8 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 		if req.Afmelden != "" {
 			if req.Afmelden == "alle" {
 				a.afmelden("")
+			} else if req.Afmelden == "dubbel" {
+				a.opruimen()
 			} else {
 				a.afmelden(req.Afmelden)
 			}

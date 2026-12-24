@@ -264,3 +264,26 @@ func TestAfstandAdresSoort(t *testing.T) {
 		}
 	}
 }
+
+func TestAfstandOpruimen(t *testing.T) {
+	_, a, _ := afstandProef(t)
+	nu := time.Now()
+	a.mu.Lock()
+	a.b.Sessies = []*AfstandSessie{
+		{ID: "a1", Naam: "Android-telefoon", Laatst: nu.Add(-3 * time.Hour)},
+		{ID: "a2", Naam: "Android-telefoon", Laatst: nu.Add(-time.Hour)},
+		{ID: "i1", Naam: "iPad", Laatst: nu.Add(-2 * time.Hour)},
+		{ID: "o1", Naam: "Oude laptop", Laatst: nu.Add(-40 * 24 * time.Hour)},
+	}
+	a.mu.Unlock()
+	if weg := a.opruimen(); weg != 2 {
+		t.Fatalf("%d weg, wil 2", weg)
+	}
+	ids := ""
+	for _, s := range a.Stand().Apparaten {
+		ids += s.ID + " "
+	}
+	if ids != "a2 i1 " {
+		t.Fatalf("over: %q", ids)
+	}
+}

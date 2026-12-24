@@ -6,6 +6,8 @@
 // staat een tekst hier niet in, dan blijft hij zoals hij in de pagina staat.
 const TALEN = {
   en: {
+    "Oude en dubbele wissen": "Clear old and duplicates",
+    "Van apparaten met dezelfde naam blijft alleen de laatst gebruikte staan; apparaten die een maand niet gebruikt zijn, gaan weg": "Of devices with the same name, only the most recently used one stays; devices unused for a month are removed",
     "1. Scan deze code met een authenticator-app op je telefoon (bijvoorbeeld Google Authenticator of Microsoft Authenticator).": "1. Scan this code with an authenticator app on your phone (for example Google Authenticator or Microsoft Authenticator).",
     "2. Vul de code van 6 cijfers uit de app in": "2. Enter the 6-digit code from the app",
     "Aan: bij het inloggen is naast het wachtwoord een code uit de app nodig.": "On: logging in needs a code from the app as well as the password.",
@@ -731,6 +733,8 @@ const TALEN = {
     "Dialfrequenties (USB). Dit zijn": "Dial frequencies (USB). These are"
   },
   de: {
+    "Oude en dubbele wissen": "Alte und doppelte löschen",
+    "Van apparaten met dezelfde naam blijft alleen de laatst gebruikte staan; apparaten die een maand niet gebruikt zijn, gaan weg": "Von Geräten mit demselben Namen bleibt nur das zuletzt benutzte; Geräte, die einen Monat nicht benutzt wurden, werden entfernt",
     "1. Scan deze code met een authenticator-app op je telefoon (bijvoorbeeld Google Authenticator of Microsoft Authenticator).": "1. Scanne diesen Code mit einer Authenticator-App auf deinem Handy (zum Beispiel Google Authenticator oder Microsoft Authenticator).",
     "2. Vul de code van 6 cijfers uit de app in": "2. Gib den 6-stelligen Code aus der App ein",
     "Aan: bij het inloggen is naast het wachtwoord een code uit de app nodig.": "An: zum Anmelden ist neben dem Passwort ein Code aus der App nötig.",

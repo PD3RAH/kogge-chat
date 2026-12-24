@@ -2278,7 +2278,7 @@ function afTeken(st) {
   $("#afNetStatus").classList.toggle("hidden", !n);
   const ap = st.apparaten || [];
   $("#afApparaten").innerHTML = ap.length ? ap.map(a => `<div class="afapp"><b>${esc(a.naam || "?")}</b>
-    <span class="muted small">${T("laatst")} ${new Date(a.laatst).toLocaleString()}</span><span class="spacer"></span>
+    <span class="muted small">${T("laatst")} ${new Date(a.laatst).toLocaleString()}${a.ip ? " · " + esc(a.ip) : ""}</span><span class="spacer"></span>
     <button class="sbtn" data-id="${esc(a.id)}">${T("Afmelden")}</button></div>`).join("") : T("Nog geen.");
   $$("#afApparaten button").forEach(b => b.onclick = () => afPost({ afmelden: b.dataset.id }));
 }
@@ -2303,6 +2303,7 @@ $("#afBewaar").onclick = async () => {
   $("#afWw").value = "";
 };
 $("#afAllesUit").onclick = () => afPost({ afmelden: "alle" });
+$("#afDubbelWis").onclick = () => afPost({ afmelden: "dubbel" });
 $("#afBewaar2").onclick = () => afPost({ domein: $("#afDomein").value.trim(), letsencrypt: $("#afLE").checked });
 $("#afTotpStart").onclick = async () => {
   const r = await fetch("/api/afstand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ totpStart: true }) })
