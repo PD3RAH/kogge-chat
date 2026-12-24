@@ -18,6 +18,8 @@ Repository: https://github.com/PD3RAH/kogge-chat · Site: https://koggemode.org
   6. WinMM-foutafhandeling, geserialiseerde herconfiguratie, decompressie, Notch.
   7. Interface: knop Handleiding, Uitleg in 3 talen, compacte indeling, waterval versleepbaar,
      A-/A+, Gehoord (wissen, sterkste bovenaan), statusvlag in kleur, linkerkolom inklapbaar.
+- Review 24-12 (Claude, ChatGPT, Copilot) verwerkt: `review_gpt_test.go`, `review_drie_test.go`.
+  Klokafwijking meten: `KLOKDRIFT=1 go test -run Klokdrift -v ./modem`.
 - Bij elke opgeloste fout hoort een test (o.a. `zendveilig_test.go`, `rigctld_test.go`,
   `modem/oudesessie_test.go`, `alcgeldig_test.go`, `logband_test.go`, `postbusseq_test.go`).
 - Later (niet in 3.5.1): bediening op afstand via het netwerk (met wachtwoord), Linux-uitgave,

@@ -5,6 +5,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"log"
 	"math"
 	"math/rand"
@@ -30,6 +32,22 @@ type AudioOut interface {
 // er is en open kan, zonder iets af te spelen.
 type uitgangControle interface {
 	Check(dev string) error
+}
+
+// uitgangOpener: een audio-uitgang die het apparaat eerst echt kan openen en
+// de monsters klaarzetten, en pas daarna afspelen. Dan gaat de PTT alleen aan
+// als het apparaat werkelijk open is (review B1, 24-12-2026).
+type uitgangOpener interface {
+	Open(dev string, x []float64) (speler, error)
+}
+
+// errAudioVast: de audio-uitgang meldt een uitzending niet als klaar.
+var errAudioVast = errors.New("audio-uitgang reageert niet meer; de uitzending is afgebroken")
+
+// speler is een geopende uitgang met klaargezette audio.
+type speler interface {
+	Speel(stop <-chan struct{}) error
+	Sluit()
 }
 
 // controleerUitgang vraagt de uitgang, als die dat kan, of het gekozen
@@ -323,4 +341,43 @@ func (s *SimRadio) Opnieuw() {
 	s.mu.Lock()
 	s.chat = nil
 	s.mu.Unlock()
+}
+
+// zachtInUit laat een toon in 10 ms op- en afbouwen (verhoogde cosinus).
+// Een toon die abrupt begint of stopt geeft kliks: spatten over de hele
+// SSB-doorlaat in plaats van één smalle lijn (review 24-12-2026).
+func zachtInUit(x []float64, rate int) {
+	n := rate / 100
+	if n > len(x)/2 {
+		n = len(x) / 2
+	}
+	for i := 0; i < n; i++ {
+		g := 0.5 - 0.5*math.Cos(math.Pi*float64(i)/float64(n))
+		x[i] *= g
+		x[len(x)-1-i] *= g
+	}
+}
+
+// uniekeNamen maakt dubbele apparaatnamen onderscheidbaar: de tweede
+// "USB Audio CODEC" heet "USB Audio CODEC (2)". Windows kapt namen af op 31
+// tekens, zodat twee sets dezelfde naam kunnen krijgen; dan koos het
+// programma altijd de eerste, en kon de audio naar de andere set gaan dan
+// waar de PTT naartoe ging (review 24-12-2026). De volgorde blijft gelijk,
+// dus de plaats in de lijst blijft het apparaatnummer.
+func uniekeNamen(l []string) []string {
+	tel := map[string]int{}
+	for _, n := range l {
+		tel[n]++
+	}
+	gezien := map[string]int{}
+	uit := make([]string, len(l))
+	for i, n := range l {
+		gezien[n]++
+		if tel[n] > 1 && gezien[n] > 1 {
+			uit[i] = fmt.Sprintf("%s (%d)", n, gezien[n])
+		} else {
+			uit[i] = n
+		}
+	}
+	return uit
 }

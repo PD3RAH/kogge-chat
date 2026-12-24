@@ -5,6 +5,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -98,7 +99,11 @@ func (c *ChatEngine) logQSO() {
 	if c.link != nil {
 		rcvd = c.link.PeerSNR()
 	}
-	go c.eng.LogChat(c.qsoCall, c.qsoGrid, c.qsoSent, rcvd, c.qsoStart, c.qsoBand, c.qsoHz)
+	call, grid, sent, start, band, hz := c.qsoCall, c.qsoGrid, c.qsoSent, c.qsoStart, c.qsoBand, c.qsoHz
+	go func() {
+		defer c.eng.vangPanic("logboek")
+		c.eng.LogChat(call, grid, sent, rcvd, start, band, hz)
+	}()
 	c.qsoCall = ""
 }
 
@@ -181,7 +186,11 @@ func (c *ChatEngine) onEvent(ev modem.ChatEvent) {
 			c.markeerAfgeleverd(c.outSeq)
 			// de postbus wacht hierop: nu pas weet hij dat het bericht er is
 			if c.eng != nil && c.eng.post != nil && strings.HasSuffix(ev.Text, " afgeleverd") {
-				go c.eng.post.Afgeleverd(c.outSeq)
+				seq := c.outSeq
+				go func() {
+					defer c.eng.vangPanic("postbus")
+					c.eng.post.Afgeleverd(seq)
+				}()
 			}
 		} else if ev.Kind == "progress" {
 			m["id"] = c.outSeq
@@ -631,6 +640,7 @@ func (c *ChatEngine) transmit(syms []int, f0 float64) {
 			Freq: dial + int64(f0), Mode: prof.Name})
 	}
 	go func() {
+		defer e.vangPanic("chatburst")
 		sig := modem.ModulateChat(prof, syms, f0, aout.Rate(), lvl)
 		if demo {
 			e.mu.Lock()
@@ -646,6 +656,14 @@ func (c *ChatEngine) transmit(syms []int, f0 float64) {
 			e.rig.StartALCMeting()
 			voltooid, err := e.zendVeilig(aout, dev, sig, stop, 40*time.Millisecond)
 			e.meldZendfout(err)
+			if errors.Is(err, errAudioVast) {
+				// niet blijven herhalen op een uitgang die niets doet
+				c.mu.Lock()
+				if c.link != nil {
+					c.link.Afbreken("audio-uitgang reageert niet, verbinding gesloten")
+				}
+				c.mu.Unlock()
+			}
 			if voltooid { // niet na een afgebroken burst
 				// pas NA de burst bijregelen; tijdens zou een niveausprong
 				// midden in het signaal geven

@@ -32,6 +32,9 @@ type meldPatroon struct {
 }
 
 var meldPatronen = []meldPatroon{
+	{regexp.MustCompile(`^De audio-ingang is overstuurd\. Zet het USB-audioniveau van de set \(of het opnameniveau in Windows\) lager\.$`), map[string]string{
+		"en": "The audio input is overloaded. Turn down the radio's USB audio level (or the recording level in Windows).",
+		"de": "Der Audioeingang ist übersteuert. Stelle den USB-Audiopegel des Geräts (oder den Aufnahmepegel in Windows) niedriger ein."}},
 	{regexp.MustCompile(`^Het contact met (\S+) kon niet in het logboek worden geschreven: (.+)$`), map[string]string{
 		"en": "The contact with $1 could not be written to the log: $2",
 		"de": "Die Verbindung mit $1 konnte nicht ins Logbuch geschrieben werden: $2"}},
@@ -177,6 +180,11 @@ func vertaalMelding(taal, nl string) string {
 // vertaald. De sjablonen hieronder zijn de Nederlandse fmt.Errorf-teksten,
 // met %v, %w, %q en %d allemaal als %s geschreven.
 var foutSjablonen = [][3]string{
+	{"audio-uitgang reageert niet meer; de uitzending is afgebroken", "the audio output no longer responds; the transmission was aborted", "der Audioausgang reagiert nicht mehr; die Aussendung wurde abgebrochen"},
+	{"de set meldt na loslaten nog steeds zenden", "the radio still reports transmitting after release", "das Gerät meldet nach dem Freigeben weiterhin Senden"},
+	{"interne fout bij PTT: %s", "internal error in PTT: %s", "interner Fehler bei der PTT: %s"},
+	{"niet afgestemd: de set zendt", "not tuned: the radio is transmitting", "nicht abgestimmt: das Gerät sendet"},
+	{"samplefrequentie %s Hz wordt niet ondersteund; stel de geluidskaart in op 48 kHz", "sample rate %s Hz is not supported; set the sound card to 48 kHz", "Abtastrate %s Hz wird nicht unterstützt; stelle die Soundkarte auf 48 kHz ein"},
 	{"de set heeft het loslaten van de PTT niet bevestigd; de poort blijft open: %s", "the radio did not confirm that PTT was released; the port stays open: %s", "das Gerät hat das Lösen der PTT nicht bestätigt; der Port bleibt offen: %s"},
 	{"aangekomen op %s: %s bewaard", "arrived at %s: %s stored", "angekommen auf %s: %s gespeichert"},
 	{"aangekomen op %s", "arrived at %s", "angekommen auf %s"},

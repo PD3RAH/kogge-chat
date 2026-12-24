@@ -96,6 +96,8 @@ type Engine struct {
 	decimRate  int
 	level      float64
 	audioErr   string
+	// overstuurdGemeld: wanneer voor het laatst "ingang overstuurd" gemeld is
+	overstuurdGemeld time.Time
 
 	// voor de melding "geen audio": wanneer kwam er voor het laatst geluid
 	// binnen, sinds wanneer is het stil, en sinds wanneer loopt de ingang
@@ -154,7 +156,51 @@ func (e *Engine) Start() {
 	e.herstelTxNiveau()
 	e.applyConfig()
 	go e.scheduler()
-	go e.upd.Lus(context.Background())
+	go e.bewakingsLus()
+	go func() {
+		defer e.vangPanic("updatecontrole")
+		e.upd.Lus(context.Background())
+	}()
+}
+
+// bewakingsLus draait de zendbewaking in een eigen goroutine. Eerder zat
+// die in de planner, die ook het zware zoekwerk van de decoder doet: liep
+// het decoderen vast, dan keek niemand meer of de zender te lang aan stond
+// (review 24-12-2026).
+func (e *Engine) bewakingsLus() {
+	defer e.vangPanic("zendbewaking")
+	t := time.NewTicker(250 * time.Millisecond)
+	defer t.Stop()
+	for now := range t.C {
+		e.zendBewaking(now)
+	}
+}
+
+// vangPanic hoort met defer bovenaan elke goroutine die kan draaien terwijl
+// er gezonden wordt. Een panic stopt het hele programma; bij CAT-PTT blijft
+// de set dan zenden, want niemand laat hem nog los. Daarom eerst de PTT los
+// (hoogstens een paar seconden proberen), dan pas de panic laten doorgaan
+// (review 24-12-2026).
+func (e *Engine) vangPanic(waar string) {
+	p := recover()
+	if p == nil {
+		return
+	}
+	log.Printf("panic in %s: %v\n%s", waar, p, debug.Stack())
+	klaar := make(chan struct{})
+	go func() {
+		defer close(klaar)
+		defer func() { recover() }()
+		if err := e.rig.PTTUit(); err != nil {
+			log.Printf("na panic: PTT uit niet bevestigd: %v", err)
+		}
+	}()
+	select {
+	case <-klaar:
+	case <-time.After(3 * time.Second):
+		log.Printf("na panic: PTT uit duurde te lang")
+	}
+	panic(p)
 }
 
 // herconfigMu: één herconfiguratie tegelijk. Twee snel na elkaar opgeslagen
@@ -224,7 +270,7 @@ func (e *Engine) applyConfig() {
 	if oudeIn != nil {
 		oudeIn.Stop()
 	}
-	if err := nieuweIn.Start(c.AudioIn, e.onAudio); err != nil {
+	if err := nieuweIn.Start(c.AudioIn, e.onAudioBewaakt); err != nil {
 		e.setNotice("Audio: " + err.Error())
 		e.mu.Lock()
 		e.audioErr = err.Error()
@@ -252,6 +298,7 @@ func (e *Engine) applyConfig() {
 	}
 	gen := rigGen.Add(1)
 	go func() {
+		defer e.vangPanic("set openen")
 		rigOpenMu.Lock()
 		defer rigOpenMu.Unlock()
 		if rigGen.Load() != gen {
@@ -284,9 +331,23 @@ func (e *Engine) setNotice(s string) {
 
 // ------------------------------------------------------------ audio in
 
+// onAudioBewaakt: onAudio vanuit de opnamegoroutine, met de PTT-vangrail.
+func (e *Engine) onAudioBewaakt(x []float64, rate int) {
+	defer e.vangPanic("audio-ingang")
+	e.onAudio(x, rate)
+}
+
 func (e *Engine) onAudio(x []float64, rate int) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if rate%modem.FS != 0 {
+		// De decimator deelt door een geheel getal. Bij bijvoorbeeld 44,1 kHz
+		// zou de hele frequentieschaal ruim 20 % verschuiven en wordt er
+		// niets meer gedecodeerd; dan liever een duidelijke fout (review
+		// 24-12-2026). Op Windows is het altijd 48 kHz.
+		e.audioErr = fmt.Sprintf("samplefrequentie %d Hz wordt niet ondersteund; stel de geluidskaart in op 48 kHz", rate)
+		return
+	}
 	if rate != modem.FS {
 		if e.decim == nil || e.decimRate != rate {
 			d := rate / modem.FS
@@ -297,11 +358,21 @@ func (e *Engine) onAudio(x []float64, rate int) {
 		}
 		x = e.decim.Process(x)
 	}
-	ss := 0.0
+	ss, piek := 0.0, 0.0
 	for _, v := range x {
 		e.ring[e.total%ringLen] = v
 		e.total++
 		ss += v * v
+		if a := math.Abs(v); a > piek {
+			piek = a
+		}
+	}
+	// Een overstuurde ingang (USB-niveau van de set te hoog) geeft vervorming
+	// en spookbeelden in waterval en decoder, zonder dat je het merkt. Eén
+	// keer per minuut melden (review 24-12-2026).
+	if piek >= 0.99 && !e.transmitting && !e.tuning && time.Since(e.overstuurdGemeld) > time.Minute {
+		e.overstuurdGemeld = time.Now()
+		go e.setNotice("De audio-ingang is overstuurd. Zet het USB-audioniveau van de set (of het opnameniveau in Windows) lager.")
 	}
 	if len(x) > 0 {
 		rms := math.Sqrt(ss / float64(len(x)))
@@ -448,6 +519,7 @@ func (e *Engine) window(t0 time.Time, n int) []float64 {
 // ------------------------------------------------------------ planner
 
 func (e *Engine) scheduler() {
+	defer e.vangPanic("planner")
 	t := time.NewTicker(20 * time.Millisecond)
 	lastState, lastPoll, lastChat := time.Time{}, time.Time{}, time.Time{}
 	lastGT := time.Time{}
@@ -471,6 +543,7 @@ func (e *Engine) scheduler() {
 			e.mu.Unlock()
 			if !demo {
 				go func() {
+					defer e.vangPanic("CAT-uitvraag")
 					e.rig.Poll()
 					e.volgBand()
 				}()
@@ -485,7 +558,6 @@ func (e *Engine) scheduler() {
 			lastGT = now
 			e.meldStatusGT()
 		}
-		e.zendBewaking(now)
 	}
 }
 
@@ -625,7 +697,8 @@ func (e *Engine) zetPTTAan(stop <-chan struct{}) (bool, error) {
 //  1. de opruimactie (PTT los, ook na een panic) staat klaar vóórdat er
 //     iets gebeurt dat de zender kan inschakelen - ook PTT-aan zelf kan in
 //     paniek raken nadat het commando de set al bereikte (review 24-12-2026);
-//  2. eerst nagaan of de audio-uitgang er is; anders gaat de zender niet aan;
+//  2. eerst de audio-uitgang echt openen en de audio klaarzetten; lukt dat
+//     niet, dan gaat de zender niet aan;
 //  3. dan de PTT aan; lukt dat niet, dan geen audio;
 //  4. afspelen, eventueel gevolgd door een korte staart;
 //  5. de PTT gaat altijd weer uit, en een niet bevestigd loslaten komt als
@@ -673,7 +746,18 @@ func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan 
 	if gestopt() {
 		return false, context.Canceled
 	}
-	if cErr := controleerUitgang(aout, dev); cErr != nil {
+	// Het apparaat echt openen en de audio klaarzetten vóór de PTT; kan
+	// de uitgang dat niet, dan in elk geval nagaan of hij er is.
+	speel := func() error { return aout.Play(dev, x, stop) }
+	if op, ok := aout.(uitgangOpener); ok {
+		sp, oErr := op.Open(dev, x)
+		if oErr != nil {
+			return false, fmt.Errorf("audio-uitgang: %w", oErr)
+		}
+		// draait vóór het loslaten van de PTT (omgekeerde volgorde)
+		defer sp.Sluit()
+		speel = func() error { return sp.Speel(stop) }
+	} else if cErr := controleerUitgang(aout, dev); cErr != nil {
 		return false, fmt.Errorf("audio-uitgang: %w", cErr)
 	}
 	if gestopt() {
@@ -690,7 +774,7 @@ func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan 
 	if gestopt() {
 		return false, context.Canceled
 	}
-	if sErr := aout.Play(dev, x, stop); sErr != nil {
+	if sErr := speel(); sErr != nil {
 		return false, fmt.Errorf("audio-uitgang: %w", sErr)
 	}
 	// de audio-uitgangen geven nil terug als er gestopt is
@@ -734,11 +818,13 @@ func (e *Engine) Tune(on bool) {
 	aout, dev, f, lvl := e.aout, e.cfg.AudioOut, e.cfg.TxFreq+60, e.cfg.TxLevel
 	e.mu.Unlock()
 	go func() {
+		defer e.vangPanic("tune")
 		r := aout.Rate()
 		x := make([]float64, duur*r)
 		for i := range x {
 			x[i] = lvl * math.Sin(2*math.Pi*f*float64(i)/float64(r))
 		}
+		zachtInUit(x, r)
 		_, err := e.zendVeilig(aout, dev, x, stop, 0)
 		e.meldZendfout(err)
 		e.mu.Lock()
@@ -809,20 +895,28 @@ func (e *Engine) LogChat(call, grid string, sent, rcvd int, start time.Time, ban
 	// mogen niet allebei de kop schrijven of door elkaar heen schrijven. En
 	// mislukt het schrijven, dan geen "gelogd" maar een duidelijke melding
 	// (review 23-12-2026).
-	if err := e.schrijfADIF(b.String()); err != nil {
+	// Mislukt het schrijven, dan geen "gelogd": het contact blijft bewaard en
+	// gaat bij het volgende contact mee het logboek in (review 24-12-2026).
+	geschreven, err := e.logboekIn(adifRecord{q: q, rec: b.String()})
+	if err != nil {
 		log.Printf("ADIF-logboek: %v", err)
 		e.setNotice("Het contact met " + call + " kon niet in het logboek worden geschreven: " + err.Error())
 	}
-	e.mu.Lock()
-	e.qsoLog = append(e.qsoLog, q)
-	e.mu.Unlock()
-	e.hub.Broadcast("logged", q)
+	for _, g := range geschreven {
+		e.mu.Lock()
+		e.qsoLog = append(e.qsoLog, g)
+		e.mu.Unlock()
+		e.hub.Broadcast("logged", g)
+	}
 
 	rec := b.String()
 	if e.gt != nil && e.gt.Aan() {
 		e.gt.StuurGelogd(start, time.Now(), call, grid, hz, "KOGGE "+prof, q.Sent, q.Rcvd, my, myGrid)
 	}
-	go e.uploadQSO(rec)
+	go func() {
+		defer e.vangPanic("QSO-upload")
+		e.uploadQSO(rec)
+	}()
 }
 
 // adifMu: het ADIF-bestand heeft één schrijver tegelijk.
@@ -831,10 +925,40 @@ var adifMu sync.Mutex
 // adifKop: de kop van een nieuw logboek. PROGRAMID is 10 tekens lang.
 const adifKop = "KOGGE Chat ADIF-logboek\n<ADIF_VER:5>3.1.4\n<PROGRAMID:10>KOGGE Chat\n<EOH>\n"
 
+// adifRecord: een contact dat nog in het logboek moet.
+type adifRecord struct {
+	q   LoggedQSO
+	rec string
+}
+
+// adifWacht: contacten waarvan het schrijven mislukte (onder adifMu).
+var adifWacht []adifRecord
+
+// logboekIn schrijft eerst wat er nog wacht en dan dit contact. Geeft de
+// contacten terug die nu werkelijk in het bestand staan.
+func (e *Engine) logboekIn(r adifRecord) ([]LoggedQSO, error) {
+	adifMu.Lock()
+	defer adifMu.Unlock()
+	adifWacht = append(adifWacht, r)
+	var gedaan []LoggedQSO
+	for len(adifWacht) > 0 {
+		if err := schrijfADIFLocked(adifWacht[0].rec); err != nil {
+			return gedaan, err
+		}
+		gedaan = append(gedaan, adifWacht[0].q)
+		adifWacht = adifWacht[1:]
+	}
+	return gedaan, nil
+}
+
 // schrijfADIF voegt een record toe aan het logboek en meldt elke fout.
 func (e *Engine) schrijfADIF(rec string) error {
 	adifMu.Lock()
 	defer adifMu.Unlock()
+	return schrijfADIFLocked(rec)
+}
+
+func schrijfADIFLocked(rec string) error {
 	p := filepath.Join(docDir(), "koggechat_log.adi")
 	f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
 	if err != nil {
@@ -943,7 +1067,10 @@ func (e *Engine) ZetBand(naam string) {
 		}
 	}
 	if !demo {
-		go e.zetFreq(hz)
+		go func() {
+			defer e.vangPanic("afstemmen")
+			e.zetFreq(hz)
+		}()
 	}
 }
 

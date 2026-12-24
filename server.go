@@ -721,7 +721,10 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		e.mu.Unlock()
 		save()
 		if !demoD {
-			go e.zetFreq(hz)
+			go func() {
+				defer e.vangPanic("afstemmen")
+				e.zetFreq(hz)
+			}()
 		} else {
 			e.rig.mu.Lock()
 			e.rig.FreqHz = hz
@@ -813,6 +816,7 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		// via de stand. Is het bestand goed, dan start de installer en sluit
 		// het programma af, zodat de installer het kan vervangen.
 		go func() {
+			defer e.vangPanic("bijwerken")
 			pad, err := e.upd.Bijwerken(context.Background())
 			if err != nil {
 				return
