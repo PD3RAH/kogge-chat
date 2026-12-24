@@ -218,6 +218,9 @@ La commande à distance permet d'utiliser KOGGE Chat depuis un autre PC, un tél
 
 - Si la liaison avec l'appareil est perdue pendant une émission, l'émission s'arrête en 15 secondes environ et une liaison en cours est fermée proprement.
 - Le bouton rouge **Stop TX** reste toujours visible à distance.
+- L'appareil distant envoie un signe de vie toutes les quelques secondes. Si le téléphone se met en veille ou part dans la poche, l'émission s'arrête aussi. Gardez l'écran allumé pendant une liaison.
+- Les messages de la boîte aux lettres et les skeds ne se préparent que depuis la station : ils peuvent émettre d'eux-mêmes bien plus tard.
+- Depuis l'extérieur de votre réseau, la connexion n'est possible qu'avec la connexion en deux étapes activée.
 - Vérifiez aussi les règles de votre licence pour l'exploitation de votre station à distance.
 
 L'interface existe en anglais, néerlandais et allemand ; les noms ci-dessous sont ceux de l'interface anglaise.
@@ -251,7 +254,7 @@ Le certificat ne vient pas ? Vérifiez la redirection de port et le nom DDNS. Co
 
 ### D. Cloudflare Tunnel (si vous avez votre propre domaine chez Cloudflare)
 
-Installez `cloudflared` sur le PC et créez dans Cloudflare Zero Trust un tunnel avec un *public hostname* vers `https://localhost:47450`, avec *No TLS Verify* activé. Placez devant une règle *Access* avec seulement votre propre adresse e-mail. La box reste alors fermée ; KOGGE Chat reconnaît la véritable adresse du visiteur derrière le tunnel.
+Saisissez le nom du tunnel comme **Domain name** sous *Over the internet* (sans cocher Let's Encrypt) ; KOGGE Chat n'accepte que les noms qu'il connaît. Installez `cloudflared` sur le PC et créez dans Cloudflare Zero Trust un tunnel avec un *public hostname* vers `https://localhost:47450`, avec *No TLS Verify* activé. Placez devant une règle *Access* avec seulement votre propre adresse e-mail. La box reste alors fermée ; KOGGE Chat reconnaît la véritable adresse du visiteur derrière le tunnel.
 
 ### En cas de problème
 

@@ -65,6 +65,12 @@ const (
 	// zo lang mag het apparaat dat op afstand zond onbereikbaar zijn
 	// voordat KOGGE Chat de uitzending zelf stopt
 	afstandVerbrekenNa = 15 * time.Second
+	// sessies: na een maand zonder gebruik, of een half jaar na inloggen,
+	// opnieuw inloggen
+	afstandSessieRust = 30 * 24 * time.Hour
+	afstandSessieMax  = 182 * 24 * time.Hour
+	// zo vaak stuurt een apparaat op afstand een hartslag
+	afstandHartslag = 5 * time.Second
 )
 
 // AfstandSessie is één ingelogd apparaat. Van het cookie bewaren we alleen
@@ -101,18 +107,25 @@ type afstandPoging struct {
 }
 
 type Afstand struct {
-	mu               sync.Mutex
-	b                afstandBestand
-	pad              string
-	e                *Engine
-	hub              *Hub
-	mux              http.Handler
-	srv              *http.Server
-	fout             string // waarom de ingang niet draait (poort bezet e.d.)
-	pogin            map[string]*afstandPoging
-	laatsteBediening time.Time // laatste opdracht van een apparaat op afstand
-	zondOpAfstand    bool      // de lopende of laatste uitzending kwam van afstand
-	wegSinds         time.Time // sinds wanneer er geen apparaat op afstand meer verbonden is
+	mu    sync.Mutex
+	b     afstandBestand
+	pad   string
+	e     *Engine
+	hub   *Hub
+	mux   http.Handler
+	srv   *http.Server
+	fout  string // waarom de ingang niet draait (poort bezet e.d.)
+	pogin map[string]*afstandPoging
+	// Zendrecht (review 24-12): wie de laatste zendopdracht gaf. "" is de
+	// shack zelf (of niemand). Een apparaat op afstand houdt zijn zendrecht
+	// alleen zolang het zelf een hartslag stuurt; een ander scherm dat alleen
+	// meekijkt, telt niet.
+	eigenaar string
+	hartslag map[string]time.Time // per sessie: laatste teken van leven
+	// lopende inlogcontroles, om gelijktijdig raden te begrenzen
+	bezigPerIP  map[string]int
+	bezigTotaal int
+	extraHosts  []string // alleen voor tests: extra toegestane hostnamen
 	// via internet
 	le         *autocert.Manager
 	leFout     string
@@ -131,7 +144,8 @@ func isAfstand(r *http.Request) bool {
 }
 
 func nieuwAfstand(e *Engine, hub *Hub, mux http.Handler) *Afstand {
-	a := &Afstand{e: e, hub: hub, mux: mux, pad: filepath.Join(appDir(), "afstand.json"), pogin: map[string]*afstandPoging{}}
+	a := &Afstand{e: e, hub: hub, mux: mux, pad: filepath.Join(appDir(), "afstand.json"), pogin: map[string]*afstandPoging{},
+		hartslag: map[string]time.Time{}, bezigPerIP: map[string]int{}}
 	if b, err := os.ReadFile(a.pad); err == nil {
 		_ = json.Unmarshal(b, &a.b)
 	}
@@ -190,8 +204,10 @@ func (a *Afstand) zetWachtwoordLocked(ww string) error {
 	a.b.Zout = hex.EncodeToString(zout)
 	a.b.Iteraties = afstandIteraties
 	a.b.Hash = hex.EncodeToString(pbkdf2SHA256([]byte(ww), zout, afstandIteraties, 32))
-	// een nieuw wachtwoord meldt alle apparaten af
+	// een nieuw wachtwoord meldt alle apparaten af, ook hun open streams
 	a.b.Sessies = nil
+	a.hartslag = map[string]time.Time{}
+	go a.hub.verbreekSessies(nil)
 	return nil
 }
 
@@ -246,8 +262,15 @@ func (a *Afstand) sessieVan(r *http.Request) *AfstandSessie {
 	h := tokenHash(c.Value)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, s := range a.b.Sessies {
+	for i, s := range a.b.Sessies {
 		if subtle.ConstantTimeCompare([]byte(s.Hash), []byte(h)) == 1 {
+			// verlopen: een maand niet gebruikt, of ouder dan een half jaar
+			if time.Since(s.Laatst) > afstandSessieRust || time.Since(s.Gemaakt) > afstandSessieMax {
+				a.b.Sessies = append(a.b.Sessies[:i:i], a.b.Sessies[i+1:]...)
+				_ = a.bewaarLocked()
+				go a.hub.verbreekSessies(map[string]bool{s.ID: true})
+				return nil
+			}
 			ip := klantIPVan(r)
 			if time.Since(s.Laatst) > time.Minute || s.IP != ip {
 				s.Laatst = time.Now()
@@ -262,37 +285,102 @@ func (a *Afstand) sessieVan(r *http.Request) *AfstandSessie {
 
 // opruimen: dubbele apparaten (zelfde naam) weg, alleen de laatst gebruikte
 // blijft; en apparaten die een maand niet meer gebruikt zijn.
-func (a *Afstand) opruimen() int {
+func (a *Afstand) opruimen() (int, error) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	sort.Slice(a.b.Sessies, func(i, j int) bool { return a.b.Sessies[i].Laatst.After(a.b.Sessies[j].Laatst) })
+	oud := a.b.Sessies
+	lijst := append([]*AfstandSessie(nil), oud...)
+	sort.Slice(lijst, func(i, j int) bool { return lijst[i].Laatst.After(lijst[j].Laatst) })
 	gezien := map[string]bool{}
+	weg := map[string]bool{}
 	var rest []*AfstandSessie
-	for _, s := range a.b.Sessies {
+	for _, s := range lijst {
 		k := strings.ToLower(strings.TrimSpace(s.Naam))
-		if gezien[k] || time.Since(s.Laatst) > 30*24*time.Hour {
+		if gezien[k] || time.Since(s.Laatst) > afstandSessieRust {
+			weg[s.ID] = true
 			continue
 		}
 		gezien[k] = true
 		rest = append(rest, s)
 	}
-	weg := len(a.b.Sessies) - len(rest)
 	a.b.Sessies = rest
-	_ = a.bewaarLocked()
-	return weg
+	if err := a.bewaarLocked(); err != nil {
+		a.b.Sessies = oud
+		a.mu.Unlock()
+		return 0, err
+	}
+	for id := range weg {
+		delete(a.hartslag, id)
+	}
+	a.mu.Unlock()
+	a.hub.verbreekSessies(weg)
+	return len(weg), nil
 }
 
-func (a *Afstand) afmelden(id string) {
+// afmelden: één apparaat (id) of alle ("") afmelden. Ook een al geopende
+// eventstream wordt gesloten, en het zendrecht van die apparaten vervalt.
+func (a *Afstand) afmelden(id string) error {
 	a.mu.Lock()
-	defer a.mu.Unlock()
+	oud := a.b.Sessies
+	weg := map[string]bool{}
 	var rest []*AfstandSessie
-	for _, s := range a.b.Sessies {
+	for _, s := range oud {
 		if id != "" && s.ID != id {
 			rest = append(rest, s)
+		} else {
+			weg[s.ID] = true
 		}
 	}
 	a.b.Sessies = rest
-	_ = a.bewaarLocked()
+	if err := a.bewaarLocked(); err != nil {
+		a.b.Sessies = oud
+		a.mu.Unlock()
+		return err
+	}
+	for k := range weg {
+		delete(a.hartslag, k)
+	}
+	a.mu.Unlock()
+	if id == "" {
+		a.hub.verbreekSessies(nil)
+	} else {
+		a.hub.verbreekSessies(weg)
+	}
+	return nil
+}
+
+// --- zendrecht ---------------------------------------------------------------
+
+// zetEigenaar: wie de laatste zendopdracht gaf ("" = de shack zelf).
+func (a *Afstand) zetEigenaar(id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.eigenaar = id
+	if id != "" {
+		a.hartslag[id] = time.Now()
+	}
+}
+
+// levendLocked: is dit apparaat nog bereikbaar en nog ingelogd?
+func (a *Afstand) levendLocked(id string) bool {
+	t, ok := a.hartslag[id]
+	if !ok || time.Since(t) > afstandVerbrekenNa {
+		return false
+	}
+	for _, s := range a.b.Sessies {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+// zendenToegestaan: mag er nu een burst de lucht in? Nee als de laatste
+// zendopdracht van een apparaat op afstand kwam dat niet meer bereikbaar of
+// niet meer ingelogd is. Wordt vóór elke burst gecontroleerd.
+func (a *Afstand) zendenToegestaan() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.eigenaar == "" || a.levendLocked(a.eigenaar)
 }
 
 // --- raden afremmen --------------------------------------------------------
@@ -400,9 +488,10 @@ var afstandLezen = map[string]bool{
 }
 
 // schrijven op afstand (naast /api/cmd)
-var afstandSchrijven = map[string]bool{
-	"/api/postbus": true, "/api/skeds": true,
-}
+// Postbus en skeds staan hier bewust niet in (review 24-12): die zetten iets
+// klaar dat veel later, buiten het zicht van het apparaat op afstand, kan
+// gaan zenden. Klaarzetten kan dus alleen in de shack; bekijken mag wel.
+var afstandSchrijven = map[string]bool{}
 
 func verboden(w http.ResponseWriter, msg string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -413,6 +502,50 @@ func verboden(w http.ResponseWriter, msg string) {
 // eigenHerkomst: Origin en Referer (als ze er zijn) moeten van dezelfde
 // host komen als waar het verzoek naartoe ging, en de browser mag het
 // verzoek niet als cross-site markeren.
+// hostToegestaan: de naam waarmee de browser KOGGE Chat aanspreekt, moet
+// van deze pc zijn: een eigen adres, localhost, de naam van de pc, de
+// ingestelde domeinnaam, of een Tailscale-naam (*.ts.net).
+func (a *Afstand) hostToegestaan(hostport string) bool {
+	h := hostport
+	if hh, _, err := net.SplitHostPort(hostport); err == nil {
+		h = hh
+	}
+	h = strings.ToLower(strings.Trim(h, "[]."))
+	if h == "" {
+		return false
+	}
+	if h == "localhost" || strings.HasSuffix(h, ".ts.net") {
+		return true
+	}
+	if ip := net.ParseIP(h); ip != nil {
+		if ip.IsLoopback() {
+			return true
+		}
+		for _, e := range eigenAdressen() {
+			if e == ip.String() {
+				return true
+			}
+		}
+	}
+	if naam, err := os.Hostname(); err == nil {
+		n := strings.ToLower(naam)
+		if h == n || h == n+".local" || h == n+".home" || h == n+".lan" || h == n+".fritz.box" {
+			return true
+		}
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.b.Domein != "" && h == strings.ToLower(a.b.Domein) {
+		return true
+	}
+	for _, x := range a.extraHosts {
+		if h == x {
+			return true
+		}
+	}
+	return false
+}
+
 func eigenHerkomst(r *http.Request) bool {
 	eigen := func(u string) bool {
 		return u == "https://"+r.Host || strings.HasPrefix(u, "https://"+r.Host+"/")
@@ -439,6 +572,12 @@ func (a *Afstand) handler() http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
 		r = r.WithContext(context.WithValue(r.Context(), afstandSleutel{}, true))
+		// Alleen eigen namen en adressen: tegen DNS-rebinding, waarbij een
+		// vreemde naam naar deze pc wijst (review 24-12).
+		if !a.hostToegestaan(r.Host) {
+			http.Error(w, "onbekende naam", http.StatusMisdirectedRequest)
+			return
+		}
 
 		switch r.URL.Path {
 		case "/inloggen":
@@ -479,7 +618,11 @@ func (a *Afstand) handler() http.Handler {
 		}
 		switch {
 		case r.URL.Path == "/events":
-			a.hub.serveAls(w, r, true)
+			a.hub.serveAls(w, r, true, s.ID)
+			return
+		case r.URL.Path == "/api/hartslag" && r.Method == http.MethodPost:
+			a.tekenVanLeven(s.ID)
+			writeJSON(w, map[string]any{"ok": true})
 			return
 		case r.URL.Path == "/api/wie":
 			writeJSON(w, map[string]any{"afstand": true, "naam": s.Naam})
@@ -529,50 +672,71 @@ func (a *Afstand) opdracht(w http.ResponseWriter, r *http.Request) {
 		verboden(w, "Dit kan alleen op de pc waar KOGGE Chat draait, niet op afstand.")
 		return
 	}
-	a.mu.Lock()
-	a.laatsteBediening = time.Now()
-	if afstandZendOpdrachten[kop.Cmd] {
-		a.zondOpAfstand = true
+	if s := a.sessieVan(r); s != nil {
+		if afstandZendOpdrachten[kop.Cmd] {
+			a.zetEigenaar(s.ID)
+		} else {
+			a.tekenVanLeven(s.ID)
+		}
 	}
-	a.mu.Unlock()
 	r.Body = ioNopCloser(body)
 	a.muxNu().ServeHTTP(w, r)
 }
 
-// bewaking: zendt KOGGE Chat in opdracht van een apparaat op afstand, en is
-// er al een kwart minuut geen apparaat op afstand meer verbonden, dan stopt
-// het de uitzending. Op het eigen scherm in de shack zie je dan waarom.
+// tekenVanLeven: een apparaat op afstand is er nog (hartslag of opdracht).
+func (a *Afstand) tekenVanLeven(id string) {
+	a.mu.Lock()
+	a.hartslag[id] = time.Now()
+	a.mu.Unlock()
+}
+
+// bewaking: kwam de laatste zendopdracht van een apparaat op afstand, en
+// stuurt dat apparaat al een kwart minuut geen hartslag meer (of is het
+// afgemeld), dan stopt KOGGE Chat de uitzending, laat een klaargezette CQ
+// vervallen en verbreekt een lopende verbinding. Een ander scherm dat alleen
+// meekijkt, houdt dat niet tegen; daarnaast staat zendenToegestaan() vóór
+// elke burst, zodat ook iets wat later vanzelf zou gaan zenden, niet gaat.
 func (a *Afstand) bewaking() {
 	for {
 		time.Sleep(time.Second)
-		n := a.hub.afstandKlanten()
-		a.mu.Lock()
-		if n > 0 {
-			a.wegSinds = time.Time{}
-			a.mu.Unlock()
-			continue
+		a.controleerZendrecht()
+	}
+}
+
+func (a *Afstand) controleerZendrecht() {
+	a.mu.Lock()
+	eig := a.eigenaar
+	weg := eig != "" && !a.levendLocked(eig)
+	a.mu.Unlock()
+	if !weg {
+		return
+	}
+	bezig := a.e.bezigMetZenden()
+	a.e.Halt()
+	a.e.mu.Lock()
+	ch := a.e.chat
+	a.e.mu.Unlock()
+	verbonden := false
+	if ch != nil {
+		ch.AnnuleerWachtend()
+		if st, _ := ch.Toestand(); st == "verbonden" || st == "verbinden" {
+			verbonden = true
 		}
-		if a.wegSinds.IsZero() {
-			a.wegSinds = time.Now()
-		}
-		stoppen := a.zondOpAfstand && time.Since(a.wegSinds) > afstandVerbrekenNa
-		if stoppen {
-			a.zondOpAfstand = false
-		}
-		a.mu.Unlock()
-		if stoppen && a.e.bezigMetZenden() {
-			log.Println("bediening op afstand: verbinding met het apparaat verloren; zenden gestopt")
-			a.e.Halt()
-			a.e.mu.Lock()
-			ch := a.e.chat
-			a.e.mu.Unlock()
-			if ch != nil {
-				if st, _ := ch.Toestand(); st == "verbonden" || st == "verbinden" {
-					ch.Disconnect()
-				}
-			}
-			a.e.setNotice("Zenden gestopt en verbinding verbroken: het apparaat op afstand was niet meer bereikbaar.")
-		}
+	}
+	// pas nu het zendrecht teruggeven aan de shack: alles van het apparaat
+	// op afstand is gestopt. Een nette afmelding (DISC) naar het tegenstation
+	// mag daarna nog één keer.
+	a.mu.Lock()
+	if a.eigenaar == eig {
+		a.eigenaar = ""
+	}
+	a.mu.Unlock()
+	if verbonden {
+		ch.Disconnect()
+	}
+	if bezig || verbonden {
+		log.Println("bediening op afstand: apparaat niet meer bereikbaar; zenden gestopt")
+		a.e.setNotice("Zenden gestopt en verbinding verbroken: het apparaat op afstand was niet meer bereikbaar.")
 	}
 }
 
@@ -580,47 +744,29 @@ func (a *Afstand) bewaking() {
 
 func (a *Afstand) inloggen(w http.ResponseWriter, r *http.Request) {
 	melding := ""
+	var m string
+	r = r.WithContext(context.WithValue(r.Context(), meldingSleutel{}, &m))
 	if r.Method == http.MethodPost {
 		if !eigenHerkomst(r) {
 			verboden(w, "verboden")
 			return
 		}
 		ip := klantIPVan(r)
-		if ok, wacht := a.magProberen(ip); !ok {
+		if !a.reserveer(ip) {
+			melding = tekstAfstand("druk")
+		} else if ok, wacht := a.magProberen(ip); !ok {
+			a.vrijgeven(ip)
 			melding = fmt.Sprintf(tekstAfstand("wacht"), int(wacht.Seconds())+1)
+		} else if !eigenNetwerk(ip) && !a.totpNodig() {
+			// van buiten het eigen netwerk alleen met tweestapsinlog, ook als
+			// de pc zonder ingestelde domeinnaam bereikbaar is (review 24-12)
+			a.vrijgeven(ip)
+			log.Printf("bediening op afstand: inlog van buiten (%s) geweigerd: tweestapsinlog staat uit", ip)
+			melding = tekstAfstand("buiten")
+		} else if klaar := a.controleerInlog(w, r, ip); klaar {
+			return
 		} else {
-			r.Body = http.MaxBytesReader(w, r.Body, 4096)
-			_ = r.ParseForm()
-			wwGoed := a.wachtwoordKlopt(r.PostForm.Get("wachtwoord"))
-			codeGoed := !a.totpNodig() || (wwGoed && a.totpControle(r.PostForm.Get("code")))
-			if wwGoed && codeGoed {
-				a.poging(ip, true)
-				naam := r.PostForm.Get("naam")
-				if naam == "" {
-					naam = apparaatNaam(r.UserAgent())
-				}
-				tok, err := a.nieuweSessie(naam)
-				if err == nil {
-					http.SetCookie(w, &http.Cookie{Name: afstandCookie, Value: tok, Path: "/", MaxAge: 400 * 24 * 3600,
-						Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-					log.Printf("bediening op afstand: %q ingelogd vanaf %s", naam, ip)
-					if !eigenNetwerk(ip) {
-						a.e.setNotice(fmt.Sprintf("Ingelogd op afstand via internet: %s (%s)", naam, ip))
-					}
-					http.Redirect(w, r, "/", http.StatusSeeOther)
-					return
-				}
-				melding = err.Error()
-			} else {
-				// wat vertraging maakt raden ook trager
-				time.Sleep(700 * time.Millisecond)
-				a.poging(ip, false)
-				log.Printf("bediening op afstand: fout wachtwoord of code vanaf %s", ip)
-				melding = tekstAfstand("fout")
-				if wwGoed && !codeGoed {
-					melding = tekstAfstand("foutcode")
-				}
-			}
+			melding = a.laatsteMelding(r)
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -637,6 +783,90 @@ func codeVeld(nodig bool) string {
 	return `<label for="cd">` + tekstAfstand("code") + `</label><input id="cd" name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="one-time-code" required>`
 }
 
+// controleerInlog: wachtwoord en code nakijken, met een gereserveerde plek
+// (zie reserveer). Geeft true als er al geantwoord is (doorgestuurd).
+func (a *Afstand) controleerInlog(w http.ResponseWriter, r *http.Request, ip string) bool {
+	defer a.vrijgeven(ip)
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	_ = r.ParseForm()
+	wwGoed := a.wachtwoordKlopt(r.PostForm.Get("wachtwoord"))
+	codeGoed := !a.totpNodig() || (wwGoed && a.totpControle(r.PostForm.Get("code")))
+	if wwGoed && codeGoed {
+		a.poging(ip, true)
+		naam := r.PostForm.Get("naam")
+		if naam == "" {
+			naam = apparaatNaam(r.UserAgent())
+		}
+		tok, err := a.nieuweSessie(naam)
+		if err != nil {
+			zetMelding(r, err.Error())
+			return false
+		}
+		http.SetCookie(w, &http.Cookie{Name: afstandCookie, Value: tok, Path: "/", MaxAge: int(afstandSessieMax / time.Second),
+			Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		log.Printf("bediening op afstand: %q ingelogd vanaf %s", naam, ip)
+		if !eigenNetwerk(ip) {
+			a.e.setNotice(fmt.Sprintf("Ingelogd op afstand via internet: %s (%s)", naam, ip))
+		}
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return true
+	}
+	// eerst tellen, dan pas wachten: zo telt een fout meteen mee
+	a.poging(ip, false)
+	log.Printf("bediening op afstand: fout wachtwoord of code vanaf %s", ip)
+	m := tekstAfstand("fout")
+	if wwGoed && !codeGoed {
+		m = tekstAfstand("foutcode")
+	}
+	zetMelding(r, m)
+	time.Sleep(700 * time.Millisecond)
+	return false
+}
+
+type meldingSleutel struct{}
+
+// zetMelding/laatsteMelding: de melding voor de inlogpagina doorgeven
+// zonder extra velden (het verzoek is per inlogpoging).
+func zetMelding(r *http.Request, m string) {
+	if p, ok := r.Context().Value(meldingSleutel{}).(*string); ok {
+		*p = m
+	}
+}
+
+func (a *Afstand) laatsteMelding(r *http.Request) string {
+	if p, ok := r.Context().Value(meldingSleutel{}).(*string); ok {
+		return *p
+	}
+	return ""
+}
+
+// reserveer: hoogstens één inlogcontrole tegelijk per adres en vier in
+// totaal (review 24-12). Wie geen plek krijgt, krijgt meteen "even wachten".
+func (a *Afstand) reserveer(ip string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.bezigPerIP[ip] >= 1 || a.bezigTotaal >= 4 {
+		return false
+	}
+	a.bezigPerIP[ip]++
+	a.bezigTotaal++
+	return true
+}
+
+func (a *Afstand) vrijgeven(ip string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.bezigPerIP[ip] > 0 {
+		a.bezigPerIP[ip]--
+		if a.bezigPerIP[ip] == 0 {
+			delete(a.bezigPerIP, ip)
+		}
+	}
+	if a.bezigTotaal > 0 {
+		a.bezigTotaal--
+	}
+}
+
 func tekstAfstand(k string) string {
 	t := map[string][3]string{
 		"titel":      {"KOGGE Chat op afstand", "KOGGE Chat remote", "KOGGE Chat aus der Ferne"},
@@ -646,6 +876,8 @@ func tekstAfstand(k string) string {
 		"knop":       {"Inloggen", "Log in", "Anmelden"},
 		"fout":       {"Dat wachtwoord klopt niet.", "That password is not correct.", "Das Passwort stimmt nicht."},
 		"foutcode":   {"Die code klopt niet (of is al gebruikt). Neem de nieuwe code uit de app.", "That code is not correct (or already used). Take the new code from the app.", "Der Code stimmt nicht (oder wurde schon benutzt). Nimm den neuen Code aus der App."},
+		"druk":       {"Er wordt al een inlogpoging gecontroleerd. Probeer het zo opnieuw.", "A login attempt is already being checked. Try again in a moment.", "Ein Anmeldeversuch wird schon geprüft. Versuche es gleich noch einmal."},
+		"buiten":     {"Van buiten je eigen netwerk kun je alleen inloggen als tweestapsinlog aanstaat. Zet dat op de pc aan bij Instellingen › Op afstand.", "From outside your own network you can only log in when two-step login is on. Turn it on at the PC under Settings › Remote.", "Von außerhalb deines Netzes kannst du dich nur mit Zwei-Schritt-Anmeldung anmelden. Schalte sie am PC unter Einstellungen › Fernbedienung ein."},
 		"code":       {"Code uit de app (6 cijfers)", "Code from the app (6 digits)", "Code aus der App (6 Ziffern)"},
 		"wacht":      {"Te vaak geprobeerd. Probeer het over %d seconden opnieuw.", "Too many attempts. Try again in %d seconds.", "Zu viele Versuche. Versuche es in %d Sekunden erneut."},
 	}[k]
@@ -893,6 +1125,7 @@ func (a *Afstand) Start() {
 		Handler:           a.handler(),
 		TLSConfig:         a.tlsInstellingen(cert),
 		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second, // ook de inhoud van een verzoek (inloggen) niet eindeloos
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          log.New(stilLog{}, "", 0),
 	}
@@ -1005,12 +1238,18 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.Afmelden != "" {
-			if req.Afmelden == "alle" {
-				a.afmelden("")
-			} else if req.Afmelden == "dubbel" {
-				a.opruimen()
-			} else {
-				a.afmelden(req.Afmelden)
+			var err error
+			switch req.Afmelden {
+			case "alle":
+				err = a.afmelden("")
+			case "dubbel":
+				_, err = a.opruimen()
+			default:
+				err = a.afmelden(req.Afmelden)
+			}
+			if err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": "Instellingen konden niet worden opgeslagen: " + err.Error(), "stand": a.Stand()})
+				return
 			}
 			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
 			return
@@ -1037,11 +1276,21 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			if g != "" && err == nil {
 				c, ok = totpKlopt(geh, req.TOTPBevestig, time.Now(), 0)
 			}
+			var opslagFout error
 			if ok {
-				a.b.TOTPGeheim, a.b.TOTPAan, a.b.TOTPLaatst, a.totpWacht = g, true, c, ""
-				_ = a.bewaarLocked()
+				oud := a.b
+				a.b.TOTPGeheim, a.b.TOTPAan, a.b.TOTPLaatst = g, true, c
+				if opslagFout = a.bewaarLocked(); opslagFout != nil {
+					a.b = oud // niet beloven wat na een herstart weg is
+				} else {
+					a.totpWacht = ""
+				}
 			}
 			a.mu.Unlock()
+			if opslagFout != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": "Instellingen konden niet worden opgeslagen: " + opslagFout.Error()})
+				return
+			}
 			if !ok {
 				writeJSON(w, map[string]any{"ok": false, "msg": "Die code klopt niet. Kijk of de klok van je telefoon goed staat en probeer de nieuwe code."})
 				return
@@ -1057,13 +1306,20 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 				writeJSON(w, map[string]any{"ok": false, "msg": "Haal eerst de domeinnaam weg: via internet blijft tweestapsinlog verplicht."})
 				return
 			}
+			oud := a.b
 			a.b.TOTPAan, a.b.TOTPGeheim, a.b.TOTPLaatst = false, "", 0
-			_ = a.bewaarLocked()
+			if err := a.bewaarLocked(); err != nil {
+				a.b = oud
+				a.mu.Unlock()
+				writeJSON(w, map[string]any{"ok": false, "msg": "Instellingen konden niet worden opgeslagen: " + err.Error()})
+				return
+			}
 			a.mu.Unlock()
 			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
 			return
 		}
 		a.mu.Lock()
+		oudB, oudHart := a.b, a.hartslag
 		if req.Domein != nil {
 			d := strings.ToLower(strings.TrimSpace(*req.Domein))
 			d = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(d, "https://"), "http://"), "/")
@@ -1109,6 +1365,10 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			a.b.Aan = *req.Aan
 		}
 		err := a.bewaarLocked()
+		if err != nil {
+			// niets half doorvoeren: terug naar wat er op schijf staat
+			a.b, a.hartslag = oudB, oudHart
+		}
 		a.mu.Unlock()
 		a.Start()
 		if err != nil {

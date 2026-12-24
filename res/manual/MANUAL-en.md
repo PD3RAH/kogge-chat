@@ -215,6 +215,9 @@ Remotely you can chat, call CQ, connect, change band and use Tune. Settings, COM
 
 - If the connection with the device drops while KOGGE Chat is transmitting, transmitting stops within about 15 seconds and a running connection is closed properly.
 - The red **Stop TX** button is always visible remotely.
+- The remote device sends a sign of life every few seconds. If the phone goes to sleep or into your pocket, transmitting stops too. Keep the screen on during a contact.
+- Mailbox messages and skeds can only be set up in the shack: they can start transmitting on their own much later.
+- From outside your own network you can only log in when two-step login is on.
 - Also check the rules that come with your licence for operating your station remotely.
 
 ### A. On your own network
@@ -246,7 +249,7 @@ Certificate not working? Check the port forwarding and the DDNS name. Also compa
 
 ### D. Cloudflare Tunnel (if you have your own domain at Cloudflare)
 
-Install `cloudflared` on the PC and, in Cloudflare Zero Trust, create a tunnel with a *public hostname* pointing to `https://localhost:47450`, with *No TLS Verify* on. Put an *Access* rule in front of it with only your own e-mail address. Your router then stays closed; KOGGE Chat recognises the visitor's real address behind the tunnel.
+Enter the tunnel's name as the **Domain name** under *Over the internet* (without ticking Let's Encrypt); KOGGE Chat only accepts names it knows. Install `cloudflared` on the PC and, in Cloudflare Zero Trust, create a tunnel with a *public hostname* pointing to `https://localhost:47450`, with *No TLS Verify* on. Put an *Access* rule in front of it with only your own e-mail address. Your router then stays closed; KOGGE Chat recognises the visitor's real address behind the tunnel.
 
 ### When it does not work
 

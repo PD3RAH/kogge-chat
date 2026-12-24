@@ -1282,6 +1282,9 @@ try { setTheme(localStorage.getItem("koggeThema") || "dag"); } catch (e) { }
 $("#btnDagNacht").onclick = () => {
   const nieuw = document.body.classList.contains("nacht") ? "dag" : "nacht";
   setTheme(nieuw);
+  // op afstand is het thema een keuze van deze browser; het scherm in de
+  // shack blijft zoals het is
+  if (typeof OPAFSTAND !== "undefined" && OPAFSTAND) return;
   fetch("/api/thema", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ thema: nieuw }) }).catch(() => {});
 };
@@ -2213,6 +2216,12 @@ fetch("/api/wie").then(r => r.json()).then(w => {
   document.documentElement.classList.add("afstand");
   $("#afBalk").classList.remove("hidden");
   $("#afNaam").textContent = w.naam || "";
+  // Hartslag: zolang dit apparaat er is, mag het blijven zenden. Valt de
+  // verbinding weg (of slaapt de telefoon), dan stopt KOGGE Chat in de shack
+  // binnen een kwart minuut met zenden wat dit apparaat heeft gestart.
+  const hart = () => fetch("/api/hartslag", { method: "POST" }).catch(() => { });
+  hart(); setInterval(hart, 5000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) hart(); });
 }).catch(() => {});
 // sessie verlopen of afgemeld: terug naar inloggen
 const _fetch = window.fetch;

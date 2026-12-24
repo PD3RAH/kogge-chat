@@ -221,6 +221,9 @@ Aus der Ferne kannst du chatten, CQ rufen, verbinden, das Band wechseln und Tune
 
 - Bricht die Verbindung zum Gerät ab, während KOGGE Chat sendet, stoppt das Senden innerhalb von etwa 15 Sekunden, und eine laufende Verbindung wird ordentlich getrennt.
 - Der rote Knopf **Stop TX** ist aus der Ferne immer zu sehen.
+- Das Gerät aus der Ferne sendet alle paar Sekunden ein Lebenszeichen. Schläft das Handy ein oder steckst du es ein, stoppt das Senden ebenfalls. Lass den Bildschirm während einer Verbindung an.
+- Postfachnachrichten und Skeds lassen sich nur im Shack anlegen: sie können viel später von selbst senden.
+- Von außerhalb deines eigenen Netzes kannst du dich nur mit Zwei-Schritt-Anmeldung anmelden.
 - Beachte auch die Regeln deiner Lizenz für den Fernbetrieb deiner Station.
 
 ### A. Im eigenen Netzwerk
@@ -252,7 +255,7 @@ Klappt das Zertifikat nicht? Prüfe die Portweiterleitung und den DDNS-Namen. Ve
 
 ### D. Cloudflare Tunnel (wenn du eine eigene Domain bei Cloudflare hast)
 
-Installiere `cloudflared` auf dem PC und lege in Cloudflare Zero Trust einen Tunnel mit einem *Public Hostname* auf `https://localhost:47450` an, mit *No TLS Verify* an. Setze eine *Access*-Regel davor, nur mit deiner eigenen E-Mail-Adresse. Dein Router bleibt dann zu; KOGGE Chat erkennt die echte Adresse des Besuchers hinter dem Tunnel.
+Trage unter *Über das Internet* den Namen des Tunnels als **Domainnamen** ein (ohne Let's Encrypt anzuhaken); KOGGE Chat nimmt nur Namen an, die es kennt. Installiere `cloudflared` auf dem PC und lege in Cloudflare Zero Trust einen Tunnel mit einem *Public Hostname* auf `https://localhost:47450` an, mit *No TLS Verify* an. Setze eine *Access*-Regel davor, nur mit deiner eigenen E-Mail-Adresse. Dein Router bleibt dann zu; KOGGE Chat erkennt die echte Adresse des Besuchers hinter dem Tunnel.
 
 ### Wenn es nicht klappt
 

@@ -6,6 +6,8 @@
 // staat een tekst hier niet in, dan blijft hij zoals hij in de pagina staat.
 const TALEN = {
   en: {
+    "• Valt de verbinding met het apparaat weg terwijl KOGGE Chat zendt, dan stopt het zenden binnen een kwart minuut. Dat geldt ook als de telefoon in slaap valt: houd het scherm aan tijdens een verbinding.": "• If the connection with the device drops while KOGGE Chat is transmitting, transmitting stops within fifteen seconds. This also applies when the phone goes to sleep: keep the screen on during a contact.",
+    "• Postbus en skeds klaarzetten kan alleen hier: die kunnen veel later vanzelf gaan zenden.": "• Mailbox messages and skeds can only be set up here: they can start transmitting on their own much later.",
     "Oude en dubbele wissen": "Clear old and duplicates",
     "Van apparaten met dezelfde naam blijft alleen de laatst gebruikte staan; apparaten die een maand niet gebruikt zijn, gaan weg": "Of devices with the same name, only the most recently used one stays; devices unused for a month are removed",
     "1. Scan deze code met een authenticator-app op je telefoon (bijvoorbeeld Google Authenticator of Microsoft Authenticator).": "1. Scan this code with an authenticator app on your phone (for example Google Authenticator or Microsoft Authenticator).",
@@ -733,6 +735,8 @@ const TALEN = {
     "Dialfrequenties (USB). Dit zijn": "Dial frequencies (USB). These are"
   },
   de: {
+    "• Valt de verbinding met het apparaat weg terwijl KOGGE Chat zendt, dan stopt het zenden binnen een kwart minuut. Dat geldt ook als de telefoon in slaap valt: houd het scherm aan tijdens een verbinding.": "• Bricht die Verbindung zum Gerät ab, während KOGGE Chat sendet, stoppt das Senden innerhalb von fünfzehn Sekunden. Das gilt auch, wenn das Handy einschläft: lass den Bildschirm während einer Verbindung an.",
+    "• Postbus en skeds klaarzetten kan alleen hier: die kunnen veel later vanzelf gaan zenden.": "• Postfach und Skeds lassen sich nur hier anlegen: sie können viel später von selbst senden.",
     "Oude en dubbele wissen": "Alte und doppelte löschen",
     "Van apparaten met dezelfde naam blijft alleen de laatst gebruikte staan; apparaten die een maand niet gebruikt zijn, gaan weg": "Von Geräten mit demselben Namen bleibt nur das zuletzt benutzte; Geräte, die einen Monat nicht benutzt wurden, werden entfernt",
     "1. Scan deze code met een authenticator-app op je telefoon (bijvoorbeeld Google Authenticator of Microsoft Authenticator).": "1. Scanne diesen Code mit einer Authenticator-App auf deinem Handy (zum Beispiel Google Authenticator oder Microsoft Authenticator).",

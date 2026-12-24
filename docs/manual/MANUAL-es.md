@@ -216,6 +216,9 @@ En remoto puede chatear, llamar CQ, conectar, cambiar de banda y usar **Tune**. 
 
 - Si se pierde la conexión con el aparato mientras KOGGE Chat transmite, la transmisión se detiene en unos 15 segundos y una conexión en curso se cierra correctamente.
 - El botón rojo **Stop TX** siempre está visible en remoto.
+- El aparato remoto envía una señal de vida cada pocos segundos. Si el teléfono se duerme o va al bolsillo, la transmisión también se detiene. Mantenga la pantalla encendida durante un contacto.
+- Los mensajes del buzón y los skeds solo se pueden preparar en la estación: pueden transmitir solos mucho más tarde.
+- Desde fuera de su propia red solo puede entrar con el inicio de sesión en dos pasos activado.
 - Consulte también las normas de su licencia sobre el manejo remoto de su estación.
 
 La interfaz existe en inglés, neerlandés y alemán; los nombres de abajo son los de la interfaz en inglés.
@@ -249,7 +252,7 @@ Cuando alguien entra desde fuera, aparece un aviso en la pantalla de la estació
 
 ### D. Cloudflare Tunnel (si tiene su propio dominio en Cloudflare)
 
-Instale `cloudflared` en el PC y cree en Cloudflare Zero Trust un túnel con un *public hostname* hacia `https://localhost:47450`, con *No TLS Verify* activado. Ponga delante una regla de *Access* con solo su propia dirección de correo. El router queda cerrado; KOGGE Chat reconoce la dirección real del visitante detrás del túnel.
+Escriba el nombre del túnel como **Domain name** en *Over the internet* (sin marcar Let's Encrypt); KOGGE Chat solo acepta nombres que conoce. Instale `cloudflared` en el PC y cree en Cloudflare Zero Trust un túnel con un *public hostname* hacia `https://localhost:47450`, con *No TLS Verify* activado. Ponga delante una regla de *Access* con solo su propia dirección de correo. El router queda cerrado; KOGGE Chat reconoce la dirección real del visitante detrás del túnel.
 
 ### Si no funciona
 

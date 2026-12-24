@@ -226,7 +226,7 @@ func TestZendbewakingMeldtNietLosgelatenBijFout(t *testing.T) {
 	var meldingen []string
 	ch := make(chan []byte, 64)
 	e.hub.mu.Lock()
-	e.hub.clients[ch] = true
+	e.hub.clients[ch] = &hubKlant{stop: make(chan struct{})}
 	e.hub.mu.Unlock()
 	t0 := time.Now()
 	e.zendBewaking(t0)

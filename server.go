@@ -36,11 +36,35 @@ var licentieTekst string
 
 type Hub struct {
 	mu      sync.Mutex
-	clients map[chan []byte]bool // true: een apparaat op afstand
+	clients map[chan []byte]*hubKlant
 	last    time.Time
 }
 
-func NewHub() *Hub { return &Hub{clients: map[chan []byte]bool{}, last: time.Now()} }
+// hubKlant: één open eventstream. Op afstand hoort hij bij een sessie, zodat
+// afmelden of een nieuw wachtwoord ook een al geopende stream afsluit.
+type hubKlant struct {
+	afstand bool
+	sessie  string
+	stop    chan struct{}
+}
+
+func NewHub() *Hub { return &Hub{clients: map[chan []byte]*hubKlant{}, last: time.Now()} }
+
+// verbreekSessies sluit de eventstreams van deze sessies (nil: alle streams
+// op afstand).
+func (h *Hub) verbreekSessies(ids map[string]bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, k := range h.clients {
+		if k.afstand && (ids == nil || ids[k.sessie]) {
+			select {
+			case <-k.stop:
+			default:
+				close(k.stop)
+			}
+		}
+	}
+}
 
 func (h *Hub) Broadcast(ev string, data any) {
 	b, err := json.Marshal(data)
@@ -64,8 +88,8 @@ func (h *Hub) Clients() (int, time.Time) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n := 0
-	for _, af := range h.clients {
-		if !af {
+	for _, k := range h.clients {
+		if !k.afstand {
 			n++
 		}
 	}
@@ -77,17 +101,17 @@ func (h *Hub) afstandKlanten() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	n := 0
-	for _, af := range h.clients {
-		if af {
+	for _, k := range h.clients {
+		if k.afstand {
 			n++
 		}
 	}
 	return n
 }
 
-func (h *Hub) serve(w http.ResponseWriter, r *http.Request) { h.serveAls(w, r, false) }
+func (h *Hub) serve(w http.ResponseWriter, r *http.Request) { h.serveAls(w, r, false, "") }
 
-func (h *Hub) serveAls(w http.ResponseWriter, r *http.Request, afstand bool) {
+func (h *Hub) serveAls(w http.ResponseWriter, r *http.Request, afstand bool, sessie string) {
 	fl, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "no flush", 500)
@@ -96,8 +120,9 @@ func (h *Hub) serveAls(w http.ResponseWriter, r *http.Request, afstand bool) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	c := make(chan []byte, 256)
+	k := &hubKlant{afstand: afstand, sessie: sessie, stop: make(chan struct{})}
 	h.mu.Lock()
-	h.clients[c] = afstand
+	h.clients[c] = k
 	h.mu.Unlock()
 	defer func() {
 		h.mu.Lock()
@@ -112,6 +137,8 @@ func (h *Hub) serveAls(w http.ResponseWriter, r *http.Request, afstand bool) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-k.stop:
 			return
 		case m := <-c:
 			if _, err := w.Write(m); err != nil {
@@ -610,6 +637,10 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), 400)
 			return
+		}
+		// een zendopdracht op het eigen scherm: de shack neemt de bediening over
+		if e.afstand != nil && !isAfstand(r) && afstandZendOpdrachten[req.Cmd] {
+			e.afstand.zetEigenaar("")
 		}
 		res := handleCmd(e, req.Cmd, req.F, req.On, req.N, req.Hz, req.Text, req.Ev)
 		// meldingen in de taal van het scherm

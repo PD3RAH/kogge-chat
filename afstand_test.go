@@ -35,6 +35,7 @@ func afstandProef(t *testing.T) (*Engine, *Afstand, http.Handler) {
 	}
 	a := e.afstand
 	a.mu.Lock()
+	a.extraHosts = []string{"192.168.1.20"}
 	if err := a.zetWachtwoordLocked("proef-wachtwoord"); err != nil {
 		t.Fatal(err)
 	}
@@ -45,6 +46,7 @@ func afstandProef(t *testing.T) (*Engine, *Afstand, http.Handler) {
 func verzoek(h http.Handler, methode, pad, body, cookie string, kop map[string]string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(methode, "https://"+testHost+pad, strings.NewReader(body))
 	r.Host = testHost
+	r.RemoteAddr = "192.168.1.30:50000" // een apparaat in het thuisnetwerk
 	if cookie != "" {
 		r.AddCookie(&http.Cookie{Name: afstandCookie, Value: cookie})
 	}
@@ -230,12 +232,15 @@ func hexS(b []byte) string {
 
 func TestAfstandStoptZendenBijVerbindingsverlies(t *testing.T) {
 	e, a, _ := afstandProef(t)
+	tok, _ := a.nieuweSessie("telefoon")
+	_ = tok
+	id := a.Stand().Apparaten[0].ID
 	e.mu.Lock()
 	e.tuning = true // doet alsof de set zendt
 	e.mu.Unlock()
+	a.zetEigenaar(id)
 	a.mu.Lock()
-	a.zondOpAfstand = true
-	a.wegSinds = time.Now().Add(-afstandVerbrekenNa - time.Second)
+	a.hartslag[id] = time.Now().Add(-afstandVerbrekenNa - time.Second)
 	a.mu.Unlock()
 	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
@@ -276,7 +281,7 @@ func TestAfstandOpruimen(t *testing.T) {
 		{ID: "o1", Naam: "Oude laptop", Laatst: nu.Add(-40 * 24 * time.Hour)},
 	}
 	a.mu.Unlock()
-	if weg := a.opruimen(); weg != 2 {
+	if weg, _ := a.opruimen(); weg != 2 {
 		t.Fatalf("%d weg, wil 2", weg)
 	}
 	ids := ""

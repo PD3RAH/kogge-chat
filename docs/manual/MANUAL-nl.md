@@ -218,6 +218,9 @@ Op afstand kun je chatten, CQ roepen, verbinden, van band wisselen en Tune gebru
 
 - Valt de verbinding met het apparaat weg terwijl KOGGE Chat zendt, dan stopt het zenden binnen ongeveer 15 seconden en wordt een lopende verbinding netjes verbroken.
 - De rode knop **Stop TX** staat op afstand altijd in beeld.
+- Het apparaat op afstand stuurt elke paar seconden een teken van leven. Valt de telefoon in slaap of zet je hem op zak, dan stopt het zenden ook. Houd het scherm aan tijdens een verbinding.
+- Postbusberichten en skeds klaarzetten kan alleen in de shack: die kunnen veel later vanzelf gaan zenden.
+- Van buiten je eigen netwerk kun je alleen inloggen als tweestapsinlog aanstaat.
 - Kijk ook naar de regels die bij je machtiging horen voor het bedienen van je station op afstand.
 
 ### A. In je eigen netwerk
@@ -249,7 +252,7 @@ Lukt het certificaat niet? Controleer de port forwarding en de DDNS-naam. Vergel
 
 ### D. Cloudflare Tunnel (als je een eigen domein bij Cloudflare hebt)
 
-Installeer `cloudflared` op de pc en maak in Cloudflare Zero Trust een tunnel met een *public hostname* naar `https://localhost:47450`, met *No TLS Verify* aan. Zet er een *Access*-regel voor met alleen je eigen e-mailadres. Je router hoeft dan niet open; KOGGE Chat herkent het echte adres van de bezoeker achter de tunnel.
+Vul bij *Via internet* de naam van de tunnel in als **Domeinnaam** (zonder Let's Encrypt aan te vinken); KOGGE Chat accepteert alleen namen die het kent. Installeer `cloudflared` op de pc en maak in Cloudflare Zero Trust een tunnel met een *public hostname* naar `https://localhost:47450`, met *No TLS Verify* aan. Zet er een *Access*-regel voor met alleen je eigen e-mailadres. Je router hoeft dan niet open; KOGGE Chat herkent het echte adres van de bezoeker achter de tunnel.
 
 ### Als het niet lukt
 

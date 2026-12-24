@@ -780,6 +780,15 @@ func (c *ChatEngine) ProefMaat(tekst string, herhaal, niveau int, metID bool) (i
 	return len(data), blokken, bursts, sec
 }
 
+// AnnuleerWachtend: een klaargezette CQ vervalt (zie ChatLink.AnnuleerWachtend).
+func (c *ChatEngine) AnnuleerWachtend() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.link != nil {
+		c.link.AnnuleerWachtend()
+	}
+}
+
 func (c *ChatEngine) Beacon() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -884,6 +893,12 @@ func wachtNog(wacht bool, tot time.Time) int {
 // van het gesprek de lucht in, anders hoort het tegenstation hem niet
 // (19-12-2026).
 func (c *ChatEngine) volgendeBurst(now float64, busy bool) ([]int, float64) {
+	// Bediening op afstand (3.6): zendt KOGGE Chat in opdracht van een
+	// apparaat op afstand dat niet meer bereikbaar is, dan gaat er niets meer
+	// de lucht in, ook geen opdracht die eerder is klaargezet.
+	if a := c.eng.afstand; a != nil && !a.zendenToegestaan() {
+		return nil, 0
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	f0 := c.txFreq()

@@ -974,6 +974,14 @@ func (l *ChatLink) Kick(now float64) {
 }
 
 // ArmBeacon plant een CQ-uitzending (ook als het automatische baken uit staat).
+// AnnuleerWachtend: een klaargezette CQ (en het vaste baken) vervalt.
+// Gebruikt als de bediening op afstand wegvalt (3.6): dan mag er niets meer
+// "later vanzelf" de lucht in gaan.
+func (l *ChatLink) AnnuleerWachtend() {
+	l.beaconNow = false
+	l.nextBeacon = 0
+}
+
 func (l *ChatLink) ArmBeacon(now float64) {
 	l.beaconNow = true
 	l.nextBeacon = now + 1
