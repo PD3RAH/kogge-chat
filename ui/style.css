@@ -1151,3 +1151,10 @@ html.afstand,html.afstand body{overflow-x:clip}
   .meterpanel.horizontaal .bars{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px}
   .meterpanel.horizontaal .brow{grid-template-columns:36px minmax(50px,1fr) 56px}
 }
+/* F-toetsen op een telefoon: de Alt-sneltoets weg, de naam van de toets
+   (CQ, Groet, ...) moet zichtbaar blijven (3.6) */
+@media (max-width:620px){
+  .fkeys .fkalt{display:none}
+  .fkeys button{display:flex;gap:6px;align-items:baseline;justify-content:flex-start;min-width:0}
+  .fkeys .fn{min-width:0}
+}
