@@ -1123,3 +1123,22 @@ body.afstand #rcAnders{display:none}
   html.afstand body{min-height:100vh;overflow:visible}
   html.afstand main{min-height:860px}
 }
+
+/* Tablet (iPad staand en liggend) en smallere vensters: de kopbalk mag over
+   twee regels lopen. Anders schoof de grote frequentie over de titel en de
+   knoppen heen zodra er een knop bij kwam (Nieuws) (3.6). */
+@media (max-width:1180px) and (min-width:621px){
+  header#top{flex-wrap:wrap;row-gap:8px}
+  header#top .hdrfreq{flex:1 1 auto;min-width:max-content}
+  header#top .hdrfreq .freq{white-space:nowrap}
+  header#top .hdrright{flex:1 1 100%;display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+  header#top .hdrright .hrow{flex-wrap:wrap;justify-content:flex-end}
+}
+@media (max-width:1180px) and (min-width:621px){
+  .bandkop #bandRow.bandtabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;min-width:0}
+  .bandkop #bandRow.bandtabs::-webkit-scrollbar{display:none}
+  .bandkop #bandRow.bandtabs>*{flex:none}
+}
+/* op afstand nooit zijwaarts verschuiven: was er toch iets te breed, dan
+   schoof op de iPad de hele pagina een stukje naar links */
+html.afstand,html.afstand body{overflow-x:clip}
