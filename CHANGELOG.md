@@ -54,6 +54,8 @@
 
 **Other**
 - ADIF log: one writer at a time, write errors are reported, `PROGRAMID` length fixed.
+- "Free the port…" in Settings opened its window behind Settings: the screen only went
+  darker, and the window appeared after Cancel. It now opens on top.
 - More robust Windows audio handling and settings changes; input buffers are only freed once
   the driver has returned them. Linux audio: one owner of the player process, write errors
   reported. Hamlib refusals are typed errors.
