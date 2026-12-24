@@ -20,7 +20,7 @@ const defaultPort = 47325 // eigen poort, zodat KOGGE Chat naast KOGGE kan draai
 
 // Versie is het versienummer van het programma. Hou dit gelijk met
 // installer.nsi (VERSION) en res/kogge.rc.
-const Versie = "3.5.1"
+const Versie = "3.6.0"
 
 // Fase staat los van het versienummer, zodat meldingen aan de kaartserver
 // een schoon nummer houden. Leeg maken zodra de set-ondersteuning buiten de
