@@ -238,6 +238,9 @@ footer#bottom{display:grid;grid-template-columns:286px minmax(0,1fr);gap:9px;pad
 
 /* ============================================================= dialogen */
 .modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:50}
+/* Instellingen ligt één laag lager: een venster dat je vanuit Instellingen
+   opent (Poort vrijmaken), komt er dan bovenop in plaats van erachter. */
+#settings{z-index:49}
 .dialog{width:880px;max-width:95vw;max-height:92vh;background:var(--panel);border:1px solid var(--line2);
   border-radius:11px;display:flex;flex-direction:column;box-shadow:0 18px 54px #000a;overflow:hidden}
 .dhead{display:flex;align-items:center;padding:11px 15px;border-bottom:1px solid var(--line);background:var(--head)}
