@@ -79,6 +79,10 @@ type waveCaps struct {
 	Support       uint32
 }
 
+// ptrVan maakt van een adres dat Windows gaf (VirtualAlloc; buiten de
+// Go-heap, verschuift nooit) een pointer, zonder dat go vet erover valt.
+func ptrVan(u uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&u)) }
+
 func valloc(n int) uintptr {
 	p, _, _ := pVirtualAlloc.Call(0, uintptr(n), 0x3000, 0x04) // MEM_COMMIT|RESERVE, RW
 	return p
@@ -99,7 +103,7 @@ func ListAudio() (ins, outs []string) {
 		pWaveOutGetDevCapsW.Call(i, uintptr(unsafe.Pointer(&c)), 84)
 		outs = append(outs, syscall.UTF16ToString(c.Name[:]))
 	}
-	return
+	return uniekeNamen(ins), uniekeNamen(outs)
 }
 
 // devID zoekt het apparaat op naam. Een lege naam betekent: de standaard-
@@ -167,7 +171,7 @@ func (a *winIn) Start(dev string, cb func([]float64, int)) error {
 			a.sluitNaFout()
 			return errors.New("audio-ingang: geen geheugen voor de buffers")
 		}
-		hdr := (*waveHdr)(unsafe.Pointer(hp))
+		hdr := (*waveHdr)(ptrVan(hp))
 		hdr.Data = dp
 		hdr.BufferLength = inBufFrames * 2
 		a.hdrs = append(a.hdrs, hp)
@@ -197,13 +201,13 @@ func (a *winIn) Start(dev string, cb func([]float64, int)) error {
 			default:
 			}
 			hp := a.hdrs[idx]
-			hdr := (*waveHdr)(unsafe.Pointer(hp))
+			hdr := (*waveHdr)(ptrVan(hp))
 			if !hdrKlaar(hdr) {
 				time.Sleep(5 * time.Millisecond)
 				continue
 			}
 			n := int(hdr.BytesRecorded / 2)
-			src := unsafe.Slice((*int16)(unsafe.Pointer(hdr.Data)), inBufFrames)
+			src := unsafe.Slice((*int16)(ptrVan(hdr.Data)), inBufFrames)
 			for i := 0; i < n; i++ {
 				out[i] = float64(src[i]) / 32768
 			}
@@ -248,7 +252,7 @@ func (a *winIn) ruimOp() {
 			vast++
 			continue
 		}
-		hdr := (*waveHdr)(unsafe.Pointer(hp))
+		hdr := (*waveHdr)(ptrVan(hp))
 		vfree(hdr.Data)
 		vfree(hp)
 	}
@@ -303,16 +307,29 @@ func (winOut) Check(dev string) error {
 	return nil
 }
 
-func (winOut) Play(dev string, x []float64, stop <-chan struct{}) error {
+// winSpeler is een geopende uitgang met de monsters al klaargezet. Zo is
+// het apparaat echt open (niet alleen het formaat gecontroleerd) vóórdat de
+// PTT aangaat (review B1, 24-12-2026).
+type winSpeler struct {
+	h, hp, dp uintptr
+	hdr       *waveHdr
+	duur      time.Duration
+	// vrijgeven: de driver heeft de buffer terug. Reageert de driver niet
+	// meer (USB eruit midden in een uitzending), dan liever een lek dan
+	// geheugen vrijgeven waar de driver nog in schrijft.
+	vrijgeven bool
+}
+
+func (winOut) Open(dev string, x []float64) (speler, error) {
 	f := format()
 	id, err := devID(dev, false)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var h uintptr
 	r, _, _ := pWaveOutOpen.Call(uintptr(unsafe.Pointer(&h)), id, uintptr(unsafe.Pointer(&f)), 0, 0, 0)
 	if r != 0 {
-		return fmt.Errorf("audio-uitgang openen mislukt (MMSYSERR %d)", r)
+		return nil, fmt.Errorf("audio-uitgang openen mislukt (MMSYSERR %d)", r)
 	}
 	hs := unsafe.Sizeof(waveHdr{})
 	hp := valloc(int(hs))
@@ -321,23 +338,9 @@ func (winOut) Play(dev string, x []float64, stop <-chan struct{}) error {
 		vfree(hp)
 		vfree(dp)
 		pWaveOutClose.Call(h)
-		return errors.New("audio-uitgang: geen geheugen voor de buffer")
+		return nil, errors.New("audio-uitgang: geen geheugen voor de buffer")
 	}
-	// De buffer is van de driver zolang die hem niet als klaar meldt. Alleen
-	// dan mag hij worden vrijgegeven; reageert de driver niet meer (USB eruit
-	// midden in een uitzending), dan liever een lek dan geheugen vrijgeven
-	// waar de driver nog in schrijft (review 23-12-2026).
-	vrijgeven := true
-	defer func() {
-		if !vrijgeven {
-			return
-		}
-		pWaveOutUnprepare.Call(h, hp, hs)
-		pWaveOutClose.Call(h)
-		vfree(hp)
-		vfree(dp)
-	}()
-	dst := unsafe.Slice((*int16)(unsafe.Pointer(dp)), len(x))
+	dst := unsafe.Slice((*int16)(ptrVan(dp)), len(x))
 	for i, v := range x {
 		if v > 1 {
 			v = 1
@@ -346,37 +349,94 @@ func (winOut) Play(dev string, x []float64, stop <-chan struct{}) error {
 		}
 		dst[i] = int16(v * 32767)
 	}
-	hdr := (*waveHdr)(unsafe.Pointer(hp))
+	hdr := (*waveHdr)(ptrVan(hp))
 	hdr.Data = dp
 	hdr.BufferLength = uint32(2 * len(x))
+	sp := &winSpeler{h: h, hp: hp, dp: dp, hdr: hdr, vrijgeven: true,
+		duur: time.Duration(len(x)) * time.Second / audioRate}
 	if r, _, _ := pWaveOutPrepare.Call(h, hp, hs); r != 0 {
-		return fmt.Errorf("audio-uitgang openen mislukt (MMSYSERR %d)", r)
+		pWaveOutClose.Call(h)
+		vfree(hp)
+		vfree(dp)
+		return nil, fmt.Errorf("audio-uitgang openen mislukt (MMSYSERR %d)", r)
 	}
-	if r, _, _ := pWaveOutWrite.Call(h, hp, hs); r != 0 {
+	return sp, nil
+}
+
+// Speel speelt af en wacht tot de buffer klaar is, een stopsein komt, of de
+// driver ruim over tijd is. Die bovengrens houdt een vastgelopen driver niet
+// langer dan nodig met de zender aan; eerder wachtte dit tot de zendbewaking
+// na zes minuten ingreep (review 24-12-2026).
+func (s *winSpeler) Speel(stop <-chan struct{}) error {
+	if r, _, _ := pWaveOutWrite.Call(s.h, s.hp, unsafe.Sizeof(waveHdr{})); r != 0 {
 		return errors.New("audio-uitgang schrijven mislukt")
 	}
-	for !hdrKlaar(hdr) {
+	uiterst := time.Now().Add(s.duur + speelMarge)
+	for !hdrKlaar(s.hdr) {
 		select {
 		case <-stop:
-			pWaveOutReset.Call(h)
-			// Na een reset meldt de driver de buffer normaal binnen enkele
-			// milliseconden klaar. Is het apparaat net weggevallen (USB eruit),
-			// dan komt die melding soms nooit: niet eindeloos wachten, anders
-			// keert Play niet terug. De zendbewaking laat de PTT dan los.
-			tot := time.Now().Add(resetWacht)
-			for !hdrKlaar(hdr) {
-				if time.Now().After(tot) {
-					vrijgeven = false
-					return errors.New("audio-uitgang reageert niet meer na stoppen")
-				}
-				time.Sleep(2 * time.Millisecond)
-			}
-			return nil
+			return s.stopNu(nil)
 		case <-time.After(10 * time.Millisecond):
+		}
+		if time.Now().After(uiterst) {
+			return s.stopNu(errAudioVast)
 		}
 	}
 	return nil
 }
+
+// stopNu breekt het afspelen af. Na een reset meldt de driver de buffer
+// normaal binnen enkele milliseconden klaar; komt die melding niet (USB
+// eruit), dan niet eindeloos wachten.
+func (s *winSpeler) stopNu(fout error) error {
+	pWaveOutReset.Call(s.h)
+	tot := time.Now().Add(resetWacht)
+	for !hdrKlaar(s.hdr) {
+		if time.Now().After(tot) {
+			s.vrijgeven = false
+			return errors.New("audio-uitgang reageert niet meer na stoppen")
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	return fout
+}
+
+// Sluit geeft de buffer terug en sluit het apparaat. Het geheugen gaat
+// alleen vrij als waveOutUnprepareHeader slaagt; anders heeft de driver de
+// buffer nog (review 24-12-2026).
+func (s *winSpeler) Sluit() {
+	if !s.vrijgeven {
+		log.Printf("audio-uitgang: buffer nog bij de driver; niet vrijgegeven")
+		return
+	}
+	hs := unsafe.Sizeof(waveHdr{})
+	if r, _, _ := pWaveOutUnprepare.Call(s.h, s.hp, hs); r != 0 {
+		pWaveOutReset.Call(s.h)
+		if r, _, _ = pWaveOutUnprepare.Call(s.h, s.hp, hs); r != 0 {
+			log.Printf("audio-uitgang: buffer teruggeven mislukt (MMSYSERR %d); niet vrijgegeven", r)
+			pWaveOutClose.Call(s.h)
+			return
+		}
+	}
+	if r, _, _ := pWaveOutClose.Call(s.h); r != 0 {
+		log.Printf("audio-uitgang: sluiten mislukt (MMSYSERR %d)", r)
+	}
+	vfree(s.hp)
+	vfree(s.dp)
+}
+
+func (o winOut) Play(dev string, x []float64, stop <-chan struct{}) error {
+	sp, err := o.Open(dev, x)
+	if err != nil {
+		return err
+	}
+	defer sp.Sluit()
+	return sp.Speel(stop)
+}
+
+// speelMarge: zoveel langer dan de lengte van de audio mag het afspelen
+// duren voordat het als vastgelopen geldt.
+const speelMarge = 3 * time.Second
 
 // resetWacht: zo lang wacht Play na een reset hoogstens op de driver.
 const resetWacht = 2 * time.Second

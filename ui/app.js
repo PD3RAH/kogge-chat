@@ -938,6 +938,7 @@ const SYSREGELS = [
   [/^snelheid niveau (\d+) \((\d+) bytes per blok\)$/, "speed level $1 ($2 bytes per block)", "Geschwindigkeit Stufe $1 ($2 Bytes pro Block)"],
   [/^geen antwoord, poging (\d+)$/, "no answer, attempt $1", "keine Antwort, Versuch $1"],
   [/^verbinding verbroken$/, "disconnected", "Verbindung getrennt"],
+  [/^audio-uitgang reageert niet, verbinding gesloten$/, "audio output not responding, connection closed", "Audioausgang reagiert nicht, Verbindung geschlossen"],
   [/^CQ wordt uitgezonden: (.*)$/, "sending: $1", "wird gesendet: $1"],
   [/^CQ wordt uitgezonden$/, "sending CQ", "CQ wird gesendet"],
   [/^proefuitzending gestart…$/, "test transmission started…", "Probeaussendung gestartet…"],

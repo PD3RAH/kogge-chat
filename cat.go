@@ -163,21 +163,50 @@ func (w weigering) Error() string {
 	return "transceiver weigert commando " + w.cmd + " (NG)"
 }
 
-func (r *icomRig) do(payload ...byte) ([]byte, error) {
+// wachtOp stuurt een commando en leest antwoorden tot er één komt dat past.
+// Een laat antwoord op een eerdere vraag (bijvoorbeeld een meterstand die
+// net na de time-out binnenkwam) wordt overgeslagen in plaats van als
+// antwoord op dit commando te gelden (review 24-12-2026, drie reviewers).
+func (r *icomRig) wachtOp(past func(f []byte) bool, payload ...byte) ([]byte, error) {
 	r.p.Flush()
 	if err := r.send(payload...); err != nil {
 		return nil, err
 	}
-	f, err := r.readFrame(500 * time.Millisecond)
-	if err != nil {
-		return nil, err
+	dl := time.Now().Add(500 * time.Millisecond)
+	for {
+		over := time.Until(dl)
+		if over <= 0 {
+			return nil, errors.New("time-out CI-V")
+		}
+		f, err := r.readFrame(over)
+		if err != nil {
+			return nil, err
+		}
+		if len(f) == 1 && f[0] == 0xFA {
+			// erbij zetten wélk commando geweigerd is; anders is er niets mee
+			// te beginnen als het één keer per start voorbijkomt
+			return f, weigering{cmd: hexBytes(payload)}
+		}
+		if past(f) {
+			return f, nil
+		}
 	}
-	if len(f) == 1 && f[0] == 0xFA {
-		// erbij zetten wélk commando geweigerd is; anders is er niets mee te
-		// beginnen als het één keer per start voorbijkomt
-		return f, weigering{cmd: hexBytes(payload)}
-	}
-	return f, nil
+}
+
+// do: een vraag. Het antwoord begint met hetzelfde commando (en subcommando).
+func (r *icomRig) do(payload ...byte) ([]byte, error) {
+	return r.wachtOp(func(f []byte) bool {
+		if len(f) == 0 || f[0] != payload[0] {
+			return false
+		}
+		return len(payload) < 2 || (len(f) >= 2 && f[1] == payload[1])
+	}, payload...)
+}
+
+// zet: een opdracht. Alleen OK (FB) telt als uitgevoerd.
+func (r *icomRig) zet(payload ...byte) error {
+	_, err := r.wachtOp(func(f []byte) bool { return len(f) == 1 && f[0] == 0xFB }, payload...)
+	return err
 }
 
 func toBCDle(v int64, n int) []byte {
@@ -204,8 +233,7 @@ func fromBCDle(b []byte) int64 {
 }
 
 func (r *icomRig) SetFreq(hz int64) error {
-	_, err := r.do(append([]byte{0x05}, toBCDle(hz, 5)...)...)
-	return err
+	return r.zet(append([]byte{0x05}, toBCDle(hz, 5)...)...)
 }
 
 func (r *icomRig) GetFreq() (int64, error) {
@@ -220,15 +248,24 @@ func (r *icomRig) GetFreq() (int64, error) {
 }
 
 func (r *icomRig) SetMode(data bool) error {
-	if _, err := r.do(0x06, 0x01, 0x01); err != nil {
+	if err := r.zet(0x06, 0x01, 0x01); err != nil {
 		return err
 	}
-	d := byte(0)
+	// Data-mode (USB-D). Volgens de CI-V-gids: 1A 06 01 01 = aan met filter
+	// 1, 1A 06 00 00 = uit (filterbyte 00). Oudere toestellen kennen het
+	// commando niet en weigeren het (NG): dat is daar geen fout. Bij de
+	// IC-7300 en IC-9700 moet het wel lukken, want zonder USB-D komt de
+	// audio van de pc er niet in (review 24-12-2026).
+	cmd := []byte{0x1A, 0x06, 0x00, 0x00}
 	if data {
-		d = 1
+		cmd = []byte{0x1A, 0x06, 0x01, 0x01}
 	}
-	r.do(0x1A, 0x06, d, 0x01) // data-mode; oudere toestellen negeren/weigeren dit
-	return nil
+	err := r.zet(cmd...)
+	var w weigering
+	if err != nil && errors.As(err, &w) && r.addr != civIC7300 && r.addr != civIC9700 {
+		return nil
+	}
+	return err
 }
 
 func (r *icomRig) PTT(on bool) error {
@@ -236,8 +273,19 @@ func (r *icomRig) PTT(on bool) error {
 	if on {
 		v = 1
 	}
-	_, err := r.do(0x1C, 0x00, v)
-	return err
+	if err := r.zet(0x1C, 0x00, v); err != nil {
+		return err
+	}
+	if on {
+		return nil
+	}
+	// Loslaten ook nalezen: een OK kan in theorie nog van een eerdere
+	// opdracht zijn (CI-V heeft geen volgnummers). Zegt de set dat hij nog
+	// zendt, dan is dat een fout; geeft hij geen antwoord, dan geldt het OK.
+	if f, err := r.do(0x1C, 0x00); err == nil && len(f) >= 3 && f[2] == 0x01 {
+		return errors.New("de set meldt na loslaten nog steeds zenden")
+	}
+	return nil
 }
 
 // meter leest één meter (0x15 met subcommando) als getal 0..255.
@@ -495,6 +543,16 @@ func (rc *RigCtl) Open(c Config) error {
 	// antwoordt, weten we pas na de eerste geslaagde uitvraag; tot zolang
 	// niet "verbonden" melden. Een COM-poort gaat namelijk gewoon open als
 	// er niets aan de andere kant zit, of als de set uit staat.
+	// Bij CAT-PTT meteen een keer loslaten. Na een crash of een harde stop
+	// van het programma weet niemand meer of de set nog zendt; deze nieuwe
+	// verbinding is dan de enige weg om hem op ontvangst te krijgen
+	// (review 24-12-2026). Staat de set uit, dan komt er geen antwoord;
+	// dat is hier geen fout.
+	if c.PTTMethod == "cat" {
+		if err := rig.PTT(false); err == nil {
+			rc.transmitting = false
+		}
+	}
 	rc.Status, rc.OK, rc.lastOK = "wacht op de set...", false, time.Time{}
 	return nil
 }
@@ -544,47 +602,71 @@ func (rc *RigCtl) setLineLocked(on bool) error {
 // PTT keyt de zender. De vlag wantTX zorgt dat een lopende metersuitlezing
 // zich terugtrekt, zodat de PTT hoogstens één CI-V-transactie hoeft af te
 // wachten in plaats van de hele reeks.
+//
+// De zendvlag wordt bijgewerkt vóórdat het I/O-slot vrijkomt. Eerder ging
+// het slot eerst open (volgorde van de defers), zodat een heropening
+// precies daartussen de oude zendvlag zag, het loslaten oversloeg en de
+// poort sloot terwijl de set zendt (review 24-12-2026). Ook de driver wordt
+// pas binnen het slot gelezen, zodat nooit een al gesloten exemplaar wordt
+// aangesproken.
 func (rc *RigCtl) PTT(on bool) (err error) {
 	rc.mu.Lock()
 	rc.wantTX = true
-	method, rig := rc.cfg.PTTMethod, rc.rig
+	method := rc.cfg.PTTMethod
 	rc.mu.Unlock()
-	// gestuurd: de opdracht is echt naar de set of de lijn gegaan. Dan kan
-	// de set aan staan, ook als het antwoord verloren ging.
-	gestuurd := false
-	defer func() {
-		rc.mu.Lock()
-		rc.wantTX = false
-		switch {
-		case on && gestuurd:
-			// Ook bij een fout: het commando kan zijn aangekomen terwijl
-			// alleen het antwoord zoekraakte (RF in de USB-kabel). Dan
-			// "misschien aan", zodat PTTUit het echt probeert, tot drie
-			// keer, en alarm slaat als het niet lukt.
-			rc.transmitting = true
-		case !on && err == nil:
-			rc.transmitting = false
-		}
-		// Lukt "uit" niet, dan blijft de vlag staan, zodat de zendlamp
-		// rood blijft.
-		rc.mu.Unlock()
-	}()
 	switch method {
 	case "cat":
-		if rig == nil {
-			return errors.New("CAT-PTT zonder CAT-verbinding")
-		}
 		rc.io.Lock()
 		defer rc.io.Unlock()
-		gestuurd = true
+		rc.mu.Lock()
+		rig := rc.rig
+		rc.mu.Unlock()
+		if rig == nil {
+			err = errors.New("CAT-PTT zonder CAT-verbinding")
+			rc.pttKlaar(on, false, err)
+			return err
+		}
+		// deze defer draait vóór het vrijgeven van io (omgekeerde volgorde)
+		defer func() {
+			if p := recover(); p != nil {
+				rc.pttKlaar(on, true, fmt.Errorf("interne fout bij PTT: %v", p))
+				panic(p)
+			}
+			rc.pttKlaar(on, true, err)
+		}()
 		return rig.PTT(on)
 	case "rts", "dtr":
 		rc.mu.Lock()
 		defer rc.mu.Unlock()
-		gestuurd = true
-		return rc.setLineLocked(on)
+		err = rc.setLineLocked(on)
+		rc.wantTX = false
+		if on || err == nil {
+			// ook bij een fout op "aan": misschien staat de lijn toch hoog
+			rc.transmitting = on
+		}
+		return err
 	}
+	rc.pttKlaar(on, false, nil)
 	return nil
+}
+
+// pttKlaar werkt na een PTT-opdracht de toestand bij.
+//
+// gestuurd: de opdracht is echt naar de set gegaan. Dan kan de set aan staan,
+// ook als het antwoord verloren ging (RF in de USB-kabel): bij "aan" dan
+// "misschien aan", zodat PTTUit het echt probeert, tot drie keer, en alarm
+// slaat als het niet lukt. Lukt "uit" niet, dan blijft de vlag staan, zodat
+// de zendlamp rood blijft.
+func (rc *RigCtl) pttKlaar(on, gestuurd bool, err error) {
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	rc.wantTX = false
+	switch {
+	case on && gestuurd:
+		rc.transmitting = true
+	case !on && err == nil:
+		rc.transmitting = false
+	}
 }
 
 // PTTUit laat de zender los en probeert dat tot drie keer. Een CI-V- of
@@ -618,10 +700,16 @@ func (rc *RigCtl) SetFreq(hz int64) error {
 	rc.io.Lock()
 	defer rc.io.Unlock()
 	rc.mu.Lock()
-	rig, zetMode, mode := rc.rig, rc.cfg.SetMode, rc.cfg.DataMode
+	rig, zetMode, mode, tx := rc.rig, rc.cfg.SetMode, rc.cfg.DataMode, rc.transmitting
 	rc.mu.Unlock()
 	if rig == nil {
 		return nil
+	}
+	// Nooit afstemmen terwijl de set zendt. De engine controleert dat ook,
+	// maar tussen die controle en dit punt kan net een burst gestart zijn;
+	// hier, onder io, is het zeker (review 24-12-2026).
+	if tx {
+		return errors.New("niet afgestemd: de set zendt")
 	}
 	err := rig.SetFreq(hz)
 	if err == nil && zetMode {

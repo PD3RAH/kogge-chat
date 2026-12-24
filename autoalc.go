@@ -301,11 +301,26 @@ func (e *Engine) StelALCIn() {
 			for i := range x {
 				x[i] = lvl * math.Sin(2*math.Pi*f*float64(i)/float64(r))
 			}
+			zachtInUit(x, r)
 			return x
 		}
 		// eerst de audio-uitgang, dan pas de zender; en bij een PTT-fout
 		// geen audio (de defer hierboven laat de PTT hoe dan ook los)
-		if err := controleerUitgang(aout, dev); err != nil {
+		// het eerste stuk echt openen vóór de PTT (review B1)
+		var eerste speler
+		if op, ok := aout.(uitgangOpener); ok {
+			sp, err := op.Open(dev, maak(niveau))
+			if err != nil {
+				e.setNotice("Audio-uitgang: " + err.Error())
+				return
+			}
+			eerste = sp
+			defer func() {
+				if eerste != nil {
+					eerste.Sluit()
+				}
+			}()
+		} else if err := controleerUitgang(aout, dev); err != nil {
 			e.setNotice("Audio-uitgang: " + err.Error())
 			return
 		}
@@ -325,7 +340,15 @@ func (e *Engine) StelALCIn() {
 			default:
 			}
 			e.rig.StartALCMeting()
-			if err := aout.Play(dev, maak(niveau), stop); err != nil {
+			var err error
+			if eerste != nil {
+				err = eerste.Speel(stop)
+				eerste.Sluit()
+				eerste = nil
+			} else {
+				err = aout.Play(dev, maak(niveau), stop)
+			}
+			if err != nil {
 				e.setNotice("Audio-uitgang: " + err.Error())
 				return
 			}

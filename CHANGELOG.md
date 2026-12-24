@@ -16,6 +16,29 @@
   adjustment after an aborted burst).
 - One shutdown route for closing the window, Ctrl+C and updating: stop, release PTT, check
   the release, and only then close the CAT port.
+- Three independent reviews (24 Dec 2026), all findings fixed:
+  - The sound card is really opened and the audio prepared *before* PTT is keyed (not just a
+    format check), also for the first step of automatic ALC setting.
+  - A sound card that stops responding no longer keeps the transmitter on until the 6-minute
+    watchdog: playback has a hard time limit, and the contact is closed instead of retried.
+  - Icom CI-V: a late reply to an earlier question no longer counts as confirmation; only OK
+    (FB) confirms a command, and after release the transmit state is read back.
+  - PTT state is updated before the CAT line is free again, so reconnecting at that exact
+    moment can no longer close the port while the radio transmits.
+  - On connecting over CAT, PTT is released once (after a crash nobody else would do it).
+  - An internal error in any part of the program releases PTT before the program stops.
+  - The transmit watchdog runs on its own, independent of the decoder.
+  - Never tunes while transmitting, also checked inside the CAT layer.
+  - Icom data mode (USB-D): errors are reported on the IC-7300/IC-9700; DATA OFF uses the
+    correct filter byte.
+  - Tune and ALC tones fade in and out (no key clicks).
+  - Two sound cards with the same name are shown as "name" and "name (2)".
+  - A sample rate that is not a multiple of 12 kHz gives a clear error; an overloaded audio
+    input gives a warning.
+  - Uncompressed text with control characters or invalid UTF-8 is not shown as received.
+  - A contact that could not be written to the log is no longer shown as logged; it is kept
+    and written together with the next contact.
+  - `go vet` is now clean on Windows too.
 
 **Hamlib (rigctld)**
 - Works with a real rigctld: reading values no longer runs into the timeout (the reply has no

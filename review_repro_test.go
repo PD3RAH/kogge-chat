@@ -74,8 +74,12 @@ func (reviewControleUit) Play(string, []float64, <-chan struct{}) error {
 	return errors.New("echt openen faalt na geslaagde formaatcontrole")
 }
 
+// Open faalt net als het echte openen in Play: sinds B1 gebeurt dat vóór PTT.
+func (reviewControleUit) Open(string, []float64) (speler, error) {
+	return nil, errors.New("echt openen faalt na geslaagde formaatcontrole")
+}
+
 func TestReviewCheckReserveertGeenAudio(t *testing.T) {
-	t.Skip("gepland voor 3.5.2: audio-uitgang openen (Open/Play/Close) vóór PTT - review B1")
 	n := &nepCATSet{}
 	e := engineMetNepSet(t, n)
 	_, err := e.zendVeilig(reviewControleUit{}, "", []float64{0}, make(chan struct{}), 0)

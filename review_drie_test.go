@@ -1,0 +1,165 @@
+package main
+
+import (
+	"bytes"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+// Regressietests bij de drie reviews van 24-12-2026 (Claude, ChatGPT,
+// Copilot), naast review_gpt_test.go.
+
+// Een laat meterantwoord vóór de echte OK wordt overgeslagen; de OK telt.
+func TestCIvLaatAntwoordOvergeslagen(t *testing.T) {
+	p := &nepPoort{antwoord: func(cmd []byte) []byte {
+		return append(auditFrame(0x15, 0x13, 0x00, 0x00), auditFrame(0xFB)...)
+	}}
+	rc := &RigCtl{rig: &icomRig{p: p, addr: civIC7300}, transmitting: true}
+	rc.cfg.PTTMethod = "cat"
+	if err := rc.PTTUit(); err != nil {
+		t.Fatalf("OK na een laat meterframe werd niet aanvaard: %v", err)
+	}
+	if rc.Transmitting() {
+		t.Fatal("zendvlag na bevestigd loslaten nog aan")
+	}
+}
+
+// Zegt de set na het loslaten dat hij nog zendt, dan is het niet gelukt.
+func TestCIvNalezenNaLoslaten(t *testing.T) {
+	p := &nepPoort{antwoord: func(cmd []byte) []byte {
+		// vraag 1C 00 (zonder waarde): "zendt nog"
+		if len(cmd) == 7 && cmd[4] == 0x1C {
+			return auditFrame(0x1C, 0x00, 0x01)
+		}
+		return auditFrame(0xFB)
+	}}
+	r := &icomRig{p: p, addr: civIC7300}
+	if err := r.PTT(false); err == nil {
+		t.Fatal("de set meldt nog zenden, maar PTT uit gold als gelukt")
+	}
+}
+
+// Oudere Icoms kennen het data-modecommando niet: dat is daar geen fout.
+func TestIcomOudToestelDataModeMagWeigeren(t *testing.T) {
+	const oud = 0x70
+	p := &nepPoort{antwoord: func(cmd []byte) []byte {
+		code := byte(0xFB)
+		if len(cmd) > 4 && cmd[4] == 0x1A {
+			code = 0xFA
+		}
+		return []byte{0xFE, 0xFE, civCtl, oud, code, 0xFD}
+	}}
+	r := &icomRig{p: p, addr: oud}
+	if err := r.SetMode(true); err != nil {
+		t.Fatalf("oud toestel: weigering van USB-D hoort geen fout te zijn: %v", err)
+	}
+	if !bytes.Contains([]byte(p.gestuurd()), []byte{0x1A, 0x06, 0x01, 0x01, 0xFD}) {
+		t.Fatalf("DATA ON hoort 1A 06 01 01 te zijn; verzonden=%X", p.gestuurd())
+	}
+}
+
+// Nooit afstemmen terwijl de set zendt, ook niet als de engine het mist.
+func TestSetFreqWeigertTijdensZenden(t *testing.T) {
+	n := &nepCATSet{}
+	rc := &RigCtl{rig: n, transmitting: true}
+	if err := rc.SetFreq(14_083_000); err == nil {
+		t.Fatal("afstemmen tijdens zenden werd niet geweigerd")
+	}
+	if telLog(n, "freq") != 0 {
+		t.Fatal("de frequentieopdracht ging toch naar de set")
+	}
+}
+
+// Een panic in een goroutine laat eerst de PTT los.
+func TestPanicLaatPTTLos(t *testing.T) {
+	n := &nepCATSet{}
+	e := engineMetNepSet(t, n)
+	if err := e.rig.PTT(true); err != nil {
+		t.Fatal(err)
+	}
+	func() {
+		defer func() { recover() }()
+		defer e.vangPanic("test")
+		panic("testfout")
+	}()
+	if n.zendt() {
+		t.Fatal("na een panic staat de zender nog aan")
+	}
+}
+
+// Tune- en ALC-tonen bouwen op en af: geen kliks.
+func TestToonZachtInUit(t *testing.T) {
+	r := 48000
+	x := make([]float64, r)
+	for i := range x {
+		x[i] = 0.8 * math.Sin(2*math.Pi*1500*float64(i)/float64(r)+0.7)
+	}
+	zachtInUit(x, r)
+	if math.Abs(x[0]) > 1e-9 || math.Abs(x[len(x)-1]) > 0.01 {
+		t.Fatalf("begin %.3f / eind %.3f: toon begint of eindigt abrupt", x[0], x[len(x)-1])
+	}
+	if math.Abs(x[r/2]) > 0.8+1e-9 {
+		t.Fatal("niveau in het midden veranderd")
+	}
+}
+
+// Dubbele apparaatnamen worden onderscheidbaar; de volgorde blijft.
+func TestUniekeApparaatNamen(t *testing.T) {
+	uit := uniekeNamen([]string{"USB Audio CODEC", "Luidsprekers", "USB Audio CODEC"})
+	wil := []string{"USB Audio CODEC", "Luidsprekers", "USB Audio CODEC (2)"}
+	for i := range wil {
+		if uit[i] != wil[i] {
+			t.Fatalf("kreeg %q, wil %q", uit, wil)
+		}
+	}
+}
+
+// Een andere samplefrequentie dan een veelvoud van 12 kHz wordt geweigerd.
+func TestOnAudioWeigertVreemdeRate(t *testing.T) {
+	cfg := *defaultConfig()
+	e := NewEngine(&cfg, NewHub())
+	e.onAudio(make([]float64, 4410), 44100)
+	if e.total != 0 || e.audioErr == "" {
+		t.Fatalf("44,1 kHz niet geweigerd (total=%d, fout=%q)", e.total, e.audioErr)
+	}
+}
+
+// Mislukt het logboek, dan geen "gelogd"; bij het volgende contact gaan
+// beide alsnog het bestand in.
+func TestLogboekProbeertOpnieuw(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("USERPROFILE", tmp)
+	t.Setenv("HOME", tmp)
+	t.Setenv("APPDATA", tmp)
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	adifWacht = nil
+	defer func() { adifWacht = nil }()
+	e := NewEngine(defaultConfig(), NewHub())
+	e.gt = nil
+	ch := make(chan []byte, 40)
+	e.hub.clients[ch] = true
+	pad := filepath.Join(docDir(), "koggechat_log.adi")
+	if err := os.MkdirAll(pad, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.LogChat("PE1DEMO", "JO22", -8, -9, time.Now(), "20m", 14083000)
+	os.Remove(pad)
+	e.LogChat("PD0DEMO", "JO33", -3, -4, time.Now(), "20m", 14083000)
+	gelogd := 0
+	for len(ch) > 0 {
+		if bytes.HasPrefix(<-ch, []byte("event: logged\n")) {
+			gelogd++
+		}
+	}
+	b, err := os.ReadFile(pad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gelogd != 2 || bytes.Count(b, []byte("<EOR>")) != 2 ||
+		!bytes.Contains(b, []byte("PE1DEMO")) || !bytes.Contains(b, []byte("PD0DEMO")) {
+		t.Fatalf("gelogd=%d, logboek:\n%s", gelogd, b)
+	}
+}
