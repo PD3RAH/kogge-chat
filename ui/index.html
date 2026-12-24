@@ -57,6 +57,8 @@
   </div>
 </header>
 <div id="progress"><div id="progFill"></div></div>
+<div class="afbalk hidden" id="afBalk"><span>Op afstand</span><b id="afNaam"></b><span class="spacer"></span><form method="post" action="/afmelden"><button class="sbtn" type="submit">Afmelden</button></form></div>
+<button class="noodstop" id="btnNood" type="button" title="Stop direct met zenden">Stop TX</button>
 
 <main>
   <!-- ======================= band en waterval ======================= -->
@@ -457,6 +459,7 @@
       <button class="stab" data-s="weergave">Weergave</button>
       <button class="stab" data-s="toetsen">Toetsen</button>
       <button class="stab" data-s="misc">Overig</button>
+      <button class="stab" data-s="afstand">Op afstand</button>
       <button class="stab" data-s="uitleg">Uitleg</button>
       <button class="stab" data-s="zeg">Feedback</button>
     </div>
@@ -652,6 +655,36 @@
       <button class="ghost" id="btnMacroStandaard" type="button">Terug naar de standaardzinnen</button>
     </div>
 
+    <div class="sbody hidden" id="s-afstand">
+      <p class="muted">Gebruik KOGGE Chat vanaf een andere pc, een telefoon of een tablet in je thuisnetwerk. De set, de geluidskaart en het modem blijven hier; het andere apparaat krijgt alleen het scherm.</p>
+      <label class="chk big"><input type="checkbox" id="afAan"> Bediening op afstand aan</label>
+      <div class="grid2">
+        <label>Nieuw wachtwoord<input type="password" id="afWw" autocomplete="new-password" placeholder="minstens 8 tekens"></label>
+        <label>Poort<input type="number" id="afPoort" min="1024" max="65535"></label>
+      </div>
+      <div class="row"><button class="primary" id="afBewaar">Toepassen</button></div>
+      <div class="note" id="afStatus">—</div>
+      <div class="afadres hidden" id="afAdresBlok">
+        <div class="afqr" id="afQr"></div>
+        <div>
+          <p><b>Open op je telefoon of tablet:</b></p>
+          <div id="afAdressen"></div>
+          <p class="muted small">De eerste keer waarschuwt de browser dat hij het certificaat niet kent. Dat klopt: het is het eigen certificaat van deze pc. Controleer de vingerafdruk en ga door.</p>
+          <p class="small">Vingerafdruk: <code id="afVinger">—</code></p>
+        </div>
+      </div>
+      <h3 class="sub">Ingelogde apparaten</h3>
+      <div id="afApparaten" class="muted">Nog geen.</div>
+      <div class="row"><button class="ghost" id="afAllesUit">Alle apparaten afmelden</button></div>
+      <div class="note">
+        <b>Goed om te weten</b><br>
+        • Op afstand kun je chatten, CQ roepen, verbinden en van band wisselen. Instellingen, COM-poort en updates kunnen alleen hier.<br>
+        • Valt de verbinding met het apparaat weg terwijl KOGGE Chat zendt, dan stopt het zenden binnen een kwart minuut.<br>
+        • Laat KOGGE Chat op deze pc openstaan: sluit je het venster, dan stopt ook de bediening op afstand.<br>
+        • Windows vraagt de eerste keer of KOGGE Chat het netwerk op mag. Kies <b>Privénetwerken</b>.<br>
+        • Onderweg: zet geen poort open in je router. Gebruik een VPN zoals Tailscale of WireGuard; dan werkt het adres van je thuisnetwerk ook buiten de deur.
+      </div>
+    </div>
     <div class="sbody hidden" id="s-misc">
       <label class="chk big"><input type="checkbox" id="cfgBlanker"> Stoorpulsblanker — drukt korte, harde pulsen weg (onweer, schrikdraad, schakelstoring)</label>
       <!-- notchfilter nog niet gemeten: vinkje verborgen tot het echt werkt -->
@@ -995,6 +1028,7 @@
     <div class="dfoot"><button class="ghost" id="setCancel">Annuleren</button><button class="primary" id="setSave">Opslaan</button></div>
   </div>
 </div>
+<script src="qrcode.js"></script>
 <script src="talen.js"></script>
 <script src="app.js"></script>
 </body>

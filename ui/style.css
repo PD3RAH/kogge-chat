@@ -1043,3 +1043,33 @@ h2.kop .hint,.hint,.wachthint,.empty{color:var(--dim)}
 /* 3.5.1: A-/A+ geldt ook voor het invoervak */
 .kolom.midden .sendrow textarea{font-size:calc(15.5px * var(--chatschaal,1));
   min-height:calc(46px * var(--chatschaal,1));max-height:calc(46px * var(--chatschaal,1))}
+
+
+/* ---- bediening op afstand (3.6) ---------------------------------------- */
+.afadres{display:flex;gap:18px;align-items:flex-start;margin:12px 0}
+.afqr{background:#fff;padding:8px;border-radius:8px;line-height:0;flex:none}
+.afqr img,.afqr svg{width:150px;height:150px;image-rendering:pixelated}
+#afAdressen a{display:block;font:600 15px var(--mono,monospace);margin:2px 0}
+.afapp{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line,#8883)}
+.afapp .spacer{flex:1}
+h3.sub{margin:16px 0 6px;font-size:14px}
+.afbalk{display:flex;align-items:center;gap:10px;padding:6px 14px;background:#f08a24;color:#111;font-size:13px}
+.afbalk form{margin:0}.afbalk .spacer{flex:1}
+/* de grote noodknop: op een telefoon en op afstand altijd in beeld */
+.noodstop{display:none;position:fixed;right:14px;bottom:14px;z-index:45;padding:14px 20px;border-radius:999px;
+  border:0;background:#c62828;color:#fff;font-weight:800;font-size:16px;box-shadow:0 6px 20px #0007}
+body.afstand .noodstop{display:block}
+body.afstand #btnDemo,body.afstand #btnLogTab,body.afstand #btnSettings,body.afstand #btnSteun,
+body.afstand #btnHandleiding,body.afstand #btnVol{display:none}
+@media (max-width:620px){
+  .noodstop{display:block}
+  #btnKaart,#btnHandleiding,#btnSteun,#btnVol,#btnFeedback,.hdrrig,.hklok{display:none}
+  .hrow{flex-wrap:wrap;gap:6px}
+  #top .callkaart{display:none}
+  .wflegenda .uitleg1{display:none}
+  main{padding-bottom:80px}
+  /* het gesprek niet de hele telefoon laten vullen: invoer en F-toetsen
+     moeten zonder eindeloos scrollen te bereiken zijn */
+  #chatLog{max-height:45vh;min-height:30vh}
+}
+body.afstand #geenAudioIn{display:none}

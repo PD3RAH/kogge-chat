@@ -604,7 +604,7 @@ const inlogHTML = `<!doctype html><html lang="%s"><head><meta charset="utf-8">
 <title>%[2]s</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#0f1b2d;color:#e8eef7;margin:0;display:grid;place-items:center;min-height:100vh}
-form{background:#182a44;padding:26px 24px;border-radius:14px;width:min(360px,90vw);box-shadow:0 8px 30px #0006}
+form{box-sizing:border-box;background:#182a44;padding:26px 24px;border-radius:14px;width:min(360px,90vw);box-shadow:0 8px 30px #0006}
 h1{font-size:1.25em;margin:0 0 8px}p{color:#b9c6d8;font-size:.92em;line-height:1.45;margin:0 0 16px}
 label{display:block;font-size:.88em;margin:12px 0 4px;color:#b9c6d8}
 input{width:100%%;box-sizing:border-box;padding:11px 12px;border-radius:9px;border:1px solid #33496b;background:#0f1b2d;color:#fff;font-size:1em}

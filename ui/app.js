@@ -2200,3 +2200,68 @@ try {
 // Gehoord leegmaken (ook in het programma, anders komt de lijst bij de
 // volgende verversing terug); de wimpels in de waterval gaan mee
 $("#btnGehoordWis").onclick = () => api("chatGehoordWis").then(() => { renderHeard([]); wisWimpels(); });
+
+// --- bediening op afstand (3.6) -------------------------------------------
+// Op het eigen scherm: het tabblad "Op afstand" in Instellingen.
+// Op een apparaat op afstand: een oranje balk bovenin, een grote Stop-knop,
+// en de knoppen voor dingen die alleen in de shack kunnen, zijn weg.
+let OPAFSTAND = false;
+fetch("/api/wie").then(r => r.json()).then(w => {
+  if (!w || !w.afstand) return;
+  OPAFSTAND = true;
+  document.body.classList.add("afstand");
+  $("#afBalk").classList.remove("hidden");
+  $("#afNaam").textContent = w.naam || "";
+}).catch(() => {});
+// sessie verlopen of afgemeld: terug naar inloggen
+const _fetch = window.fetch;
+window.fetch = async (...a) => {
+  const r = await _fetch(...a);
+  if (r.status === 401 && OPAFSTAND) location.href = "/inloggen";
+  return r;
+};
+$("#btnNood").onclick = () => api("halt");
+
+function afTeken(st) {
+  if (!st) return;
+  $("#afAan").checked = !!st.aan;
+  $("#afPoort").value = st.poort || 47450;
+  $("#afWw").placeholder = st.wachtwoord ? T("laat leeg om het huidige te houden") : T("minstens 8 tekens");
+  let s;
+  if (st.fout) s = "⚠ " + st.fout;
+  else if (st.draait) s = T("Aan.") + " " + (st.verbonden ? T("Nu verbonden: {0} apparaat(en).").replace("{0}", st.verbonden) : T("Nu geen apparaat verbonden."));
+  else s = st.wachtwoord ? T("Uit.") : T("Uit. Kies eerst een wachtwoord.");
+  $("#afStatus").textContent = s;
+  const adr = (st.adressen || []).map(a => `https://${a}:${st.poort}/`);
+  $("#afAdresBlok").classList.toggle("hidden", !st.draait || !adr.length);
+  $("#afAdressen").innerHTML = adr.map(u => `<a href="#" data-u="${esc(u)}">${esc(u)}</a>`).join("");
+  $$("#afAdressen a").forEach(a => a.onclick = ev => { ev.preventDefault(); afQr(a.dataset.u); });
+  if (adr.length) afQr(adr[0]);
+  $("#afVinger").textContent = st.vingerafdruk || "—";
+  const ap = st.apparaten || [];
+  $("#afApparaten").innerHTML = ap.length ? ap.map(a => `<div class="afapp"><b>${esc(a.naam || "?")}</b>
+    <span class="muted small">${T("laatst")} ${new Date(a.laatst).toLocaleString()}</span><span class="spacer"></span>
+    <button class="sbtn" data-id="${esc(a.id)}">${T("Afmelden")}</button></div>`).join("") : T("Nog geen.");
+  $$("#afApparaten button").forEach(b => b.onclick = () => afPost({ afmelden: b.dataset.id }));
+}
+function afQr(u) {
+  try {
+    const q = qrcode(0, "M"); q.addData(u); q.make();
+    $("#afQr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 });
+  } catch (e) { $("#afQr").textContent = ""; }
+}
+async function afPost(body) {
+  const r = await fetch("/api/afstand", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(r => r.json()).catch(() => null);
+  if (!r) return;
+  if (!r.ok && r.msg) toast(r.msg, "err");
+  afTeken(r.stand || r);
+}
+function afLaad() { if (!OPAFSTAND) fetch("/api/afstand").then(r => r.json()).then(afTeken).catch(() => {}); }
+$$('.stab[data-s="afstand"]').forEach(t => t.addEventListener("click", afLaad));
+$("#afBewaar").onclick = async () => {
+  const ww = $("#afWw").value;
+  await afPost({ aan: $("#afAan").checked, poort: +$("#afPoort").value || 0, wachtwoord: ww });
+  $("#afWw").value = "";
+};
+$("#afAllesUit").onclick = () => afPost({ afmelden: "alle" });
