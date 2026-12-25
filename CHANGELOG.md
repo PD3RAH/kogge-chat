@@ -41,6 +41,9 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   goes on if that is still the same and the device is still reachable and logged in. This check
   runs under the PTT lock, and logging out, clean-up, a new password and the watchdog take that
   lock too. A remote command and the withdrawal of transmit rights never run at the same time.
+- Fifth review round (25 Dec 2026): changing the remote password while transmitting no longer
+  delays Stop. The remote server is now restarted after the transmit locks are released; before,
+  Stop could wait up to 2 seconds for open remote connections.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)

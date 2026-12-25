@@ -108,6 +108,9 @@ type afstandPoging struct {
 
 type Afstand struct {
 	mu sync.Mutex
+	// startMu: de server herstart maar één keer tegelijk. Nooit nemen met
+	// opdrachtMu, e.pttMu of a.mu vast: een herstart kan 2 s duren.
+	startMu sync.Mutex
 	// opdrachtMu: een zendopdracht van afstand en het intrekken van zendrecht
 	// (afmelden, opruimen, nieuw wachtwoord, bewaking) lopen nooit door
 	// elkaar heen. Volgorde van sloten: opdrachtMu → e.pttMu → e.mu/a.mu
@@ -1179,7 +1182,12 @@ func adresLijst() []AfstandAdres {
 
 // --- aan en uit ---------------------------------------------------------------
 
+// Start (her)start de ingang met de huidige instellingen. Niet aanroepen met
+// opdrachtMu of e.pttMu vast: Stop wacht tot 2 s op open verbindingen, en
+// zolang zou Halt de PTT niet kunnen loslaten (review 25-12-2026, ronde 5).
 func (a *Afstand) Start() {
+	a.startMu.Lock()
+	defer a.startMu.Unlock()
 	a.mu.Lock()
 	aan, poort, heeftWW := a.b.Aan, a.b.Poort, a.b.Hash != ""
 	a.mu.Unlock()
@@ -1399,13 +1407,17 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
 			return
 		}
+		geefVrij := func() {}
 		if req.Wachtwoord != "" {
 			// een nieuw wachtwoord meldt alle apparaten af: niet midden in
 			// een zendopdracht of een PTT-aan van een van hen
 			a.opdrachtMu.Lock()
-			defer a.opdrachtMu.Unlock()
 			a.e.pttMu.Lock()
-			defer a.e.pttMu.Unlock()
+			geefVrij = sync.OnceFunc(func() {
+				a.e.pttMu.Unlock()
+				a.opdrachtMu.Unlock()
+			})
+			defer geefVrij() // ook bij een vroege return
 		}
 		a.mu.Lock()
 		oudB, oudHart := a.b, a.hartslag
@@ -1459,6 +1471,9 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			a.b, a.hartslag = oudB, oudHart
 		}
 		a.mu.Unlock()
+		// de sessies zijn weg: sloten los vóór de herstart, anders wacht een
+		// Stop (en dus PTT uit) op srv.Shutdown
+		geefVrij()
 		a.Start()
 		if err != nil {
 			writeJSON(w, map[string]any{"ok": false, "msg": "Instellingen konden niet worden opgeslagen: " + err.Error(), "stand": a.Stand()})
