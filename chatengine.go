@@ -654,7 +654,7 @@ func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64) {
 	e.txStop = stop
 	e.transmitting, e.zendLoopt = true, true
 	e.mu.Unlock()
-	dur := time.Duration(float64(len(syms)) / prof.Baud() * float64(time.Second))
+	dur := time.Duration(modem.BurstDuur(prof, syms) * float64(time.Second))
 	e.mu.Lock()
 	e.txBegin, e.txDuur = time.Now(), dur
 	e.mu.Unlock()

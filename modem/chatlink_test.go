@@ -123,6 +123,11 @@ func TestChatConversation(t *testing.T) {
 		defer func() { ChatKortKop = oud }()
 	}
 	rng := rand.New(rand.NewSource(11))
+	if v := os.Getenv("IDINT"); v != "" {
+		oud := IDInterval
+		fmt.Sscan(v, &IDInterval)
+		defer func() { IDInterval = oud }()
+	}
 
 	mk := func(call, grid string) *simSt {
 		cfg := DefaultChatConfig()
@@ -189,7 +194,7 @@ func TestChatConversation(t *testing.T) {
 			}
 			busy := chanBusy
 			if syms := s.link.Tick(tnow, busy); syms != nil {
-				dur := float64(len(syms)) / prof.Baud()
+				dur := BurstDuur(prof, syms)
 				audio, lead := simChan(prof, syms, s.freq, snr, rng, fade)
 				_ = lead
 				other := 1 - i
@@ -211,11 +216,23 @@ func TestChatConversation(t *testing.T) {
 			if rx.busyUntil > p.sent {
 				continue
 			}
-			cands := FindBursts(p.audio, prof, 500, 2000, 1.4, 4)
+			// één uitzending kan twee bursts bevatten (identificatie + data):
+			// elke gedecodeerde burst één keer doorgeven
+			cands := FindBursts(p.audio, prof, 500, 2000, 1.4, 8)
+			var gehad []int
 			for _, c := range cands {
+				dubbel := false
+				for _, g := range gehad {
+					if abs(c.Start-g) < int(2*FS/prof.Baud()) {
+						dubbel = true
+					}
+				}
+				if dubbel {
+					continue
+				}
 				if bu := DecodeBurst(p.audio, prof, c); bu != nil {
+					gehad = append(gehad, c.Start)
 					rx.link.OnBurst(bu, tnow)
-					break
 				}
 			}
 		}

@@ -108,6 +108,11 @@ type ChatLink struct {
 	Cfg    ChatConfig
 	Events func(ChatEvent)
 
+	// laatsteID: wanneer we voor het laatst onze volledige roepnaam
+	// uitzonden (CQ, CONN, CONNACK of een identificatieburst); tickNu: de
+	// tijd van de lopende Tick.
+	laatsteID, tickNu float64
+
 	state    int
 	peer     string
 	peerHash uint32
@@ -542,10 +547,12 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 		l.closeLink("verbinding verbroken")
 		return syms, "DISC"
 	case l.state == StCalling:
+		l.laatsteID = l.tickNu
 		h.Type, h.NData, h.Level = TypeConn, 1, ChatIDLevel
 		return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CONN " + l.peer
 	case l.needConnAck:
 		l.needConnAck = false
+		l.laatsteID = l.tickNu
 		h.Type, h.NData, h.Level = TypeConnAck, 1, ChatIDLevel
 		return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CONNACK"
 	case l.state == StUitzending && l.outData != nil:
@@ -641,8 +648,44 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 	return nil, ""
 }
 
+// IDInterval: binnen zoveel seconden na de vorige volledige identificatie
+// moet de volgende uitzending klaar zijn; anders gaat er een
+// identificatieburst mee. Nederlandse regels: roepnaam bij begin en einde en
+// minstens elke vijf minuten; 270 s laat ruimte (review 25-12-2026).
+var IDInterval = 270.0
+
+// metIdentificatie zet een identificatieburst (een CQ-burst met volledige
+// roepnaam en locator) mee in dezelfde uitzending:
+//   - na een DISC, zodat elke verbinding eindigt met de volledige roepnaam;
+//   - vóór een burst tijdens een verbinding of testuitzending als anders
+//     langer dan IDInterval zonder volledige roepnaam gezonden zou zijn.
+//
+// Een CQ-burst hoort bij geen enkele verbinding: het tegenstation zet hem
+// alleen in "Gehoord" en reageert er niet op. Tussen de twee bursts zit
+// 0,3 s stilte, korter dan de beurtpauze, zodat niemand ertussendoor zendt.
+// De PTT gaat er niet tussen uit.
+func (l *ChatLink) metIdentificatie(now float64, syms []int, desc string) ([]int, string, float64) {
+	if l.myHash == 0 {
+		return syms, desc, 0
+	}
+	if desc == "DISC" {
+		id, _ := l.BeaconBurst()
+		return append(append(syms, BurstScheiding), id...), desc + " + ID", 0
+	}
+	if l.state == StIdle || strings.HasPrefix(desc, "CONN") || desc == "CQ" {
+		return syms, desc, 0
+	}
+	if now+BurstDuur(l.Cfg.Profile, syms)-l.laatsteID <= IDInterval {
+		return syms, desc, 0
+	}
+	id, _ := l.BeaconBurst()
+	extra := BurstDuur(l.Cfg.Profile, id) + burstPauze
+	return append(append(id, BurstScheiding), syms...), "ID + " + desc, extra
+}
+
 // BeaconBurst maakt een CQ-burst.
 func (l *ChatLink) BeaconBurst() ([]int, string) {
+	l.laatsteID = l.tickNu
 	h := ChatHdr{Type: TypeCQ, From: l.myHash, SNR: clampSNR(l.lastSNR), NData: 1, Level: ChatIDLevel}
 	return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CQ"
 }
@@ -927,6 +970,7 @@ func (l *ChatLink) reply(now float64) {
 // Tick geeft de symboolreeks die nu uitgezonden moet worden (of nil).
 // busy geeft aan dat er signaal op het kanaal staat: dan wordt niet gezonden.
 func (l *ChatLink) Tick(now float64, busy bool) []int {
+	l.tickNu = now
 	if busy {
 		// kanaal bezet: zenden uitstellen en de wachttijd mee opschuiven
 		if l.txArmed && now >= l.txAt {
@@ -941,21 +985,25 @@ func (l *ChatLink) Tick(now float64, busy bool) []int {
 		l.txArmed = false
 		syms, desc := l.buildBurst()
 		if syms != nil {
+			var extra float64
+			syms, desc, extra = l.metIdentificatie(now, syms, desc)
 			// Bij een testuitzending komt er niets terug, dus wachten we
 			// nergens op: meteen de volgende burst klaarzetten. De pauze
 			// ertussen is dezelfde die we een tegenstation zouden gunnen,
 			// zodat het kanaal niet dichtgeplamuurd wordt.
 			if l.state == StUitzending {
 				l.waiting = false
-				l.arm(now + l.Cfg.TurnGap)
+				l.arm(now + l.Cfg.TurnGap + extra)
 				l.emit(ChatEvent{Kind: "tx", Text: desc})
 				return syms
 			}
 			// Op een kale bevestiging komt geen antwoord (zie OnBurst), dus
 			// daarna ook niet wachten: anders volgt na de wachttijd een
 			// herhaling en uiteindelijk "geen antwoord, verbinding gesloten".
-			l.waiting = l.state != StIdle && desc != "ACK"
-			l.deadline = now + l.Cfg.Timeout
+			l.waiting = l.state != StIdle && desc != "ACK" && desc != "ID + ACK"
+			// een identificatieburst maakt de uitzending langer: zoveel later
+			// komt ook het antwoord
+			l.deadline = now + l.Cfg.Timeout + extra
 			l.emit(ChatEvent{Kind: "tx", Text: desc})
 			return syms
 		}

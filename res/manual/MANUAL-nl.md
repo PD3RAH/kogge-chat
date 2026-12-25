@@ -170,7 +170,7 @@ De smalbandige digisegmenten waar 500 Hz is toegestaan, onder meer:
 | Band | Segment |
 |---|---|
 | 80 m | 3580–3590 kHz |
-| 30 m | 10140–10150 kHz |
+| 30 m | 10130–10150 kHz |
 | 20 m | 14070–14089 kHz |
 | 2 m | 144,150–144,400 MHz |
 | 70 cm | 432,000–432,100 MHz (niet 432,400–432,500: alleen bakens) |
@@ -179,6 +179,8 @@ De smalbandige digisegmenten waar 500 Hz is toegestaan, onder meer:
 Niet in de 200 Hz-segmenten: die zijn voor CW. De standaard-dialfrequenties zijn een vertrekpunt;
 pas ze aan onder *Instellingen → Banden*. Controleer altijd je nationale bandplan en je
 machtiging, en spreek een frequentie af met je tegenstation.
+
+**Identificatie.** KOGGE Chat zendt je volledige roepnaam mee bij CQ, bij het opbouwen van een verbinding, minstens elke 4,5 minuut tijdens een verbinding en na het verbreken (een korte identificatieburst; het tegenstation ziet je in *Gehoord*). Controleer de regels van je eigen machtiging.
 
 ## 11. Als het niet lukt
 

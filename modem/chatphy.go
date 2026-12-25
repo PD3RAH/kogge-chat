@@ -323,8 +323,53 @@ func (p ChatProfile) ChatBurstSeconds(n int) float64 {
 	return float64(BurstSymbols(n)) / p.Baud()
 }
 
-// ModulateChat maakt audio uit een symboolreeks (4-FSK, continue fase, zachte overgangen).
+// BurstScheiding staat in een symboolreeks tussen twee bursts die in één
+// uitzending achter elkaar gaan (bijvoorbeeld een identificatieburst en een
+// databurst). ModulateChat zet er een korte stilte voor in de plaats; elke
+// burst krijgt zijn eigen op- en afbouw.
+const BurstScheiding = -1
+
+// burstPauze: stilte tussen twee bursts in één uitzending (s). Korter dan de
+// beurtpauze van het tegenstation (0,7 s), zodat dat er niet tussendoor zendt.
+const burstPauze = 0.3
+
+// BurstDuur: duur van een symboolreeks in seconden, scheidingen meegeteld.
+func BurstDuur(p ChatProfile, syms []int) float64 {
+	n, k := 0, 0
+	for _, s := range syms {
+		if s == BurstScheiding {
+			k++
+		} else {
+			n++
+		}
+	}
+	return float64(n)/p.Baud() + float64(k)*burstPauze
+}
+
+// ModulateChat maakt audio uit een symboolreeks (4-FSK, continue fase, zachte
+// overgangen). Een BurstScheiding geeft een stilte tussen twee bursts.
 func ModulateChat(p ChatProfile, syms []int, f0 float64, fs int, amp float64) []float64 {
+	var uit []float64
+	begin := 0
+	for i := 0; i <= len(syms); i++ {
+		if i < len(syms) && syms[i] != BurstScheiding {
+			continue
+		}
+		if i > begin {
+			if len(uit) > 0 {
+				uit = append(uit, make([]float64, int(burstPauze*float64(fs)))...)
+			}
+			uit = append(uit, modulateEen(p, syms[begin:i], f0, fs, amp)...)
+		}
+		begin = i + 1
+	}
+	if uit == nil {
+		return []float64{}
+	}
+	return uit
+}
+
+func modulateEen(p ChatProfile, syms []int, f0 float64, fs int, amp float64) []float64 {
 	baud := p.Baud()
 	nsps := int(math.Round(float64(fs) / baud))
 	n := len(syms) * nsps

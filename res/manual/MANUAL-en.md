@@ -167,7 +167,7 @@ The narrowband digital segments where 500 Hz is allowed, among others:
 | Band | Segment |
 |---|---|
 | 80 m | 3580–3590 kHz |
-| 30 m | 10140–10150 kHz |
+| 30 m | 10130–10150 kHz |
 | 20 m | 14070–14089 kHz |
 | 2 m | 144.150–144.400 MHz |
 | 70 cm | 432.000–432.100 MHz (not 432.400–432.500: beacons only) |
@@ -176,6 +176,8 @@ The narrowband digital segments where 500 Hz is allowed, among others:
 Not in the 200 Hz segments, which are for CW. The default dial frequencies are a starting point;
 change them under *Settings → Bands*. Always check your national band plan and licence, and agree
 a frequency with the other station.
+
+**Identification.** KOGGE Chat sends your full callsign with every CQ, when a connection is set up, at least every 4.5 minutes during a connection, and after disconnecting (a short identification burst; the other station sees you under *Heard*). Check the rules of your own licence.
 
 ## 11. When it does not work
 

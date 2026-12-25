@@ -22,6 +22,10 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   - FT-817/857/897: data mode is DIG (SSB), no longer PKT (FM). Set "DIG MODE" to USER-U.
   - IC-9700: the power slider shows the right maximum per band (100 / 75 / 10 W).
   - Automatic ALC setting measures at the frequency KOGGE Chat actually transmits on.
+  - Identification: your full callsign now also goes out at least every 4.5 minutes during a
+    connection and after disconnecting, as a short identification burst in the same
+    transmission (PTT stays on, 0.3 s pause). The other station only lists it under Heard.
+  - Manual: 30 m digimode segment is 10130–10150 kHz (IARU Region 1 since 2016).
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)

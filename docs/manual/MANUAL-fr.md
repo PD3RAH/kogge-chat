@@ -170,7 +170,7 @@ Les segments numériques à bande étroite où 500 Hz sont autorisés, entre aut
 | Bande | Segment |
 |---|---|
 | 80 m | 3580–3590 kHz |
-| 30 m | 10140–10150 kHz |
+| 30 m | 10130–10150 kHz |
 | 20 m | 14070–14089 kHz |
 | 2 m | 144,150–144,400 MHz |
 | 70 cm | 432,000–432,100 MHz (pas 432,400–432,500 : balises uniquement) |
@@ -179,6 +179,8 @@ Les segments numériques à bande étroite où 500 Hz sont autorisés, entre aut
 Pas dans les segments de 200 Hz, réservés à la CW. Les fréquences par défaut sont un point de
 départ ; modifiez-les sous *Settings → Bands*. Vérifiez toujours votre plan de bandes national et
 votre licence, et convenez d'une fréquence avec votre correspondant.
+
+**Identification.** KOGGE Chat transmet votre indicatif complet à chaque CQ, à l'établissement d'une liaison, au moins toutes les 4,5 minutes pendant une liaison et après la déconnexion (une courte salve d'identification ; la station correspondante vous voit dans *Heard*). Vérifiez les règles de votre propre licence.
 
 ## 11. En cas de problème
 

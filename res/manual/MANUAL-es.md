@@ -168,7 +168,7 @@ Los segmentos digitales de banda estrecha donde se permiten 500 Hz, entre otros:
 | Banda | Segmento |
 |---|---|
 | 80 m | 3580–3590 kHz |
-| 30 m | 10140–10150 kHz |
+| 30 m | 10130–10150 kHz |
 | 20 m | 14070–14089 kHz |
 | 2 m | 144,150–144,400 MHz |
 | 70 cm | 432,000–432,100 MHz (no 432,400–432,500: solo balizas) |
@@ -177,6 +177,8 @@ Los segmentos digitales de banda estrecha donde se permiten 500 Hz, entre otros:
 No en los segmentos de 200 Hz, que son para CW. Las frecuencias predeterminadas son un punto de
 partida; cámbielas en *Settings → Bands*. Compruebe siempre su plan de bandas nacional y su
 licencia, y acuerde una frecuencia con el corresponsal.
+
+**Identificación.** KOGGE Chat transmite tu indicativo completo con cada CQ, al establecer una conexión, al menos cada 4,5 minutos durante una conexión y después de desconectar (una breve ráfaga de identificación; la otra estación te ve en *Heard*). Comprueba las normas de tu propia licencia.
 
 ## 11. Si algo falla
 

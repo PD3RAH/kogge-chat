@@ -173,7 +173,7 @@ Die schmalbandigen Digitalsegmente, in denen 500 Hz erlaubt sind, unter anderem:
 | Band | Segment |
 |---|---|
 | 80 m | 3580–3590 kHz |
-| 30 m | 10140–10150 kHz |
+| 30 m | 10130–10150 kHz |
 | 20 m | 14070–14089 kHz |
 | 2 m | 144,150–144,400 MHz |
 | 70 cm | 432,000–432,100 MHz (nicht 432,400–432,500: nur Baken) |
@@ -182,6 +182,8 @@ Die schmalbandigen Digitalsegmente, in denen 500 Hz erlaubt sind, unter anderem:
 Nicht in den 200-Hz-Segmenten: Die sind für CW. Die voreingestellten Frequenzen sind ein
 Ausgangspunkt; ändere sie unter *Einstellungen → Bänder*. Prüfe immer deinen nationalen Bandplan
 und deine Zulassung, und verabrede eine Frequenz mit der Gegenstation.
+
+**Identifizierung.** KOGGE Chat sendet dein vollständiges Rufzeichen bei jedem CQ, beim Verbindungsaufbau, mindestens alle 4,5 Minuten während einer Verbindung und nach dem Trennen (ein kurzer Identifizierungsburst; die Gegenstation sieht dich unter *Gehört*). Prüfe die Regeln deiner eigenen Lizenz.
 
 ## 11. Wenn es nicht klappt
 
