@@ -56,7 +56,11 @@ type LoggedQSO struct {
 }
 
 type Engine struct {
-	afsluitenEens sync.Once       // Afsluiten maar één keer
+	afsluitenEens sync.Once // Afsluiten maar één keer
+	// sluitAf: het programma gaat dicht; de PTT mag nooit meer aan. Gezet
+	// vóór de eerste Halt en gelezen onder pttMu: een PTT-aan die de vlag nog
+	// net niet zag, wordt door die Halt weer losgelaten.
+	sluitAf       atomic.Bool
 	volgKandidaat string          // band waar de set op lijkt te staan, nog niet bevestigd
 	volgTel       int             // hoe vaak achter elkaar de set daar stond
 	bandNiet      map[string]bool // banden waarop de set de frequentie weigerde
@@ -646,12 +650,15 @@ func (e *Engine) pttUit() error {
 // en staat het in het logboek.
 func (e *Engine) Afsluiten() {
 	e.afsluitenEens.Do(func() {
+		// vanaf hier gaat de PTT niet meer aan, ook niet voor een aanvraag
+		// die al op pttMu staat te wachten (review 25-12-2026, ronde 5)
+		e.sluitAf.Store(true)
 		// eerst de PTT los: het stoppen van de afstandsserver wacht tot 2 s op
 		// open verbindingen (review 25-12-2026, ronde 5)
 		e.Halt()
 		if e.afstand != nil {
-			e.afstand.Stop()
-			// en nog eens: tot hier kon er nog een opdracht binnenkomen
+			e.afstand.Sluit()
+			// en nog eens: ruimt een opdracht op die intussen binnenkwam
 			e.Halt()
 		}
 		var err error
@@ -706,6 +713,9 @@ func (e *Engine) zetPTTAan(stop <-chan struct{}) (bool, error) {
 	case <-stop:
 		return false, nil
 	default:
+	}
+	if e.sluitAf.Load() {
+		return false, nil
 	}
 	// Zendrecht op afstand, onder pttMu: het intrekken van zendrecht neemt
 	// pttMu ook, dus tussen deze controle en PTT-aan kan het niet vervallen

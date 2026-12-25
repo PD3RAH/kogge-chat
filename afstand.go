@@ -111,6 +111,8 @@ type Afstand struct {
 	// startMu: de server herstart maar één keer tegelijk. Nooit nemen met
 	// opdrachtMu, e.pttMu of a.mu vast: een herstart kan 2 s duren.
 	startMu sync.Mutex
+	// gesloten: het programma gaat dicht, geen nieuwe server meer (onder mu)
+	gesloten bool
 	// opdrachtMu: een zendopdracht van afstand en het intrekken van zendrecht
 	// (afmelden, opruimen, nieuw wachtwoord, bewaking) lopen nooit door
 	// elkaar heen. Volgorde van sloten: opdrachtMu → e.pttMu → e.mu/a.mu
@@ -1192,7 +1194,10 @@ func (a *Afstand) Start() {
 	aan, poort, heeftWW := a.b.Aan, a.b.Poort, a.b.Hash != ""
 	a.mu.Unlock()
 	a.Stop()
-	if !aan {
+	a.mu.Lock()
+	dicht := a.gesloten
+	a.mu.Unlock()
+	if !aan || dicht {
 		return
 	}
 	if !heeftWW {
@@ -1219,6 +1224,11 @@ func (a *Afstand) Start() {
 		ErrorLog:          log.New(stilLog{}, "", 0),
 	}
 	a.mu.Lock()
+	if a.gesloten { // intussen begonnen met afsluiten
+		a.mu.Unlock()
+		_ = ln.Close()
+		return
+	}
 	a.srv, a.fout = srv, ""
 	a.mu.Unlock()
 	log.Printf("bediening op afstand aan op poort %d (%s)", poort, strings.Join(eigenAdressen(), ", "))
@@ -1240,6 +1250,16 @@ func (a *Afstand) zetFout(s string) {
 	a.mu.Lock()
 	a.fout = s
 	a.mu.Unlock()
+}
+
+// Sluit stopt de ingang voorgoed: ook een Start die al onderweg is, opent
+// daarna geen nieuwe server meer. Neemt bewust geen startMu: die kan 2 s vast
+// zijn, en Start roept zelf Stop aan (review 25-12-2026, ronde 5).
+func (a *Afstand) Sluit() {
+	a.mu.Lock()
+	a.gesloten = true
+	a.mu.Unlock()
+	a.Stop()
 }
 
 func (a *Afstand) Stop() {

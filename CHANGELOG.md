@@ -45,6 +45,9 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   delays Stop. The remote server is now restarted after the transmit locks are released; before,
   Stop could wait up to 2 seconds for open remote connections. For the same reason, closing the
   program while transmitting now releases PTT first and only then stops the remote server.
+  Once closing has started, PTT can no longer be keyed (a request arriving at the last moment
+  could key the radio just before the CAT port closed), and a restart of the remote server that
+  was already under way no longer opens a new one.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)
