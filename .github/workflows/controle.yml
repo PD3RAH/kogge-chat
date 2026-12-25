@@ -1,0 +1,77 @@
+name: controle
+
+# Bij elke push (elke branch) en pull request: vet, tests, racetest,
+# taalcontrole, staticcheck, govulncheck en een korte fuzzronde.
+# Op Windows ook, want daar draait KOGGE Chat echt (WinMM, COM-poorten).
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: go vet (Windows-code)
+        run: GOOS=windows go vet .
+      - name: Tests
+        run: go test -count=1 ./...
+      - name: Racetest
+        run: go test -race -count=1 .
+      - name: Taalcontrole
+        run: python3 tools/taalcheck.py ui en de
+      - name: Fuzz (kort)
+        run: |
+          go test -run '^$' -fuzz '^FuzzUnpackMessage$' -fuzztime 30s ./modem
+          go test -run '^$' -fuzz '^FuzzParseHdr$' -fuzztime 30s ./modem
+          go test -run '^$' -fuzz '^FuzzDecompressText$' -fuzztime 30s ./modem
+      - name: Fuzz-vondst bewaren
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-vondsten
+          path: modem/testdata/fuzz
+
+  analyse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@latest
+          staticcheck ./...
+          GOOS=windows staticcheck .
+      - name: govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          govulncheck ./...
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: go vet
+        run: go vet ./...
+      - name: Tests
+        run: go test -count=1 ./...
+      - name: Racetest
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+        run: go test -race -count=1 .
