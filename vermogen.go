@@ -51,8 +51,8 @@ func (r *icomRig) ZetRFVermogen(pct float64) error {
 		v = 255
 	}
 	// twee BCD-bytes: 0255 -> 02 55
-	_, err := r.do(0x14, 0x0A, byte(v/1000%10<<4|v/100%10), byte(v/10%10<<4|v%10))
-	return err
+	// een opdracht: alleen OK (FB) telt; het antwoord herhaalt de waarde niet
+	return r.zet(0x14, 0x0A, byte(v/1000%10<<4|v/100%10), byte(v/10%10<<4|v%10))
 }
 
 // --- Kenwood / Elecraft / Flex en Yaesu: PCnnn; in watt ---------------------

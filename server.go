@@ -644,7 +644,11 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 		}
 		res := handleCmd(e, req.Cmd, req.F, req.On, req.N, req.Hz, req.Text, req.Ev)
 		// meldingen in de taal van het scherm
-		writeJSON(w, map[string]any{"ok": res == "", "msg": vertaalMelding(huidigeTaal(), res)})
+		msg := vertaalMelding(huidigeTaal(), res)
+		if msg == res && res != "" {
+			msg = vertaalFout(huidigeTaal(), res, 0)
+		}
+		writeJSON(w, map[string]any{"ok": res == "", "msg": msg})
 		hub.Broadcast("state", e.State())
 	})
 	// bediening op afstand: een tweede, beveiligde ingang op hetzelfde scherm
@@ -692,7 +696,9 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 	case "rfPwr":
 		// het vermogen van de set, in procenten van het maximum
 		if err := e.rig.ZetVermogen(clampF(f, 0, 100)); err != nil {
-			return kortFout(err.Error())
+			// niet kortFout: die is voor websites en knipt de tekst zo af dat
+			// hij niet meer vertaald wordt
+			return "Vermogen instellen mislukt: " + err.Error()
 		}
 	case "txLevel":
 		e.mu.Lock()

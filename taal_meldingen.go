@@ -180,6 +180,7 @@ func vertaalMelding(taal, nl string) string {
 // vertaald. De sjablonen hieronder zijn de Nederlandse fmt.Errorf-teksten,
 // met %v, %w, %q en %d allemaal als %s geschreven.
 var foutSjablonen = [][3]string{
+	{"Vermogen instellen mislukt: %s", "Setting the power failed: %s", "Leistung einstellen fehlgeschlagen: %s"},
 	{"audio-uitgang reageert niet meer; de uitzending is afgebroken", "the audio output no longer responds; the transmission was aborted", "der Audioausgang reagiert nicht mehr; die Aussendung wurde abgebrochen"},
 	{"de set meldt na loslaten nog steeds zenden", "the radio still reports transmitting after release", "das Gerät meldet nach dem Freigeben weiterhin Senden"},
 	{"interne fout bij PTT: %s", "internal error in PTT: %s", "interner Fehler bei der PTT: %s"},
