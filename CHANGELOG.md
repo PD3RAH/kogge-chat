@@ -43,7 +43,8 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   lock too. A remote command and the withdrawal of transmit rights never run at the same time.
 - Fifth review round (25 Dec 2026): changing the remote password while transmitting no longer
   delays Stop. The remote server is now restarted after the transmit locks are released; before,
-  Stop could wait up to 2 seconds for open remote connections.
+  Stop could wait up to 2 seconds for open remote connections. For the same reason, closing the
+  program while transmitting now releases PTT first and only then stops the remote server.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)

@@ -646,10 +646,14 @@ func (e *Engine) pttUit() error {
 // en staat het in het logboek.
 func (e *Engine) Afsluiten() {
 	e.afsluitenEens.Do(func() {
+		// eerst de PTT los: het stoppen van de afstandsserver wacht tot 2 s op
+		// open verbindingen (review 25-12-2026, ronde 5)
+		e.Halt()
 		if e.afstand != nil {
 			e.afstand.Stop()
+			// en nog eens: tot hier kon er nog een opdracht binnenkomen
+			e.Halt()
 		}
-		e.Halt()
 		var err error
 		for poging := 0; poging < 3; poging++ {
 			e.pttMu.Lock()
