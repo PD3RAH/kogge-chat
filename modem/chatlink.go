@@ -583,7 +583,6 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 				l.roundID = (l.roundID + 1) & 3
 				l.round, l.uitPas, l.uitBlok = nil, 1, 0
 				l.buildRound()
-				r = l.round
 			default:
 				l.state = StIdle
 				l.outData, l.outSent, l.round = nil, 0, nil

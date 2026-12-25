@@ -40,7 +40,8 @@ func TestNthKleinsteGelijkAanSort(t *testing.T) {
 }
 
 func TestFFTPlanGedeeld(t *testing.T) {
-	if FFTPlan(512) != FFTPlan(512) {
+	a, b := FFTPlan(512), FFTPlan(512)
+	if a != b {
 		t.Fatal("FFTPlan geeft elke keer een nieuw plan")
 	}
 }

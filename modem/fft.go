@@ -101,7 +101,7 @@ func (f *FFT) rec(out, in []complex128, off, n, stride, fi int) {
 	default:
 		r := f.roots[p]
 		var tbuf [8]complex128
-		ts := tbuf[:0]
+		var ts []complex128
 		if p > 8 {
 			ts = make([]complex128, p)
 		} else {

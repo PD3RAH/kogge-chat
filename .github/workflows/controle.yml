@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
       - name: go vet
         run: go vet ./...
       - name: go vet (Windows-code)
@@ -49,10 +50,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: stable
+          cache: false
       - name: staticcheck
         run: |
           go install honnef.co/go/tools/cmd/staticcheck@latest
-          staticcheck ./...
+          # internal/acme is een kopie van x/crypto: niet ons onderhoud
+          PKGS=$(go list ./... | grep -v /internal/acme)
+          staticcheck $PKGS
           GOOS=windows staticcheck .
       - name: govulncheck
         run: |
@@ -66,6 +70,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
       - name: go vet
         run: go vet ./...
       - name: Tests
