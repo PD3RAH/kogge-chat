@@ -180,3 +180,21 @@ func TestAudioFoutNietDubbel(t *testing.T) {
 func devIDTest() (int, error) {
 	return 0, errors.New(`audio-uitgang "Luidsprekers (USB Audio CODEC )" niet gevonden`)
 }
+
+// Vermogen instellen op een Icom: de set antwoordt met OK (FB), niet met de
+// waarde. Na de strengere CI-V-controle van 24-12 gaf dit "geen antwoord".
+func TestIcomVermogenZettenAanvaardtOK(t *testing.T) {
+	p := &nepPoort{antwoord: func(cmd []byte) []byte {
+		if len(cmd) == 9 && cmd[4] == 0x14 && cmd[5] == 0x0A { // zetten
+			return auditFrame(0xFB)
+		}
+		if len(cmd) == 7 && cmd[4] == 0x14 { // vragen
+			return auditFrame(0x14, 0x0A, 0x01, 0x28)
+		}
+		return auditFrame(0xFB)
+	}}
+	rc := &RigCtl{rig: &icomRig{p: p, addr: civIC7300}}
+	if err := rc.ZetVermogen(50); err != nil {
+		t.Fatalf("vermogen zetten mislukt: %v", err)
+	}
+}
