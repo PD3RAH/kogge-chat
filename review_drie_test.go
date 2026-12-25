@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -162,4 +164,19 @@ func TestLogboekProbeertOpnieuw(t *testing.T) {
 		!bytes.Contains(b, []byte("PE1DEMO")) || !bytes.Contains(b, []byte("PD0DEMO")) {
 		t.Fatalf("gelogd=%d, logboek:\n%s", gelogd, b)
 	}
+}
+
+// "audio-uitgang" staat niet twee keer in de melding.
+func TestAudioFoutNietDubbel(t *testing.T) {
+	_, err := devIDTest()
+	if got := audioFout(err).Error(); strings.Count(strings.ToLower(got), "audio-uitgang") != 1 {
+		t.Fatalf("dubbel voorvoegsel: %q", got)
+	}
+	if got := audioFout(errors.New("geen geheugen")).Error(); got != "audio-uitgang: geen geheugen" {
+		t.Fatalf("voorvoegsel ontbreekt: %q", got)
+	}
+}
+
+func devIDTest() (int, error) {
+	return 0, errors.New(`audio-uitgang "Luidsprekers (USB Audio CODEC )" niet gevonden`)
 }

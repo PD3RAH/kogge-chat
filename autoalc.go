@@ -311,7 +311,7 @@ func (e *Engine) StelALCIn() {
 		if op, ok := aout.(uitgangOpener); ok {
 			sp, err := op.Open(dev, maak(niveau))
 			if err != nil {
-				e.setNotice("Audio-uitgang: " + err.Error())
+				e.setNotice(audioFout(err).Error())
 				return
 			}
 			eerste = sp
@@ -321,7 +321,7 @@ func (e *Engine) StelALCIn() {
 				}
 			}()
 		} else if err := controleerUitgang(aout, dev); err != nil {
-			e.setNotice("Audio-uitgang: " + err.Error())
+			e.setNotice(audioFout(err).Error())
 			return
 		}
 		aan, pttErr := e.zetPTTAan(stop)
@@ -349,7 +349,7 @@ func (e *Engine) StelALCIn() {
 				err = aout.Play(dev, maak(niveau), stop)
 			}
 			if err != nil {
-				e.setNotice("Audio-uitgang: " + err.Error())
+				e.setNotice(audioFout(err).Error())
 				return
 			}
 			piek, vermogen, metingen := e.rig.ALCPiek()

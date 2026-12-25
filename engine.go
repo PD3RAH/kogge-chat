@@ -748,13 +748,13 @@ func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan 
 	if op, ok := aout.(uitgangOpener); ok {
 		sp, oErr := op.Open(dev, x)
 		if oErr != nil {
-			return false, fmt.Errorf("audio-uitgang: %w", oErr)
+			return false, audioFout(oErr)
 		}
 		// draait vóór het loslaten van de PTT (omgekeerde volgorde)
 		defer sp.Sluit()
 		speel = func() error { return sp.Speel(stop) }
 	} else if cErr := controleerUitgang(aout, dev); cErr != nil {
-		return false, fmt.Errorf("audio-uitgang: %w", cErr)
+		return false, audioFout(cErr)
 	}
 	if gestopt() {
 		return false, context.Canceled
@@ -771,7 +771,7 @@ func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan 
 		return false, context.Canceled
 	}
 	if sErr := speel(); sErr != nil {
-		return false, fmt.Errorf("audio-uitgang: %w", sErr)
+		return false, audioFout(sErr)
 	}
 	// de audio-uitgangen geven nil terug als er gestopt is
 	if gestopt() {
@@ -1297,4 +1297,13 @@ func (e *Engine) herstelTxNiveau() {
 		return
 	}
 	e.mu.Unlock()
+}
+
+// audioFout zet "audio-uitgang:" voor een fout, behalve als de fout zelf al
+// met "audio-uitgang" begint (anders stond het er twee keer).
+func audioFout(err error) error {
+	if strings.HasPrefix(strings.ToLower(err.Error()), "audio-uitgang") {
+		return err
+	}
+	return fmt.Errorf("audio-uitgang: %w", err)
 }
