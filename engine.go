@@ -113,6 +113,9 @@ type Engine struct {
 	tuning       bool
 	afstand      *Afstand // bediening op afstand (3.6)
 	txStop       chan struct{}
+	// haltGen telt elke Halt (onder mu). Een burst die vóór een Halt is
+	// vrijgegeven, mag daarna niet alsnog uitgaan (review 25-12-2026).
+	haltGen uint64
 	// begin en lengte van de lopende uitzending, voor de voortgangsbalk
 	txBegin time.Time
 	txDuur  time.Duration
@@ -348,6 +351,15 @@ func (e *Engine) onAudio(x []float64, rate int) {
 		e.audioErr = fmt.Sprintf("samplefrequentie %d Hz wordt niet ondersteund; stel de geluidskaart in op 48 kHz", rate)
 		return
 	}
+	// Oversturing op de ruwe monsters beoordelen, vóór filter en
+	// decimatie: na het filter kan een afgekapte top onder de grens zakken
+	// (review 25-12-2026: 0,9 na decimatie bij een geclipte sinus).
+	ruwPiek := 0.0
+	for _, v := range x {
+		if a := math.Abs(v); a > ruwPiek {
+			ruwPiek = a
+		}
+	}
 	if rate != modem.FS {
 		if e.decim == nil || e.decimRate != rate {
 			d := rate / modem.FS
@@ -358,14 +370,11 @@ func (e *Engine) onAudio(x []float64, rate int) {
 		}
 		x = e.decim.Process(x)
 	}
-	ss, piek := 0.0, 0.0
+	ss, piek := 0.0, ruwPiek
 	for _, v := range x {
 		e.ring[e.total%ringLen] = v
 		e.total++
 		ss += v * v
-		if a := math.Abs(v); a > piek {
-			piek = a
-		}
 	}
 	// Een overstuurde ingang (USB-niveau van de set te hoog) geeft vervorming
 	// en spookbeelden in waterval en decoder, zonder dat je het merkt. Eén
@@ -668,6 +677,7 @@ func (e *Engine) Halt() {
 	}
 	e.mu.Lock()
 	e.tuning = false
+	e.haltGen++
 	if e.txStop != nil {
 		close(e.txStop)
 		e.txStop = nil
@@ -770,6 +780,14 @@ func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan 
 	}
 	if pttErr != nil {
 		return false, fmt.Errorf("PTT aan niet gelukt: %w", pttErr)
+	}
+	// Voorlooptijd: de set (en een eventuele eindtrap) krijgt even om echt
+	// op zenden te staan voordat de eerste toon komt. Een CAT-bevestiging
+	// zegt alleen dat de opdracht aankwam (review 25-12-2026).
+	select {
+	case <-stop:
+		return false, context.Canceled
+	case <-time.After(pttVoorloop):
 	}
 	if gestopt() {
 		return false, context.Canceled
@@ -1245,7 +1263,7 @@ func (e *Engine) rfStand() map[string]any {
 		return map[string]any{"kan": false}
 	}
 	pct, ok := e.rig.Vermogen()
-	return map[string]any{"kan": e.rig.KanVermogen() && ok, "pct": pct, "max": e.cfg.maxWatt()}
+	return map[string]any{"kan": e.rig.KanVermogen() && ok, "pct": pct, "max": e.cfg.maxWattOp(e.cfg.dialHz())}
 }
 
 // laatPoortLos geeft de CAT-poort vrij voor een ander programma. Eerst gaat
@@ -1302,6 +1320,9 @@ func (e *Engine) herstelTxNiveau() {
 	}
 	e.mu.Unlock()
 }
+
+// pttVoorloop: zo lang na PTT-aan begint de audio.
+const pttVoorloop = 60 * time.Millisecond
 
 // audioFout zet "audio-uitgang:" voor een fout, behalve als de fout zelf al
 // met "audio-uitgang" begint (anders stond het er twee keer).

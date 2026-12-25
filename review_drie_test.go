@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"kogge/modem"
 )
 
 // Regressietests bij de drie reviews van 24-12-2026 (Claude, ChatGPT,
@@ -196,5 +198,69 @@ func TestIcomVermogenZettenAanvaardtOK(t *testing.T) {
 	rc := &RigCtl{rig: &icomRig{p: p, addr: civIC7300}}
 	if err := rc.ZetVermogen(50); err != nil {
 		t.Fatalf("vermogen zetten mislukt: %v", err)
+	}
+}
+
+// Review 25-12: een burst die vrijgegeven werd vóór een Halt (Stop of
+// ingetrokken zendrecht) gaat daarna niet alsnog uit.
+func TestBurstNaHaltNietUitgezonden(t *testing.T) {
+	n := &nepCATSet{}
+	e := engineMetNepSet(t, n)
+	e.aout = &nepUit{}
+	c := NewChatEngine(e)
+	c.prof = modem.ChatWide
+	e.chat = c
+	e.mu.Lock()
+	gen := e.haltGen
+	e.mu.Unlock()
+	e.Halt() // tussen vrijgeven en uitzenden
+	c.transmitGen(make([]int, 120), 1000, gen)
+	time.Sleep(200 * time.Millisecond)
+	if telLog(n, "ptt-aan") != 0 {
+		t.Fatal("een burst van vóór de Halt ging alsnog de lucht in")
+	}
+}
+
+// Review 25-12: oversturing wordt op de ruwe 48-kHz-monsters gezien, ook als
+// de top na decimatie onder 0,99 zakt.
+func TestOversturingOpRuweMonsters(t *testing.T) {
+	cfg := *defaultConfig()
+	e := NewEngine(&cfg, NewHub())
+	x := make([]float64, 4800)
+	for i := range x {
+		v := 1.4 * math.Sin(2*math.Pi*2000*float64(i)/48000)
+		x[i] = math.Max(-1, math.Min(1, v))
+	}
+	e.onAudio(x, 48000)
+	if e.overstuurdGemeld.IsZero() {
+		t.Fatal("geclipte ingang niet als overstuurd gezien")
+	}
+}
+
+// Review 25-12: FT-817/857/897 data = DIG (0x0A), niet PKT (FM).
+func TestYaesuBinDataIsDIG(t *testing.T) {
+	var gestuurd []byte
+	p := &nepPoort{antwoord: func(cmd []byte) []byte {
+		gestuurd = append([]byte(nil), cmd...)
+		return []byte{0x00}
+	}}
+	r := &yaesuBinRig{p: p}
+	r.SetMode(true)
+	if len(gestuurd) != 5 || gestuurd[0] != 0x0A || gestuurd[4] != 0x07 {
+		t.Fatalf("data-mode stuurde % X, verwacht 0A 00 00 00 07", gestuurd)
+	}
+}
+
+// Review 25-12: IC-9700 maximum per band.
+func TestIC9700MaxWattPerBand(t *testing.T) {
+	c := Config{RigModel: "IC-9700"}
+	for hz, w := range map[int64]int{144_174_000: 100, 432_174_000: 75, 1_296_174_000: 10} {
+		if got := c.maxWattOp(hz); got != w {
+			t.Errorf("%d Hz: %d W, verwacht %d W", hz, got, w)
+		}
+	}
+	c.MaxW = 50
+	if c.maxWattOp(1_296_174_000) != 50 {
+		t.Error("zelf ingevuld maximum gaat niet voor")
 	}
 }

@@ -394,7 +394,9 @@ func (s *winSpeler) stopNu(fout error) error {
 	for !hdrKlaar(s.hdr) {
 		if time.Now().After(tot) {
 			s.vrijgeven = false
-			return errors.New("audio-uitgang reageert niet meer na stoppen")
+			// dezelfde herkenbare fout: ook dan sluit de chatlaag de
+			// verbinding in plaats van te blijven herhalen (review 25-12)
+			return errAudioVast
 		}
 		time.Sleep(2 * time.Millisecond)
 	}

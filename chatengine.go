@@ -319,15 +319,24 @@ func (c *ChatEngine) Poll() {
 	c.mu.Lock()
 	pending := c.link.Pending(now)
 	c.mu.Unlock()
-	// Beleefd zijn mag, maar niet eindeloos: op een volle band kan er altijd
-	// iets in je venster staan. Staat er een uitzending klaar en is het kanaal
-	// al maxBusyWait seconden bezet, dan gaat hij er toch uit.
+	// Staat er een uitzending klaar en is het kanaal al maxBusyWait seconden
+	// bezet, dan gaat hij er níet alsnog uit (eerder wel): lang bezet is geen
+	// bewijs dat zenden kan. De wachtende uitzending wordt geschrapt, een
+	// verbinding wordt hier gesloten, met een melding (review 25-12-2026).
 	if busy && pending {
 		if c.busySince.IsZero() {
 			c.busySince = time.Now()
 		}
 		if time.Since(c.busySince) > maxBusyWait {
-			busy = false
+			c.busySince = time.Time{}
+			c.mu.Lock()
+			if c.link != nil {
+				c.link.AnnuleerWachtend()
+				c.link.Afbreken("kanaal te lang bezet, niet uitgezonden")
+			}
+			c.mu.Unlock()
+			go c.eng.setNotice("Het kanaal was langer dan 2,5 minuut bezet; de wachtende uitzending is niet verstuurd.")
+			pending = false
 		}
 	} else if !busy {
 		c.busySince = time.Time{}
@@ -350,8 +359,11 @@ func (c *ChatEngine) Poll() {
 	c.search(prof)
 	c.processPending(prof)
 
+	c.eng.mu.Lock()
+	gen := c.eng.haltGen
+	c.eng.mu.Unlock()
 	if syms, f0 := c.volgendeBurst(now, busy); syms != nil {
-		c.transmit(syms, f0)
+		c.transmitGen(syms, f0, gen)
 	}
 }
 
@@ -606,6 +618,17 @@ func (c *ChatEngine) processPending(prof modem.ChatProfile) {
 
 // transmit speelt een burst af.
 func (c *ChatEngine) transmit(syms []int, f0 float64) {
+	c.eng.mu.Lock()
+	gen := c.eng.haltGen
+	c.eng.mu.Unlock()
+	c.transmitGen(syms, f0, gen)
+}
+
+// transmitGen: gen is de stand van haltGen vóórdat de burst werd vrijgegeven.
+// Is er sindsdien een Halt geweest (Stop, zendrecht ingetrokken), dan gaat
+// hij niet meer uit. De controle en het aanmaken van het stopkanaal gebeuren
+// samen onder e.mu: een Halt daarna sluit dat kanaal (review 25-12-2026).
+func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64) {
 	c.mu.Lock()
 	prof := c.prof
 	c.mu.Unlock()
@@ -617,6 +640,11 @@ func (c *ChatEngine) transmit(syms []int, f0 float64) {
 	if e.transmitting || e.tuning || e.zendLoopt {
 		e.mu.Unlock()
 		log.Printf("chatburst overgeslagen: er loopt al een uitzending")
+		return
+	}
+	if e.haltGen != gen {
+		e.mu.Unlock()
+		log.Printf("chatburst overgeslagen: na het vrijgeven gestopt")
 		return
 	}
 	dev, lvl := e.cfg.AudioOut, e.cfg.TxLevel

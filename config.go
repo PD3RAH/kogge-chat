@@ -529,6 +529,22 @@ func (c Config) maxWatt() int {
 	return maxWattVan(c.RigModel)
 }
 
+// maxWattOp: het maximale vermogen op deze frequentie. De IC-9700 haalt niet
+// op elke band hetzelfde: 100 W op 2 m, 75 W op 70 cm, 10 W op 23 cm
+// (review 25-12-2026). Een zelf ingevuld maximum gaat altijd voor.
+func (c Config) maxWattOp(hz int64) int {
+	if c.MaxW > 0 || c.RigModel != "IC-9700" {
+		return c.maxWatt()
+	}
+	switch {
+	case hz >= 1_000_000_000:
+		return 10
+	case hz >= 400_000_000:
+		return 75
+	}
+	return 100
+}
+
 // standaardTuneSec: zo lang zendt Tune als er niets is ingesteld.
 const standaardTuneSec = 15
 

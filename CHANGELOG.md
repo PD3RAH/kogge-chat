@@ -11,6 +11,17 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
 - Phone and tablet layouts (F-key names and the transmitter meters readable on a phone); addresses listed with the most likely one first.
 - After two external reviews (24-12): transmit rights belong to the device that gave the command and last only while that device sends a heartbeat (a second screen that only watches no longer keeps a transmission alive; a command in the shack takes over); before every burst the scheduler checks those rights, so a queued CQ cannot go out later; mailbox messages and skeds can no longer be set up remotely; logging out or a new password also closes open event streams; sessions expire after a month unused or half a year at most; from outside the own network login requires two-step login; host-name allowlist against DNS rebinding; at most one login check per address and four in total at a time; security changes are rolled back when saving fails; the theme on a remote device stays in that browser.
 - Manual: new chapter 14, Remote operation (home network, Tailscale, router with DDNS, Cloudflare Tunnel).
+- Second review round (25 Dec 2026):
+  - A burst released just before Stop or before remote transmit rights were withdrawn can no
+    longer go out afterwards.
+  - A channel that stays busy for more than 2.5 minutes no longer makes KOGGE Chat transmit
+    anyway: the waiting transmission is dropped (and a contact closed) with a notice.
+  - A short lead time (60 ms) between PTT and the first tone.
+  - Input overload is detected on the raw 48 kHz samples, before filtering.
+  - A sound card that hangs even after a reset still closes the contact instead of retrying.
+  - FT-817/857/897: data mode is DIG (SSB), no longer PKT (FM). Set "DIG MODE" to USER-U.
+  - IC-9700: the power slider shows the right maximum per band (100 / 75 / 10 W).
+  - Automatic ALC setting measures at the frequency KOGGE Chat actually transmits on.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)

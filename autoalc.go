@@ -260,7 +260,14 @@ func (e *Engine) StelALCIn() {
 	e.tuning, e.zendLoopt = true, true
 	stop := make(chan struct{})
 	e.txStop = stop
-	aout, dev, f := e.aout, e.cfg.AudioOut, e.cfg.TxFreq+60
+	// meten op de plek waar KOGGE Chat werkelijk zendt (CQ-frequentie plus
+	// ongeveer een halve signaalbreedte), niet op een vaste 1560 Hz: de
+	// zendketen is niet op elke toonhoogte even vlak (review 25-12-2026)
+	f := e.cfg.ChatFreq + 200
+	if f < 300 || f > 2700 {
+		f = e.cfg.TxFreq + 60
+	}
+	aout, dev := e.aout, e.cfg.AudioOut
 	niveau := e.cfg.TxLevel
 	e.mu.Unlock()
 

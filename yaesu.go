@@ -208,11 +208,14 @@ func (r *yaesuBinRig) GetFreq() (int64, error) {
 	return v * 10, nil
 }
 
-// SetMode: 0x0C is PKT (data), 0x01 is USB.
+// SetMode: 0x01 is USB, 0x0A is DIG. Niet 0x0C: dat is PKT, de FM-packetmode;
+// daarin gaat de audio als FM de lucht in in plaats van als SSB (review
+// 25-12-2026). DIG volgt het menu "DIG MODE" van de set; dat moet op USER-U
+// staan (FT-817/857/897).
 func (r *yaesuBinRig) SetMode(data bool) error {
 	md := byte(0x01)
 	if data {
-		md = 0x0C
+		md = 0x0A
 	}
 	_, err := r.doe(md, 0, 0, 0, 0x07, 1)
 	return err
