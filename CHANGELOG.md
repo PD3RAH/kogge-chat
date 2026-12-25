@@ -1,17 +1,19 @@
 # Changelog
 
-## 3.6.0 — test (not released yet)
+## 3.6.0 — beta (2026-12)
+
+Includes all changes listed under 3.5.1 below (3.5.1 was not released separately).
 
 **Remote operation**
 - Use KOGGE Chat from another PC, a phone or a tablet: *Settings → Remote*. The radio, sound card and modem stay in the shack; only the screen goes over the network.
 - Password, HTTPS with the PC's own certificate, devices list with log-out, brute-force throttling, limited rights remotely (no settings, COM port or updates), big Stop TX button, transmitting stops when the remote device disappears.
 - Over the internet: two-step login (authenticator app, RFC 6238) is required before a domain name can be set; KOGGE Chat requests and renews a Let's Encrypt certificate itself (port 443 forwarded); a global limit on failed attempts from outside; a notice in the shack when someone logs in from outside; real visitor address behind a Cloudflare tunnel.
-- Phone and tablet layouts; addresses listed with the most likely one first.
+- Phone and tablet layouts (F-key names and the transmitter meters readable on a phone); addresses listed with the most likely one first.
 - After two external reviews (24-12): transmit rights belong to the device that gave the command and last only while that device sends a heartbeat (a second screen that only watches no longer keeps a transmission alive; a command in the shack takes over); before every burst the scheduler checks those rights, so a queued CQ cannot go out later; mailbox messages and skeds can no longer be set up remotely; logging out or a new password also closes open event streams; sessions expire after a month unused or half a year at most; from outside the own network login requires two-step login; host-name allowlist against DNS rebinding; at most one login check per address and four in total at a time; security changes are rolled back when saving fails; the theme on a remote device stays in that browser.
 - Manual: new chapter 14, Remote operation (home network, Tailscale, router with DDNS, Cloudflare Tunnel).
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
-## 3.5.1 — beta (2026-12)
+## 3.5.1 — not released separately (part of 3.6.0)
 **Transmitter safety**
 - The audio output is checked *before* PTT is keyed. If the sound card is missing or cannot be
   opened, the radio no longer clicks to transmit without audio, and you get a clear message.

@@ -1158,3 +1158,14 @@ html.afstand,html.afstand body{overflow-x:clip}
   .fkeys button{display:flex;gap:6px;align-items:baseline;justify-content:flex-start;min-width:0}
   .fkeys .fn{min-width:0}
 }
+/* Zenderregel op een telefoon: kop boven de meters, twee meters per regel
+   over de volle breedte, Vd eronder. Naast de kop was er te weinig plaats
+   en liepen waarde en naam (SWR--) door elkaar (3.6). */
+@media (max-width:620px){
+  .kolom.midden .meterpanel.horizontaal{display:block}
+  .meterpanel.horizontaal .kop{margin:0 0 4px}
+  .meterpanel.horizontaal .bars{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 18px}
+  .meterpanel.horizontaal .brow{grid-template-columns:34px minmax(24px,1fr) auto;gap:8px}
+  .meterpanel.horizontaal .brow b{min-width:34px;text-align:right}
+  .meterpanel.horizontaal .metervoet{display:flex;justify-content:flex-end;margin-top:4px}
+}
