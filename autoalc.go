@@ -331,6 +331,9 @@ func (e *Engine) StelALCIn() {
 			e.setNotice(audioFout(err).Error())
 			return
 		}
+		if a := e.afstand; a != nil && !a.zendenToegestaan() {
+			return
+		}
 		aan, pttErr := e.zetPTTAan(stop)
 		if !aan {
 			return
@@ -338,6 +341,12 @@ func (e *Engine) StelALCIn() {
 		if pttErr != nil {
 			e.setNotice("PTT aan niet gelukt: " + pttErr.Error())
 			return
+		}
+		// zelfde voorlooptijd als bij chat en Tune (review 25-12-2026)
+		select {
+		case <-stop:
+			return
+		case <-time.After(pttVoorloop):
 		}
 		var reg alcRegeling
 		for ronde := 1; ronde <= 8; ronde++ {

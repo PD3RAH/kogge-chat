@@ -539,8 +539,19 @@ func (c *ChatEngine) txFreq() float64 {
 		}
 	}
 	c.eng.mu.Lock()
-	defer c.eng.mu.Unlock()
-	return c.eng.cfg.ChatFreq
+	f := c.eng.cfg.ChatFreq
+	c.eng.mu.Unlock()
+	return clampF(f, chatFreqMin, chatFreqMax(c.prof))
+}
+
+// chatFreqMin en chatFreqMax: binnen dit bereik moet de laagste toon liggen,
+// zodat het hele signaal in het zoekgebied van de ontvanger valt
+// (chatScanLo–chatScanHi), met 50 Hz marge. Eerder mocht 2400 Hz, waar een
+// CHAT-W-signaal tot 2880 Hz loopt en niet gevonden wordt (review 25-12).
+const chatFreqMin = 300.0
+
+func chatFreqMax(p modem.ChatProfile) float64 {
+	return chatScanHi - p.Bandwidth() - 50
 }
 
 // doorzochte audioband (Hz)
@@ -624,6 +635,21 @@ func (c *ChatEngine) transmit(syms []int, f0 float64) {
 	c.transmitGen(syms, f0, gen)
 }
 
+// idUitslag meldt de link of een identificatie in deze uitzending echt de
+// lucht in is gegaan; zo niet, dan moet de volgende hem opnieuw meenemen.
+func (c *ChatEngine) idUitslag(gelukt bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.link == nil {
+		return
+	}
+	if gelukt {
+		c.link.IDUitgezonden()
+	} else {
+		c.link.IDNietUitgezonden()
+	}
+}
+
 // transmitGen: gen is de stand van haltGen vóórdat de burst werd vrijgegeven.
 // Is er sindsdien een Halt geweest (Stop, zendrecht ingetrokken), dan gaat
 // hij niet meer uit. De controle en het aanmaken van het stopkanaal gebeuren
@@ -640,11 +666,13 @@ func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64) {
 	if e.transmitting || e.tuning || e.zendLoopt {
 		e.mu.Unlock()
 		log.Printf("chatburst overgeslagen: er loopt al een uitzending")
+		c.idUitslag(false)
 		return
 	}
 	if e.haltGen != gen {
 		e.mu.Unlock()
 		log.Printf("chatburst overgeslagen: na het vrijgeven gestopt")
+		c.idUitslag(false)
 		return
 	}
 	dev, lvl := e.cfg.AudioOut, e.cfg.TxLevel
@@ -680,10 +708,12 @@ func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64) {
 			if err := aout.Play(dev, sig, stop); err != nil {
 				e.setNotice("Audio-uitgang: " + err.Error())
 			}
+			c.idUitslag(true)
 		} else {
 			e.rig.StartALCMeting()
 			voltooid, err := e.zendVeilig(aout, dev, sig, stop, 40*time.Millisecond)
 			e.meldZendfout(err)
+			c.idUitslag(voltooid)
 			if errors.Is(err, errAudioVast) {
 				// niet blijven herhalen op een uitgang die niets doet
 				c.mu.Lock()

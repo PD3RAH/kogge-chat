@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -262,5 +264,31 @@ func TestIC9700MaxWattPerBand(t *testing.T) {
 	c.MaxW = 50
 	if c.maxWattOp(1_296_174_000) != 50 {
 		t.Error("zelf ingevuld maximum gaat niet voor")
+	}
+}
+
+// Review 25-12 (ronde 3): een zendopdracht die nog binnenkwam toen het
+// apparaat werd afgemeld, wordt geweigerd en krijgt geen zendrecht.
+func TestAfstandOpdrachtNaAfmeldenGeweigerd(t *testing.T) {
+	e, a, h, tok := review36Proef(t)
+	review36Chat(e)
+	body := &review36WachtBody{bron: strings.NewReader(`{"cmd":"chatCQ"}`), binnen: make(chan struct{}), door: make(chan struct{})}
+	r := httptest.NewRequest(http.MethodPost, "https://"+testHost+"/api/cmd", body)
+	r.RemoteAddr = "192.168.1.9:1234"
+	r.Header.Set("Origin", "https://"+testHost)
+	r.Header.Set("Content-Type", "application/json")
+	r.AddCookie(&http.Cookie{Name: afstandCookie, Value: tok})
+	w := httptest.NewRecorder()
+	klaar := make(chan struct{})
+	go func() { h.ServeHTTP(w, r); close(klaar) }()
+	<-body.binnen  // de opdracht wordt ingelezen ...
+	a.afmelden("") // ... en intussen wordt het apparaat afgemeld
+	close(body.door)
+	<-klaar
+	if w.Code == 200 {
+		t.Fatalf("opdracht na afmelden toch uitgevoerd: %d %s", w.Code, w.Body.String())
+	}
+	if syms, _ := e.chat.volgendeBurst(e.chat.now()+10, false); len(syms) != 0 {
+		t.Fatal("CQ na afmelden alsnog vrijgegeven")
 	}
 }

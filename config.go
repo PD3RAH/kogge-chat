@@ -395,7 +395,7 @@ type RigPreset struct {
 const (
 	nIcom     = "Menu SET > Connectors > CI-V: CI-V USB Port = Unlink, CI-V USB Baud Rate gelijk aan hieronder, CI-V Transceive = OFF. Zet DATA MOD = USB en werk in USB-D."
 	nYaesu    = "Zet in het menu de CAT-snelheid gelijk aan hieronder en CAT RTS uit als je PTT via CAT doet. Werk in DATA-USB."
-	nYaesuOud = "CAT-snelheid staat in menu 14 (FT-817) of 19 (FT-857/897). Geen ALC-meter via CAT: het zendniveau stel je met de hand in. Werk in DIG/PKT."
+	nYaesuOud = "CAT-snelheid staat in menu 14 (FT-817) of 19 (FT-857/897). Geen ALC-meter via CAT: het zendniveau stel je met de hand in. Werk in DIG, met DIG MODE op USER-U (niet PKT: dat is FM)."
 	nKenwood  = "Zet de CAT-snelheid in het menu gelijk aan hieronder. Deze sets geven via CAT geen bruikbare ALC-meter; het zendniveau stel je met de hand in, of gebruik Hamlib."
 	nHamlib   = "Voor elke set die Hamlib kent. Start rigctld met jouw model, bijvoorbeeld: rigctld -m 2037 -r COM5 -s 38400. KOGGE Chat praat dan met rigctld in plaats van rechtstreeks met de set."
 )

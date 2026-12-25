@@ -773,6 +773,12 @@ func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan 
 	if gestopt() {
 		return false, context.Canceled
 	}
+	// Zendrecht op afstand nog geldig? Dit geldt voor elke zendroute (chat,
+	// Tune, ALC): tussen opdracht en PTT kan het apparaat zijn weggevallen
+	// of uitgelogd (review 25-12-2026).
+	if a := e.afstand; a != nil && !a.zendenToegestaan() {
+		return false, context.Canceled
+	}
 	pttMogelijkAan = true
 	aan, pttErr := e.zetPTTAan(stop)
 	if !aan {

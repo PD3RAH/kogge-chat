@@ -108,3 +108,53 @@ func abs(v int) int {
 	}
 	return v
 }
+
+// Een identificatie die niet is uitgezonden (Stop, fout) telt niet: de
+// volgende uitzending neemt hem opnieuw mee.
+func TestIdentificatieNietUitgezondenTeltNiet(t *testing.T) {
+	a, _, la, _ := verbondenPaar(t)
+	a.laatsteID = 0
+	a.SendText("eerste")
+	a.Kick(300)
+	if syms := a.Tick(300, false); telScheidingen(syms) != 1 {
+		t.Fatalf("geen identificatie: %v", *la)
+	}
+	a.IDNietUitgezonden() // bijvoorbeeld Stop gedrukt
+	if a.laatsteID != 0 {
+		t.Fatalf("laatsteID niet hersteld: %.0f", a.laatsteID)
+	}
+	a.waiting, a.txArmed = false, false
+	a.Kick(320)
+	if syms := a.Tick(320, false); telScheidingen(syms) != 1 {
+		t.Fatalf("na een niet-uitgezonden identificatie geen nieuwe: %v", *la)
+	}
+	a.IDUitgezonden()
+	if a.laatsteID != 320 {
+		t.Fatalf("laatsteID %.0f, verwacht 320", a.laatsteID)
+	}
+}
+
+// Een testuitzending eindigt met een identificatie.
+func TestTestuitzendingEindigtMetIdentificatie(t *testing.T) {
+	cfg := DefaultChatConfig()
+	cfg.MyCall, cfg.MyGrid = "PA3TEST", "JO22"
+	cfg.Tune()
+	l := NewChatLink(cfg)
+	var tx []string
+	l.Events = func(e ChatEvent) {
+		if e.Kind == "tx" {
+			tx = append(tx, e.Text)
+		}
+	}
+	if err := l.StuurUitzending(PakProef("test 1 2 3"), "tekst", 0, 1, -1, true, 0); err != nil {
+		t.Fatal(err)
+	}
+	now := 0.0
+	for i := 0; i < 50 && l.State() != StIdle; i++ {
+		now += 30
+		l.Tick(now, false)
+	}
+	if len(tx) == 0 || tx[len(tx)-1] != "CQ" {
+		t.Fatalf("testuitzending eindigt niet met een identificatie: %v", tx)
+	}
+}

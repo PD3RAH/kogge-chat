@@ -112,6 +112,10 @@ type ChatLink struct {
 	// uitzonden (CQ, CONN, CONNACK of een identificatieburst); tickNu: de
 	// tijd van de lopende Tick.
 	laatsteID, tickNu float64
+	// vorigeID/idVoorlopig: de stand van vóór de lopende uitzending, voor
+	// als die niet uitgaat
+	vorigeID    float64
+	idVoorlopig bool
 
 	state    int
 	peer     string
@@ -547,12 +551,12 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 		l.closeLink("verbinding verbroken")
 		return syms, "DISC"
 	case l.state == StCalling:
-		l.laatsteID = l.tickNu
+		l.zetID()
 		h.Type, h.NData, h.Level = TypeConn, 1, ChatIDLevel
 		return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CONN " + l.peer
 	case l.needConnAck:
 		l.needConnAck = false
-		l.laatsteID = l.tickNu
+		l.zetID()
 		h.Type, h.NData, h.Level = TypeConnAck, 1, ChatIDLevel
 		return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CONNACK"
 	case l.state == StUitzending && l.outData != nil:
@@ -584,7 +588,8 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 				l.state = StIdle
 				l.outData, l.outSent, l.round = nil, 0, nil
 				l.emit(ChatEvent{Kind: "status", Text: "testuitzending klaar"})
-				return nil, ""
+				// afsluitende identificatie, zoals na een DISC (review 25-12)
+				return l.BeaconBurst()
 			}
 			r = l.round
 		}
@@ -648,6 +653,16 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 	return nil, ""
 }
 
+// zetID: deze uitzending bevat de volledige roepnaam (voorlopig, tot de
+// engine meldt dat hij echt is afgespeeld).
+func (l *ChatLink) zetID() {
+	if !l.idVoorlopig {
+		l.vorigeID = l.laatsteID
+		l.idVoorlopig = true
+	}
+	l.laatsteID = l.tickNu
+}
+
 // IDInterval: binnen zoveel seconden na de vorige volledige identificatie
 // moet de volgende uitzending klaar zijn; anders gaat er een
 // identificatieburst mee. Nederlandse regels: roepnaam bij begin en einde en
@@ -683,9 +698,23 @@ func (l *ChatLink) metIdentificatie(now float64, syms []int, desc string) ([]int
 	return append(append(id, BurstScheiding), syms...), "ID + " + desc, extra
 }
 
+// IDNietUitgezonden: de laatst klaargezette uitzending is niet (helemaal) de
+// lucht in gegaan (Stop, audio- of PTT-fout). Een identificatie die erin zat,
+// telt dan niet: de volgende uitzending moet hem opnieuw meenemen
+// (review 25-12-2026).
+func (l *ChatLink) IDNietUitgezonden() {
+	if l.idVoorlopig {
+		l.laatsteID = l.vorigeID
+		l.idVoorlopig = false
+	}
+}
+
+// IDUitgezonden: de uitzending is helemaal afgespeeld.
+func (l *ChatLink) IDUitgezonden() { l.idVoorlopig = false }
+
 // BeaconBurst maakt een CQ-burst.
 func (l *ChatLink) BeaconBurst() ([]int, string) {
-	l.laatsteID = l.tickNu
+	l.zetID()
 	h := ChatHdr{Type: TypeCQ, From: l.myHash, SNR: clampSNR(l.lastSNR), NData: 1, Level: ChatIDLevel}
 	return BuildBurst(h.Bits(), ChatIDLevel, [][]uint8{l.idBlock(ChatIDLevel)}), "CQ"
 }

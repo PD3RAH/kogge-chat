@@ -248,15 +248,27 @@ func (s *SimRadio) InjectChat(syms []int, f0 float64, prof modem.ChatProfile) {
 		for i := range x {
 			x[i] += rng.NormFloat64() * sigma
 		}
-		dur := float64(len(syms)) / prof.Baud()
+		dur := modem.BurstDuur(prof, syms)
 		time.Sleep(time.Duration(dur * float64(time.Second)))
-		cands := modem.FindBursts(x, prof, f0-200, f0+prof.Bandwidth()+200, 1.4, 3)
+		// een uitzending kan twee bursts bevatten (identificatie + data):
+		// elke gedecodeerde burst één keer doorgeven (review 25-12-2026)
+		cands := modem.FindBursts(x, prof, f0-200, f0+prof.Bandwidth()+200, 1.4, 8)
+		var gehad []int
 		for _, c := range cands {
+			dubbel := false
+			for _, g := range gehad {
+				if d := c.Start - g; d > -int(2*modem.FS/prof.Baud()) && d < int(2*modem.FS/prof.Baud()) {
+					dubbel = true
+				}
+			}
+			if dubbel {
+				continue
+			}
 			if b := modem.DecodeBurst(x, prof, c); b != nil {
+				gehad = append(gehad, c.Start)
 				s.mu.Lock()
 				p.link.OnBurst(b, nowSec())
 				s.mu.Unlock()
-				break
 			}
 		}
 	}()

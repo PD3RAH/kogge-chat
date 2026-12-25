@@ -879,8 +879,14 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 			return err.Error()
 		}
 	case "chatFreq":
+		max := 2400.0
+		if e.chat != nil {
+			e.chat.mu.Lock()
+			max = chatFreqMax(e.chat.prof)
+			e.chat.mu.Unlock()
+		}
 		e.mu.Lock()
-		e.cfg.ChatFreq = clampF(f, 300, 2400)
+		e.cfg.ChatFreq = clampF(f, chatFreqMin, max)
 		e.mu.Unlock()
 		save()
 	}

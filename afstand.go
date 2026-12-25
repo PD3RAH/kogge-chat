@@ -351,13 +351,27 @@ func (a *Afstand) afmelden(id string) error {
 // --- zendrecht ---------------------------------------------------------------
 
 // zetEigenaar: wie de laatste zendopdracht gaf ("" = de shack zelf).
-func (a *Afstand) zetEigenaar(id string) {
+func (a *Afstand) zetEigenaar(id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if id != "" && !a.sessieBestaatLocked(id) {
+		// intussen uitgelogd of verlopen: geen zendrecht (review 25-12)
+		return false
+	}
 	a.eigenaar = id
 	if id != "" {
 		a.hartslag[id] = time.Now()
 	}
+	return true
+}
+
+func (a *Afstand) sessieBestaatLocked(id string) bool {
+	for _, s := range a.b.Sessies {
+		if s.ID == id {
+			return true
+		}
+	}
+	return false
 }
 
 // levendLocked: is dit apparaat nog bereikbaar en nog ingelogd?
@@ -672,12 +686,23 @@ func (a *Afstand) opdracht(w http.ResponseWriter, r *http.Request) {
 		verboden(w, "Dit kan alleen op de pc waar KOGGE Chat draait, niet op afstand.")
 		return
 	}
-	if s := a.sessieVan(r); s != nil {
-		if afstandZendOpdrachten[kop.Cmd] {
-			a.zetEigenaar(s.ID)
-		} else {
-			a.tekenVanLeven(s.ID)
+	// Opnieuw de sessie: tijdens het inlezen kan het apparaat zijn uitgelogd.
+	// Dan niets doen; eerder ging de opdracht in dat geval toch door
+	// (review 25-12-2026).
+	s := a.sessieVan(r)
+	if s == nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(map[string]any{"ok": false, "msg": "inloggen nodig"})
+		return
+	}
+	if afstandZendOpdrachten[kop.Cmd] {
+		if !a.zetEigenaar(s.ID) {
+			verboden(w, "inloggen nodig")
+			return
 		}
+	} else {
+		a.tekenVanLeven(s.ID)
 	}
 	r.Body = ioNopCloser(body)
 	a.muxNu().ServeHTTP(w, r)

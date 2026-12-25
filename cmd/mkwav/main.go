@@ -80,7 +80,7 @@ func main() {
 			if syms == nil {
 				continue
 			}
-			dur := float64(len(syms)) / prof.Baud()
+			dur := modem.BurstDuur(prof, syms)
 			place(modem.ModulateChat(prof, syms, p.freq, modem.FS, 0.3), now)
 			// de klok loopt mee met de uitzending, anders denkt het station dat
 			// het al klaar is en gaat het meteen opnieuw zenden

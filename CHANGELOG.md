@@ -26,6 +26,16 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
     connection and after disconnecting, as a short identification burst in the same
     transmission (PTT stays on, 0.3 s pause). The other station only lists it under Heard.
   - Manual: 30 m digimode segment is 10130–10150 kHz (IARU Region 1 since 2016).
+- Third review round (25 Dec 2026):
+  - A remote command that was still arriving when the device was logged out is refused; transmit
+    rights are checked again right before PTT on every transmit route (chat, Tune, ALC).
+  - An identification only counts once it has really been transmitted; after Stop or an error
+    the next transmission carries it again. A test broadcast ends with an identification.
+  - The chat audio frequency is limited per profile so the whole signal stays inside the range
+    other stations search (CHAT-W up to 1970 Hz, CHAT-M 2150 Hz, CHAT-N 2262 Hz).
+  - Automatic ALC setting uses the same 60 ms PTT lead time.
+  - Demo mode handles transmissions with an identification burst.
+  - FT-817/857/897 note: work in DIG with DIG MODE set to USER-U.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)
