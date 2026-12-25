@@ -241,6 +241,7 @@ func (e *Engine) regelALCNaBurst(duur time.Duration) {
 // De PTT blijft de hele tijd staan; alleen het niveau verandert tussen de
 // stukjes door. Het is een draaggolf, geen data, dus daar zit niets mis mee.
 func (e *Engine) StelALCIn() {
+	door := e.zendDoor()
 	e.mu.Lock()
 	if e.transmitting || e.tuning || e.zendLoopt {
 		e.mu.Unlock()
@@ -259,7 +260,7 @@ func (e *Engine) StelALCIn() {
 	}
 	e.tuning, e.zendLoopt = true, true
 	stop := make(chan struct{})
-	e.txStop = stop
+	e.txStop, e.txDoor = stop, door
 	// meten op de plek waar KOGGE Chat werkelijk zendt (CQ-frequentie plus
 	// ongeveer een halve signaalbreedte), niet op een vaste 1560 Hz: de
 	// zendketen is niet op elke toonhoogte even vlak (review 25-12-2026)
@@ -329,9 +330,6 @@ func (e *Engine) StelALCIn() {
 			}()
 		} else if err := controleerUitgang(aout, dev); err != nil {
 			e.setNotice(audioFout(err).Error())
-			return
-		}
-		if a := e.afstand; a != nil && !a.zendenToegestaan() {
 			return
 		}
 		aan, pttErr := e.zetPTTAan(stop)

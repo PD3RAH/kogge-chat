@@ -113,6 +113,9 @@ type Engine struct {
 	tuning       bool
 	afstand      *Afstand // bediening op afstand (3.6)
 	txStop       chan struct{}
+	// txDoor: wie het zendrecht had toen de uitzending van txStop werd
+	// aangevraagd ("" = de shack); zie Afstand.magZendenVoor
+	txDoor string
 	// haltGen telt elke Halt (onder mu). Een burst die vóór een Halt is
 	// vrijgegeven, mag daarna niet alsnog uitgaan (review 25-12-2026).
 	haltGen uint64
@@ -700,7 +703,30 @@ func (e *Engine) zetPTTAan(stop <-chan struct{}) (bool, error) {
 		return false, nil
 	default:
 	}
+	// Zendrecht op afstand, onder pttMu: het intrekken van zendrecht neemt
+	// pttMu ook, dus tussen deze controle en PTT-aan kan het niet vervallen
+	// (review 25-12-2026, ronde 4).
+	if a := e.afstand; a != nil {
+		e.mu.Lock()
+		door, eigen := e.txDoor, e.txStop != nil && (<-chan struct{})(e.txStop) == stop
+		e.mu.Unlock()
+		if !eigen {
+			door = a.eigenaarNu()
+		}
+		if !a.magZendenVoor(door) {
+			return false, nil
+		}
+	}
 	return true, e.rig.PTT(true)
+}
+
+// zendDoor: wie nu het zendrecht heeft ("" = de shack, of geen afstand).
+// Niet aanroepen met e.mu vast.
+func (e *Engine) zendDoor() string {
+	if a := e.afstand; a != nil {
+		return a.eigenaarNu()
+	}
+	return ""
 }
 
 // zendVeilig speelt x af met de zender aan, in een vaste, veilige volgorde:
@@ -773,12 +799,6 @@ func (e *Engine) zendVeilig(aout AudioOut, dev string, x []float64, stop <-chan 
 	if gestopt() {
 		return false, context.Canceled
 	}
-	// Zendrecht op afstand nog geldig? Dit geldt voor elke zendroute (chat,
-	// Tune, ALC): tussen opdracht en PTT kan het apparaat zijn weggevallen
-	// of uitgelogd (review 25-12-2026).
-	if a := e.afstand; a != nil && !a.zendenToegestaan() {
-		return false, context.Canceled
-	}
 	pttMogelijkAan = true
 	aan, pttErr := e.zetPTTAan(stop)
 	if !aan {
@@ -829,6 +849,7 @@ func (e *Engine) Tune(on bool) {
 		e.Halt()
 		return
 	}
+	door := e.zendDoor()
 	e.mu.Lock()
 	if e.transmitting || e.tuning || e.zendLoopt {
 		e.mu.Unlock()
@@ -838,7 +859,7 @@ func (e *Engine) Tune(on bool) {
 	duur := clampTuneSec(e.cfg.TuneSec)
 	e.txBegin, e.txDuur = time.Now(), time.Duration(duur)*time.Second
 	stop := make(chan struct{})
-	e.txStop = stop
+	e.txStop, e.txDoor = stop, door
 	aout, dev, f, lvl := e.aout, e.cfg.AudioOut, e.cfg.TxFreq+60, e.cfg.TxLevel
 	e.mu.Unlock()
 	go func() {

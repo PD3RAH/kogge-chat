@@ -359,11 +359,12 @@ func (c *ChatEngine) Poll() {
 	c.search(prof)
 	c.processPending(prof)
 
+	door := c.eng.zendDoor()
 	c.eng.mu.Lock()
 	gen := c.eng.haltGen
 	c.eng.mu.Unlock()
 	if syms, f0 := c.volgendeBurst(now, busy); syms != nil {
-		c.transmitGen(syms, f0, gen)
+		c.transmitGen(syms, f0, gen, door)
 	}
 }
 
@@ -629,10 +630,11 @@ func (c *ChatEngine) processPending(prof modem.ChatProfile) {
 
 // transmit speelt een burst af.
 func (c *ChatEngine) transmit(syms []int, f0 float64) {
+	door := c.eng.zendDoor()
 	c.eng.mu.Lock()
 	gen := c.eng.haltGen
 	c.eng.mu.Unlock()
-	c.transmitGen(syms, f0, gen)
+	c.transmitGen(syms, f0, gen, door)
 }
 
 // idUitslag meldt de link of een identificatie in deze uitzending echt de
@@ -654,7 +656,10 @@ func (c *ChatEngine) idUitslag(gelukt bool) {
 // Is er sindsdien een Halt geweest (Stop, zendrecht ingetrokken), dan gaat
 // hij niet meer uit. De controle en het aanmaken van het stopkanaal gebeuren
 // samen onder e.mu: een Halt daarna sluit dat kanaal (review 25-12-2026).
-func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64) {
+//
+// door: wie het zendrecht had toen de burst werd vrijgegeven; de PTT gaat
+// alleen aan als dat nog zo is (Afstand.magZendenVoor).
+func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64, door string) {
 	c.mu.Lock()
 	prof := c.prof
 	c.mu.Unlock()
@@ -679,7 +684,7 @@ func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64) {
 	aout := e.aout
 	demo := e.cfg.DemoMode
 	stop := make(chan struct{})
-	e.txStop = stop
+	e.txStop, e.txDoor = stop, door
 	e.transmitting, e.zendLoopt = true, true
 	e.mu.Unlock()
 	dur := time.Duration(modem.BurstDuur(prof, syms) * float64(time.Second))

@@ -107,15 +107,20 @@ type afstandPoging struct {
 }
 
 type Afstand struct {
-	mu    sync.Mutex
-	b     afstandBestand
-	pad   string
-	e     *Engine
-	hub   *Hub
-	mux   http.Handler
-	srv   *http.Server
-	fout  string // waarom de ingang niet draait (poort bezet e.d.)
-	pogin map[string]*afstandPoging
+	mu sync.Mutex
+	// opdrachtMu: een zendopdracht van afstand en het intrekken van zendrecht
+	// (afmelden, opruimen, nieuw wachtwoord, bewaking) lopen nooit door
+	// elkaar heen. Volgorde van sloten: opdrachtMu → e.pttMu → e.mu/a.mu
+	// (review 25-12-2026, ronde 4).
+	opdrachtMu sync.Mutex
+	b          afstandBestand
+	pad        string
+	e          *Engine
+	hub        *Hub
+	mux        http.Handler
+	srv        *http.Server
+	fout       string // waarom de ingang niet draait (poort bezet e.d.)
+	pogin      map[string]*afstandPoging
 	// Zendrecht (review 24-12): wie de laatste zendopdracht gaf. "" is de
 	// shack zelf (of niemand). Een apparaat op afstand houdt zijn zendrecht
 	// alleen zolang het zelf een hartslag stuurt; een ander scherm dat alleen
@@ -286,6 +291,11 @@ func (a *Afstand) sessieVan(r *http.Request) *AfstandSessie {
 // opruimen: dubbele apparaten (zelfde naam) weg, alleen de laatst gebruikte
 // blijft; en apparaten die een maand niet meer gebruikt zijn.
 func (a *Afstand) opruimen() (int, error) {
+	a.opdrachtMu.Lock()
+	defer a.opdrachtMu.Unlock()
+	defer a.controleerZendrechtLocked()
+	a.e.pttMu.Lock()
+	defer a.e.pttMu.Unlock()
 	a.mu.Lock()
 	oud := a.b.Sessies
 	lijst := append([]*AfstandSessie(nil), oud...)
@@ -319,6 +329,16 @@ func (a *Afstand) opruimen() (int, error) {
 // afmelden: één apparaat (id) of alle ("") afmelden. Ook een al geopende
 // eventstream wordt gesloten, en het zendrecht van die apparaten vervalt.
 func (a *Afstand) afmelden(id string) error {
+	a.opdrachtMu.Lock()
+	defer a.opdrachtMu.Unlock()
+	// meteen stoppen wat het afgemelde apparaat nog had lopen, niet pas bij
+	// de volgende tik van de bewaking (draait na het vrijgeven van pttMu)
+	defer a.controleerZendrechtLocked()
+	// sessies weghalen onder pttMu: een PTT-aan die de controle al voorbij
+	// is, wordt eerst afgemaakt (en daarna meteen gestopt); een latere ziet
+	// de sessie niet meer
+	a.e.pttMu.Lock()
+	defer a.e.pttMu.Unlock()
 	a.mu.Lock()
 	oud := a.b.Sessies
 	weg := map[string]bool{}
@@ -386,6 +406,28 @@ func (a *Afstand) levendLocked(id string) bool {
 		}
 	}
 	return false
+}
+
+// eigenaarNu: wie nu het zendrecht heeft.
+func (a *Afstand) eigenaarNu() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.eigenaar
+}
+
+// magZendenVoor: mag een uitzending die is aangevraagd terwijl door het
+// zendrecht had, nu de PTT aanzetten? Alleen als het zendrecht sindsdien niet
+// is overgegaan en het apparaat nog bereikbaar en ingelogd is. Een opdracht
+// van een ingetrokken apparaat kan dus niet meeliften op het zendrecht dat
+// daarna naar de shack ging (review 25-12-2026, ronde 4). Wordt onder
+// e.pttMu aangeroepen, vlak vóór PTT-aan.
+func (a *Afstand) magZendenVoor(door string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.eigenaar != door {
+		return false
+	}
+	return door == "" || a.levendLocked(door)
 }
 
 // zendenToegestaan: mag er nu een burst de lucht in? Nee als de laatste
@@ -689,6 +731,10 @@ func (a *Afstand) opdracht(w http.ResponseWriter, r *http.Request) {
 	// Opnieuw de sessie: tijdens het inlezen kan het apparaat zijn uitgelogd.
 	// Dan niets doen; eerder ging de opdracht in dat geval toch door
 	// (review 25-12-2026).
+	// Vanaf hier tot de opdracht is uitgevoerd kan het zendrecht niet worden
+	// ingetrokken; daarna stopt het intrekken wat deze opdracht startte.
+	a.opdrachtMu.Lock()
+	defer a.opdrachtMu.Unlock()
 	s := a.sessieVan(r)
 	if s == nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -729,6 +775,13 @@ func (a *Afstand) bewaking() {
 }
 
 func (a *Afstand) controleerZendrecht() {
+	a.opdrachtMu.Lock()
+	defer a.opdrachtMu.Unlock()
+	a.controleerZendrechtLocked()
+}
+
+// controleerZendrechtLocked: met opdrachtMu al vast.
+func (a *Afstand) controleerZendrechtLocked() {
 	a.mu.Lock()
 	eig := a.eigenaar
 	weg := eig != "" && !a.levendLocked(eig)
@@ -749,13 +802,16 @@ func (a *Afstand) controleerZendrecht() {
 		}
 	}
 	// pas nu het zendrecht teruggeven aan de shack: alles van het apparaat
-	// op afstand is gestopt. Een nette afmelding (DISC) naar het tegenstation
-	// mag daarna nog één keer.
+	// op afstand is gestopt. Onder pttMu, zodat er geen PTT-aan tussendoor
+	// glipt. Een nette afmelding (DISC) naar het tegenstation mag daarna nog
+	// één keer.
+	a.e.pttMu.Lock()
 	a.mu.Lock()
 	if a.eigenaar == eig {
 		a.eigenaar = ""
 	}
 	a.mu.Unlock()
+	a.e.pttMu.Unlock()
 	if verbonden {
 		ch.Disconnect()
 	}
@@ -1342,6 +1398,14 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			a.mu.Unlock()
 			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
 			return
+		}
+		if req.Wachtwoord != "" {
+			// een nieuw wachtwoord meldt alle apparaten af: niet midden in
+			// een zendopdracht of een PTT-aan van een van hen
+			a.opdrachtMu.Lock()
+			defer a.opdrachtMu.Unlock()
+			a.e.pttMu.Lock()
+			defer a.e.pttMu.Unlock()
 		}
 		a.mu.Lock()
 		oudB, oudHart := a.b, a.hartslag

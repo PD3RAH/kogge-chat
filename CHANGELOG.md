@@ -36,6 +36,11 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   - Automatic ALC setting uses the same 60 ms PTT lead time.
   - Demo mode handles transmissions with an identification burst.
   - FT-817/857/897 note: work in DIG with DIG MODE set to USER-U.
+- Fourth review round (25 Dec 2026): withdrawing remote transmit rights is now atomic with PTT.
+  Every transmission remembers who held the transmit rights when it was requested; PTT only
+  goes on if that is still the same and the device is still reachable and logged in. This check
+  runs under the PTT lock, and logging out, clean-up, a new password and the watchdog take that
+  lock too. A remote command and the withdrawal of transmit rights never run at the same time.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)

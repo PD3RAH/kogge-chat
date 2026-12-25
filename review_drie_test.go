@@ -216,7 +216,7 @@ func TestBurstNaHaltNietUitgezonden(t *testing.T) {
 	gen := e.haltGen
 	e.mu.Unlock()
 	e.Halt() // tussen vrijgeven en uitzenden
-	c.transmitGen(make([]int, 120), 1000, gen)
+	c.transmitGen(make([]int, 120), 1000, gen, "")
 	time.Sleep(200 * time.Millisecond)
 	if telLog(n, "ptt-aan") != 0 {
 		t.Fatal("een burst van vóór de Halt ging alsnog de lucht in")
@@ -290,5 +290,64 @@ func TestAfstandOpdrachtNaAfmeldenGeweigerd(t *testing.T) {
 	}
 	if syms, _ := e.chat.volgendeBurst(e.chat.now()+10, false); len(syms) != 0 {
 		t.Fatal("CQ na afmelden alsnog vrijgegeven")
+	}
+}
+
+// Review 25-12 (ronde 4): een uitzending die werd aangevraagd door een
+// apparaat op afstand, mag niet meeliften op het zendrecht dat na het
+// intrekken naar de shack ging. De controle zit onder pttMu.
+func TestIngetrokkenAanvragerKrijgtGeenPTT(t *testing.T) {
+	e, a, _, _ := review36Proef(t)
+	n := &nepCATSet{}
+	e.rig.rig = n
+	e.rig.cfg.PTTMethod = "cat"
+	a.mu.Lock()
+	id := a.b.Sessies[0].ID
+	a.mu.Unlock()
+	if !a.zetEigenaar(id) {
+		t.Fatal("zendrecht niet gegeven")
+	}
+	if err := a.afmelden(id); err != nil {
+		t.Fatal(err)
+	}
+	if a.eigenaarNu() != "" {
+		t.Fatal("zendrecht na afmelden niet terug bij de shack")
+	}
+	// een uitzending die het apparaat vóór het afmelden aanvroeg
+	stop := make(chan struct{})
+	e.mu.Lock()
+	e.txStop, e.txDoor = stop, id
+	e.mu.Unlock()
+	if aan, _ := e.zetPTTAan(stop); aan || n.zendt() {
+		t.Fatal("PTT ging aan voor een ingetrokken apparaat")
+	}
+	// de shack zelf mag gewoon
+	stop2 := make(chan struct{})
+	e.mu.Lock()
+	e.txStop, e.txDoor = stop2, ""
+	e.mu.Unlock()
+	if aan, err := e.zetPTTAan(stop2); !aan || err != nil {
+		t.Fatalf("shack mocht niet zenden: %v %v", aan, err)
+	}
+	e.rig.PTTUit()
+}
+
+// Afmelden wacht op een lopende afstandsopdracht en stopt daarna wat die
+// startte; het loopt er nooit doorheen.
+func TestAfmeldenWachtOpLopendeOpdracht(t *testing.T) {
+	_, a, _, _ := review36Proef(t)
+	a.opdrachtMu.Lock() // een opdracht is bezig
+	klaar := make(chan struct{})
+	go func() { a.afmelden(""); close(klaar) }()
+	select {
+	case <-klaar:
+		t.Fatal("afmelden liep door een lopende opdracht heen")
+	case <-time.After(100 * time.Millisecond):
+	}
+	a.opdrachtMu.Unlock()
+	select {
+	case <-klaar:
+	case <-time.After(3 * time.Second):
+		t.Fatal("afmelden blijft hangen")
 	}
 }
