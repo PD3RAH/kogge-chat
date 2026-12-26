@@ -230,12 +230,6 @@ func (l *ChatLink) Sending() bool {
 	return l.outData != nil
 }
 
-// SetCall werkt de eigen roepnaam bij.
-func (l *ChatLink) SetCall(call, grid string) {
-	l.Cfg.MyCall, l.Cfg.MyGrid = call, grid
-	l.myHash = CallHash16(call)
-}
-
 // ---------------------------------------------------------------- berichten
 
 func packMessage(kind int, text string, img []byte, sizeIdx int) []byte {
@@ -305,12 +299,6 @@ func unpackMessage(b []byte, complete bool) *ChatMessage {
 			Partial: !complete || len(body) < n}
 	}
 	return nil
-}
-
-// MsgBlocks schat het aantal blokken (en dus de tijd) voor een bericht.
-func (l *ChatLink) MsgBlocks(nBytes int) int {
-	bs := ChatDataBits(l.level) / 8
-	return (nBytes + 4 + bs - 1) / bs
 }
 
 // MaxProefHerhaal: zo vaak wordt een proefuitzending hoogstens herhaald.

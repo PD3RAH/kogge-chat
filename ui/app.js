@@ -35,7 +35,6 @@ function toast(t, cls = "") {
   setTimeout(() => d.remove(), 6000);
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const fmtUtc = u => u ? `${u.slice(0, 2)}:${u.slice(2, 4)}:${u.slice(4, 6)}` : "";
 const fmtDial = hz => { if (!hz) return "--.---.---"; const s = String(Math.round(hz)).padStart(8, "0"); return `${s.slice(0, -6)}.${s.slice(-6, -3)}.${s.slice(-3)}`; };
 const sgn = v => (v >= 0 ? "+" : "") + v;
 function gridLL(g) {
@@ -66,8 +65,6 @@ function distBear(a, b) {
   const br = (Math.atan2(Math.sin(dl) * Math.cos(f2), Math.cos(f1) * Math.sin(f2) - Math.sin(f1) * Math.cos(f2) * Math.cos(dl)) / r + 360) % 360;
   return [Math.round(km), Math.round(br)];
 }
-const arrowSvg = deg => `<span class="arrow" style="transform:rotate(${deg}deg)"><svg viewBox="0 0 12 12"><path d="M6 0l4 8H7v4H5V8H2z"/></svg></span>`;
-function snrColor(s) { return s >= -8 ? ["#14532d", "#86efac"] : s >= -14 ? ["#134e4a", "#5eead4"] : s >= -18 ? ["#78350f", "#fcd34d"] : ["#7f1d1d", "#fca5a5"]; }
 
 // ------------------------------------------------------------ waterval
 const wf = $("#wf"), wfx = wf.getContext("2d", { willReadFrequently: false });
@@ -276,7 +273,6 @@ function renderLog() {
 }
 
 // ------------------------------------------------------------ status
-let lastQsoDx = null;
 // Voortgang van de uitzending: de server geeft begin en lengte, het venster
 // laat de balk zelf vloeiend vollopen tot de volgende statusupdate.
 let txVoort = null;

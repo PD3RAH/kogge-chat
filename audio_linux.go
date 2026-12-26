@@ -373,24 +373,3 @@ func (linOut) Play(dev string, x []float64, stop <-chan struct{}) error {
 
 func newAudioIn() AudioIn   { return &linIn{} }
 func newAudioOut() AudioOut { return linOut{} }
-
-// leesBinnen leest hoogstens één buffer vol, maar wacht niet langer dan de
-// opgegeven tijd. Zo kan het openen van de ingang een fout teruggeven zonder
-// dat het programma blijft hangen als er simpelweg nog geen geluid is.
-func leesBinnen(r io.Reader, b []byte, wacht time.Duration) (int, error) {
-	type uitslag struct {
-		n   int
-		err error
-	}
-	ch := make(chan uitslag, 1)
-	go func() {
-		n, err := r.Read(b)
-		ch <- uitslag{n, err}
-	}()
-	select {
-	case u := <-ch:
-		return u.n, u.err
-	case <-time.After(wacht):
-		return 0, errors.New("geen geluid binnen de wachttijd")
-	}
-}

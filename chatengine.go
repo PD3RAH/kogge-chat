@@ -59,7 +59,6 @@ type ChatEngine struct {
 	pend       []*pendingBurst
 	txUntil    time.Time
 	busySince  time.Time // sinds wanneer staat er een uitzending te wachten
-	noiseLvl   float64
 	lastSearch time.Time
 	senseIn    []complex128 // werkbuffers voor senseChannel
 	senseOut   []complex128

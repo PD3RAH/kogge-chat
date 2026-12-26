@@ -203,33 +203,6 @@ func chatStroomUit(pos []int) (data, pilots, tonen []int) {
 	return data, pilots, tonen
 }
 
-// chatStroomPos geeft de posities van één symboolstroom in de burst: waar de
-// datasymbolen staan, waar de pilots staan en welke toon elke pilot heeft.
-// stap is 1 voor een stroom die aaneengesloten ligt en 2 voor een gevlochten.
-func chatStroomPos(begin, aantal, stap int) (data, pilots, tonen []int) {
-	pi := 0
-	for i := 0; i < aantal; i++ {
-		pos := begin + i*stap
-		if i%(chatPilotEv+1) == 0 {
-			pilots = append(pilots, pos)
-			tonen = append(tonen, chatPilots[pi%len(chatPilots)])
-			pi++
-			continue
-		}
-		data = append(data, pos)
-	}
-	return data, pilots, tonen
-}
-
-// chatIsPilot geeft voor een reeks met pilots aan welke posities pilots zijn.
-func chatPilotMask(n int) []bool {
-	m := make([]bool, n)
-	for i := 0; i < n; i += chatPilotEv + 1 {
-		m[i] = true
-	}
-	return m
-}
-
 // BuildBurst maakt de symboolreeks van een burst: preamble + kop + datablokken.
 // hdr is 112 bits; blocks bevat per datablok ChatDataBits(level) bits.
 func BuildBurst(hdr []uint8, level int, blocks [][]uint8) []int {
@@ -276,15 +249,6 @@ func ChatKopKlaarSymbolen() int {
 		n = chatPreLen + 2*chatHdrSyms()
 	}
 	return n
-}
-
-// ChatKopKlaarKort: hetzelfde voor een burst met het korte kopblok.
-func ChatKopKlaarKort() int {
-	hs := ChatKortSyms()
-	if ChatVlecht {
-		return chatPreLen + hs + chatDataSyms()
-	}
-	return chatPreLen + hs
 }
 
 // BurstSymbols geeft het aantal symbolen van een burst met n datablokken en
@@ -710,8 +674,8 @@ func chatLevels(C [][]complex128, pilotPos []int, pilotTone []int) (es, sig2 flo
 	return
 }
 
-// chatProbs maakt kansvectoren voor de datasymbolen van één blok.
-// chatProbsIdx werkt als chatProbs, maar op een opgegeven lijst posities.
+// chatProbsIdx maakt kansvectoren voor de datasymbolen van één blok, op een
+// opgegeven lijst posities.
 // Dat is nodig zodra kop en blok door elkaar gevlochten staan.
 func chatProbsIdx(C [][]complex128, idx []int, es, sig2 float64) [][]float64 {
 	out := make([][]float64, 0, len(idx))
@@ -732,32 +696,6 @@ func chatProbsIdx(C [][]complex128, idx []int, es, sig2 float64) [][]float64 {
 		}
 		normN(p)
 		out = append(out, p)
-	}
-	return out
-}
-
-func chatProbs(C [][]complex128, start, nData int, es, sig2 float64) [][]float64 {
-	out := make([][]float64, 0, nData)
-	sc := 2 * math.Sqrt(es) / sig2
-	i := start
-	for len(out) < nData {
-		if (i-start)%(chatPilotEv+1) == 0 {
-			i++ // pilot overslaan
-			continue
-		}
-		p := make([]float64, ChatM)
-		mx := math.Inf(-1)
-		lg := make([]float64, ChatM)
-		for k := 0; k < ChatM; k++ {
-			lg[k] = logI0(sc * cmplx.Abs(C[i][k]))
-			mx = math.Max(mx, lg[k])
-		}
-		for k := 0; k < ChatM; k++ {
-			p[k] = math.Exp(math.Max(lg[k]-mx, -700))
-		}
-		normN(p)
-		out = append(out, p)
-		i++
 	}
 	return out
 }

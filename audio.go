@@ -64,12 +64,10 @@ func controleerUitgang(aout AudioOut, dev string) error {
 // dat KOGGE-CHAT spreekt, zodat je het programma zonder transceiver kunt
 // uitproberen.
 type SimRadio struct {
-	taal    atomic.Value // taal van de bediening: de demo antwoordt in dezelfde taal
-	chat    *chatSimPeer
-	chatBuf []simAudio
-	mu      sync.Mutex
-	myCall  string
-	rng     *rand.Rand
+	taal atomic.Value // taal van de bediening: de demo antwoordt in dezelfde taal
+	chat *chatSimPeer
+	mu   sync.Mutex
+	rng  *rand.Rand
 }
 
 func NewSimRadio() *SimRadio {
@@ -183,7 +181,6 @@ func (simOut) Rate() int { return 48000 }
 type chatSimPeer struct {
 	link    *modem.ChatLink
 	prof    modem.ChatProfile
-	pending []simAudio
 	nextCQ  float64
 	freq    float64
 	lastMsg string

@@ -13,7 +13,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime/debug"
 	"sort"
 	"strings"
@@ -132,7 +131,6 @@ type Engine struct {
 
 	chat   *ChatEngine
 	qsoLog []LoggedQSO
-	notice string
 }
 
 func NewEngine(cfg *Config, hub *Hub) *Engine {
@@ -524,25 +522,6 @@ func (e *Engine) windowAbs(from int64, n int) []float64 {
 	return out
 }
 
-// window geeft n samples vanaf wandkloktijd t0 (nil als niet beschikbaar).
-func (e *Engine) window(t0 time.Time, n int) []float64 {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.anchorTime.IsZero() {
-		return nil
-	}
-	i0 := e.anchorIdx - int64(math.Round(e.anchorTime.Sub(t0).Seconds()*modem.FS))
-	out := make([]float64, n)
-	for i := 0; i < n; i++ {
-		j := i0 + int64(i)
-		if j < 0 || j >= e.total || j < e.total-ringLen {
-			continue
-		}
-		out[i] = e.ring[j%ringLen]
-	}
-	return out
-}
-
 // ------------------------------------------------------------ planner
 
 func (e *Engine) scheduler() {
@@ -637,8 +616,6 @@ func (e *Engine) zendBewaking(now time.Time) {
 	}
 	e.setNotice(fmt.Sprintf("Zendbewaking: de zender stond langer dan %d minuten aan en is losgelaten. Controleer de audio-uitgang en de verbinding met de set.", int(limiet/time.Minute)))
 }
-
-var callRe = regexp.MustCompile(`^[A-Z0-9/]{3,11}$`)
 
 // ------------------------------------------------------------ zenden
 
@@ -1026,13 +1003,6 @@ func (e *Engine) logboekIn(r adifRecord) ([]LoggedQSO, error) {
 		adifWacht = adifWacht[1:]
 	}
 	return gedaan, nil
-}
-
-// schrijfADIF voegt een record toe aan het logboek en meldt elke fout.
-func (e *Engine) schrijfADIF(rec string) error {
-	adifMu.Lock()
-	defer adifMu.Unlock()
-	return schrijfADIFLocked(rec)
 }
 
 func schrijfADIFLocked(rec string) error {

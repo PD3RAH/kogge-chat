@@ -24,6 +24,4 @@ func SluitProces(pid int, forceren bool) error {
 	return errVriendelijk("programma's afsluiten kan alleen op Windows")
 }
 
-func ProcesDraait(pid int) bool { return false }
-
 func procsMogelijk() bool { return false }

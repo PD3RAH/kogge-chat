@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,10 +24,8 @@ import (
 // ---- A: lokale webserver zonder Origin-controle (CSRF) ----
 
 type nepUit struct {
-	bezig   atomic.Int32
-	maxTeg  atomic.Int32
-	klaarMu sync.Mutex
-	klaar   []string
+	bezig  atomic.Int32
+	maxTeg atomic.Int32
 }
 
 func (a *nepUit) Rate() int { return 12000 }

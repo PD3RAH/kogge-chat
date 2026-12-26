@@ -69,8 +69,6 @@ const (
 	// opnieuw inloggen
 	afstandSessieRust = 30 * 24 * time.Hour
 	afstandSessieMax  = 182 * 24 * time.Hour
-	// zo vaak stuurt een apparaat op afstand een hartslag
-	afstandHartslag = 5 * time.Second
 )
 
 // AfstandSessie is één ingelogd apparaat. Van het cookie bewaren we alleen
