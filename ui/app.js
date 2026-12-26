@@ -592,19 +592,19 @@ function loadHeader() {
       zetMacros(c.macros);
     });
 }
-function pushHeader(patch, melding) {
-  if (!hdrCfg) return;
-  Object.assign(hdrCfg, patch);
-  fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(hdrCfg) })
-    .then(() => toast(melding || "Opgeslagen", "ok"));
-}
 $("#btnDemo").onclick = () => {
   if (!hdrCfg) return;
   const aan = !hdrCfg.demoMode;
   // de rapporten van het demostation horen niet bij de echte band (en andersom)
   padPeer = ""; padSnrs = []; tekenPad();
-  pushHeader({ demoMode: aan }, aan ? T("Demo-modus aan: er gaat niets de lucht in") : T("Demo-modus uit: de set is weer actief"));
+  // alleen de demo omzetten; nooit alle instellingen terugsturen, want deze
+  // kopie kan verouderd zijn
+  hdrCfg.demoMode = aan;
   fillHeader(hdrCfg);
+  api("demo", { on: aan }).then(j => {
+    if (j && j.ok) toast(aan ? T("Demo-modus aan: er gaat niets de lucht in") : T("Demo-modus uit: de set is weer actief"), "ok");
+    loadHeader();
+  });
 };
 $("#btnWfWis").onclick = () => { wfWissen(); wisWimpels(); };
 

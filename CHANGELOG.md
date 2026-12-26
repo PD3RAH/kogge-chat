@@ -53,6 +53,9 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   transmission of a device that it logs out, as logging out already did. Once the remote server
   has been closed for good, its port cannot open again, not even briefly.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
+- The Demo button now only switches demo mode. It used to send back a copy of all settings that
+  could be out of date, which could undo recent changes, such as reporting to the station map
+  being switched off again after using the report test (26 Dec 2026).
 
 ## 3.5.1 — not released separately (part of 3.6.0)
 **Transmitter safety**

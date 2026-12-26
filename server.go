@@ -740,6 +740,17 @@ func handleCmd(e *Engine, cmd string, f float64, on bool, n int, hz int64, text 
 		if e.chat != nil {
 			e.chat.LogNow()
 		}
+	case "demo":
+		// Alleen de demo aan of uit. Eerder stuurde het scherm hiervoor alle
+		// instellingen terug, uit een kopie die verouderd kon zijn; zo ging
+		// onder meer het vinkje voor het melden vanzelf uit (26-12-2026).
+		e.Halt()
+		e.mu.Lock()
+		e.cfg.DemoMode = on
+		c := *e.cfg
+		e.mu.Unlock()
+		e.bewaar(&c)
+		e.applyConfig()
 	case "taal":
 		switch text {
 		case "nl", "en", "de":

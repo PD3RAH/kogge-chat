@@ -137,7 +137,7 @@ func TestAfstandAlleenToegestaneOpdrachten(t *testing.T) {
 	_, _, h := afstandProef(t)
 	_, c := inlog(t, h, "proef-wachtwoord")
 	json := map[string]string{"Content-Type": "application/json"}
-	for _, cmd := range []string{"updateNu", "bijwerken", "meldTest", "iets"} {
+	for _, cmd := range []string{"updateNu", "bijwerken", "meldTest", "demo", "iets"} {
 		if w := verzoek(h, http.MethodPost, "/api/cmd", `{"cmd":"`+cmd+`"}`, c, json); w.Code != http.StatusForbidden {
 			t.Errorf("%s op afstand: %d, wil 403", cmd, w.Code)
 		}
