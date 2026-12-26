@@ -64,6 +64,8 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   *Settings → Reporting*. If it is off in your existing settings, it stays off.
 - Fixed: the test report switched reporting on without ticking the box; pressing *Save* after that
   switched it off again.
+- For developers: running the tests no longer touches your own settings. Four tests used to
+  overwrite `config.json` with the default settings (26 Dec 2026).
 - The installer shows accented letters correctly again, also when it is built on Windows
   (26 Dec 2026).
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.

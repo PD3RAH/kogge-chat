@@ -12,13 +12,6 @@ import (
 	"testing"
 )
 
-// Melden staat standaard aan. Een test mag nooit naar de echte kaartserver
-// sturen, dus die krijgt een adres waar niets luistert.
-func TestMain(m *testing.M) {
-	standaardMeldURL = "http://127.0.0.1:9/spot/spot.php"
-	os.Exit(m.Run())
-}
-
 // Melden staat aan bij een nieuwe installatie; wie het uitzette, houdt het uit.
 func TestMeldenStandaardAan(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
