@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 !include "MUI2.nsh"
 !define APPNAME "KOGGE Chat"
 !define VERSION "3.6.0"

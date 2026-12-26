@@ -1,4 +1,4 @@
-MIT-licentie
+﻿MIT-licentie
 
 Copyright (c) 2026 Richard A. Hendriksen, PD3RAH
 
