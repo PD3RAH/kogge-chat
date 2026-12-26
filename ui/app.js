@@ -1420,6 +1420,7 @@ function openWizard() {
       $("#wzRigHost").value = c.rigctldHost || "127.0.0.1";
       $("#wzRigPort").value = String(c.rigctldPort || 4532);
       $("#wzDemo").checked = !!c.demoMode;
+      $("#wzMelden").checked = !!c.melden;
       opts($("#wzIn"), d_(devs.ins), c.audioIn, "Windows-standaard");
       opts($("#wzOut"), d_(devs.outs), c.audioOut, "Windows-standaard");
       wzStap = 1; wzToon();
@@ -1455,6 +1456,8 @@ $("#btnMeldTest").onclick = async () => {
   // eerst opslaan, anders proeft hij met de oude instellingen
   await fetch("/api/config", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...cfg, melden: true, meldURL: $("#cfgMeldURL").value.trim(), meldSleutel: $("#cfgMeldSleutel").value.trim() }) });
+  // melden staat nu aan, dus het vinkje ook; anders zet Opslaan het weer uit
+  $("#cfgMelden").checked = true;
   const j = await fetch("/api/cmd", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cmd: "meldTest" }) }).then(r => r.json()).catch(() => ({ ok: false, msg: "geen antwoord" }));
   if (!j.ok && /^OK:/.test(j.msg || "")) { j.ok = true; j.msg = j.msg.slice(3); }
@@ -1494,6 +1497,7 @@ function wzConfig() {
   c.myCall = $("#wzCall").value.trim().toUpperCase();
   c.myGrid = $("#wzGrid").value.trim();
   c.demoMode = $("#wzDemo").checked;
+  c.melden = $("#wzMelden").checked;
   c.rigModel = $("#wzModel").value;
   c.rigProtocol = r.protocol || "none";
   c.rigSource = r.source === "rigctld" ? "rigctld" : "civ";

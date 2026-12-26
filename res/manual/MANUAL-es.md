@@ -37,7 +37,9 @@ No es FT8, PSK31 ni VARA.
 
 Un breve asistente pide:
 
-1. **Estación** — indicativo y locator. Sin ellos no se transmite nada.
+1. **Estación** — indicativo y locator. Sin ellos no se transmite nada. La casilla *Show me on the station
+   map* está marcada: su indicativo, locator, frecuencia y las estaciones que oye se envían a koggemode.org,
+   ningún mensaje. Desmárquela si no lo desea, o más tarde en *Settings → Reporting*.
 2. **Radio** — elija su modelo, o *No CAT* y sintonice a mano. ¿No aparece? Use Hamlib (rigctld),
    vea la sección 9.
 3. **Audio** — la tarjeta de sonido de la radio, entrada y salida (a menudo *USB Audio CODEC*).

@@ -158,7 +158,7 @@ A complete contact (connect, two messages each way, disconnect) takes about 71 s
 No encryption: every transmission can be decoded by anyone using the public specification.
 
 Radio control: Icom CI-V, Yaesu, Kenwood/Elecraft/FlexRadio, Xiegu, and every radio Hamlib knows
-via `rigctld`. PTT via CAT, RTS, DTR or VOX. ADIF log, eQSL/QRZ log upload, and optional reporting to the station map on koggemode.org.
+via `rigctld`. PTT via CAT, RTS, DTR or VOX. ADIF log, eQSL/QRZ log upload, and reporting to the station map on koggemode.org (can be switched off).
 
 ## Building from source
 
@@ -211,7 +211,7 @@ which can be switched off under *Settings*:
 |---|---|---|---|
 | Update check | on, once a day | only a request for one small file (`versie.json`), with the program version | koggemode.org |
 | On the air now | when the panel refreshes | only a request for the map data; nothing of yours | koggemode.org |
-| Reporting to the station map | **off** | your call sign, locator, band and the stations you hear | koggemode.org |
+| Reporting to the station map | **on**; untick it at first start or under *Settings → Reporting* | your call sign, locator, frequency and mode, and the stations you hear (call sign, locator, signal strength); no messages | koggemode.org |
 | Feedback form | only when you send it | what you type, and a screenshot if you add one | koggemode.org |
 | Log upload to eQSL / QRZ | **off** | the contacts you log | eqsl.cc / qrz.com |
 

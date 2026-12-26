@@ -36,7 +36,9 @@ It is not FT8, PSK31 or VARA.
 
 A short wizard asks for:
 
-1. **Station** — call sign and locator. Nothing is transmitted without these two.
+1. **Station** — call sign and locator. Nothing is transmitted without these two. The box *Show me on the
+   station map* is ticked: your call sign, locator and frequency and the stations you hear are then sent to
+   koggemode.org, no messages. Untick it if you do not want that, or later under *Settings → Reporting*.
 2. **Radio** — choose your model, or *No CAT* and tune by hand. Not in the list? Use the
    Hamlib (rigctld) option, see section 9.
 3. **Audio** — the radio's sound card, input and output (often *USB Audio CODEC*).

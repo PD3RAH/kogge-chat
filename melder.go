@@ -34,8 +34,9 @@ const melderProgramma = "KOGGE-Chat-spotnet-2026"
 //
 // Twee dingen staan voorop. Het mag het zenden en ontvangen nooit ophouden,
 // dus alles gaat via een wachtrij en een eigen draad; loopt de server niet,
-// dan merkt het programma daar niets van. En het gebeurt alleen als je het
-// zelf aanzet: zonder vinkje gaat er niets de deur uit.
+// dan merkt het programma daar niets van. En zonder vinkje
+// gaat er niets de deur uit; het staat standaard aan en is bij de eerste start
+// en onder Instellingen > Melden uit te zetten.
 type melding struct {
 	Kind   string   `json:"kind"` // "tx" (ik zend) of "rx" (ik hoorde iemand)
 	Call   string   `json:"call"`

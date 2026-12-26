@@ -60,8 +60,9 @@ type Config struct {
 	// de kortere uitzending zwaarder.
 	AutoProfile bool `json:"autoProfile"`
 	// Melden stuurt naar een KOGGE Spot-server door dat je zendt en welke
-	// stations je hoort; daar komt de wereldkaart uit. Staat standaard uit:
-	// wat er over jouw station de deur uit gaat, bepaal jij.
+	// stations je hoort; daar komt de wereldkaart uit. Staat standaard
+	// aan (3.6.0); de instelronde laat de keuze zien, en wie het uitzet, houdt
+	// het uit.
 	// Macros zijn de zinnen achter F1 tot en met F8. F1 en F2 doen iets
 	// (CQ roepen, verbinden); de rest zet een zin in het invoerveld.
 	Macros []MacroDef `json:"macros"`
@@ -192,7 +193,7 @@ func defaultConfig() *Config {
 		DataMode: true, SetMode: true,
 		Band: "20m", Bands: defaultBands(),
 		RxFreq: 1500, TxFreq: 1500, TxLevel: 0.5, TxEven: false, AutoSeq: true, AutoALC: true,
-		Watchdog: 6, TuneSec: standaardTuneSec, DemoMode: false, ToonActief: true, HoldTx: true, Mode: "CHAT-W", Blanker: true, Notch: true, Averaging: true,
+		Watchdog: 6, TuneSec: standaardTuneSec, DemoMode: false, ToonActief: true, Melden: true, HoldTx: true, Mode: "CHAT-W", Blanker: true, Notch: true, Averaging: true,
 		AutoProfile: true, VolgBand: true, Thema: "dag", Taal: "",
 		MeldURL:  standaardMeldURL,
 		ChatFreq: 1000, ChatLevel: -1, ChatImg: 1, ChatImgKB: 600,
@@ -511,7 +512,8 @@ func IsChatMode(name string) bool {
 }
 
 // standaardMeldURL is het meldpunt van de wereldkaart op koggemode.org.
-const standaardMeldURL = "https://koggemode.org/spot/spot.php"
+// Alleen de tests veranderen hem, zodat die nooit echt iets melden.
+var standaardMeldURL = "https://koggemode.org/spot/spot.php"
 
 // oudMeldadres herkent het meldpunt uit de proeftijd op pd3rah.nl. Dat
 // draait een oudere versie zonder handdruk en geeft 401; wie het nog in zijn

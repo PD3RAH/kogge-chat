@@ -37,7 +37,10 @@ Het is geen FT8, PSK31 of VARA.
 
 Een korte wizard vraagt om:
 
-1. **Station** — roepnaam en locator. Zonder die twee gaat er niets de lucht in.
+1. **Station** — roepnaam en locator. Zonder die twee gaat er niets de lucht in. Hier staat ook het vinkje
+   *Toon mij op de stationskaart*. Het staat aan: je roepnaam, locator en frequentie en de stations die
+   je hoort gaan dan naar koggemode.org, geen berichten. Wil je dat niet, haal het dan weg; later kan dat
+   onder *Instellingen → Melden*.
 2. **Transceiver** — kies je model, of *Geen CAT* en stem met de hand af. Staat je set er niet bij?
    Gebruik Hamlib (rigctld), zie hoofdstuk 9.
 3. **Audio** — de geluidskaart van de set, ingang en uitgang (vaak *USB Audio CODEC*).

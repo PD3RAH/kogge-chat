@@ -38,7 +38,10 @@ Es ist kein FT8, PSK31 oder VARA.
 
 Ein kurzer Assistent fragt nach:
 
-1. **Station** — Rufzeichen und Locator. Ohne diese beiden wird nichts gesendet.
+1. **Station** — Rufzeichen und Locator. Ohne diese beiden wird nichts gesendet. Der Haken *Mich auf der
+   Stationskarte zeigen* ist gesetzt: Rufzeichen, Locator, Frequenz und die gehörten Stationen gehen dann an
+   koggemode.org, keine Nachrichten. Entferne ihn, wenn du das nicht möchtest, oder später unter
+   *Einstellungen → Melden*.
 2. **Funkgerät** — wähle dein Modell, oder *keins* und stimme von Hand ab. Gerät nicht in der
    Liste? Nimm Hamlib (rigctld), siehe Abschnitt 9.
 3. **Audio** — die Soundkarte des Geräts, Ein- und Ausgang (oft *USB Audio CODEC*).

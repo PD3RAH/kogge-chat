@@ -59,6 +59,11 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   A burst whose header has just been read now holds back a transmission at once, not one step
   later. The "channel busy" message now also suggests a wider filter: with a sharp filter
   narrower than about 2 kHz, noise can still be taken for a signal.
+- Reporting to the station map is now on by default for new installations (26 Dec 2026). The first
+  start shows the choice, before anything can be sent, and you can always switch it off under
+  *Settings → Reporting*. If it is off in your existing settings, it stays off.
+- Fixed: the test report switched reporting on without ticking the box; pressing *Save* after that
+  switched it off again.
 - The installer shows accented letters correctly again, also when it is built on Windows
   (26 Dec 2026).
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.

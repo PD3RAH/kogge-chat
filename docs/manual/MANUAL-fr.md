@@ -38,7 +38,10 @@ KOGGE). Ce n'est ni du FT8, ni du PSK31, ni du VARA.
 
 Un court assistant demande :
 
-1. **Station** — indicatif et locator. Rien n'est émis sans ces deux informations.
+1. **Station** — indicatif et locator. Rien n'est émis sans ces deux informations. La case *Show me on the
+   station map* est cochée : votre indicatif, locator, fréquence et les stations entendues sont alors envoyés à
+   koggemode.org, aucun message. Décochez-la si vous ne le souhaitez pas, ou plus tard sous
+   *Settings → Reporting*.
 2. **Radio** — choisissez votre modèle, ou *No CAT* et accordez à la main. Modèle absent ? Utilisez
    Hamlib (rigctld), voir section 9.
 3. **Audio** — la carte son de la radio, entrée et sortie (souvent *USB Audio CODEC*).
