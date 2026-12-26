@@ -490,18 +490,8 @@ func (rc *RigCtl) Open(c Config) error {
 	// Staat de set (misschien) nog te zenden over CAT, dan eerst loslaten:
 	// na het sluiten kan dat niet meer, en lukt het heropenen niet, dan
 	// blijft hij zenden. Lukt loslaten niet, dan de poort niet aanraken.
-	if rc.transmitting && rc.rig != nil && rc.cfg.PTTMethod == "cat" {
-		var err error
-		for i := 0; i < 3; i++ {
-			if err = rc.rig.PTT(false); err == nil {
-				break
-			}
-			time.Sleep(150 * time.Millisecond)
-		}
-		if err != nil {
-			return fmt.Errorf("de set heeft het loslaten van de PTT niet bevestigd; de poort blijft open: %v", err)
-		}
-		rc.transmitting = false
+	if err := rc.laatLosLocked(); err != nil {
+		return err
 	}
 	rc.closeLocked()
 	rc.cfg = c
@@ -557,12 +547,45 @@ func (rc *RigCtl) Open(c Config) error {
 	return nil
 }
 
+// laatLosLocked laat vóór het sluiten een CAT-PTT los die (misschien) nog
+// aanstaat. Met io en mu vast.
+func (rc *RigCtl) laatLosLocked() error {
+	if !rc.transmitting || rc.rig == nil || rc.cfg.PTTMethod != "cat" {
+		return nil
+	}
+	var err error
+	for i := 0; i < 3; i++ {
+		if err = rc.rig.PTT(false); err == nil {
+			rc.transmitting = false
+			return nil
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	return fmt.Errorf("de set heeft het loslaten van de PTT niet bevestigd; de poort blijft open: %v", err)
+}
+
+// SluitVeilig sluit de poort, maar niet terwijl de set nog zendt. Tussen een
+// Halt en het sluiten kan een nieuwe uitzending de PTT hebben aangezet; die
+// gaat hier in dezelfde I/O-beurt los. Lukt dat niet, dan blijft de poort open
+// (review 26-12-2026).
+func (rc *RigCtl) SluitVeilig() error {
+	rc.io.Lock()
+	defer rc.io.Unlock()
+	rc.mu.Lock()
+	defer rc.mu.Unlock()
+	if err := rc.laatLosLocked(); err != nil {
+		return err
+	}
+	rc.closeLocked()
+	return nil
+}
+
 func (rc *RigCtl) closeLocked() {
 	// Bij PTT via RTS of DTR de lijn eerst zelf laag zetten. De meeste
 	// drivers doen dat ook bij het sluiten, maar niet allemaal; een lijn die
 	// hoog blijft staan houdt de zender aan. Bij CAT-PTT kan dat hier niet
-	// (dat vraagt een transactie over de lijn); daar laat Halt de PTT los
-	// voordat er gesloten wordt.
+	// (dat vraagt een transactie over de lijn); daar laten Halt en
+	// laatLosLocked de PTT los voordat er gesloten wordt.
 	if rc.cfg.PTTMethod == "rts" || rc.cfg.PTTMethod == "dtr" {
 		if err := rc.setLineLocked(false); err == nil {
 			rc.transmitting = false

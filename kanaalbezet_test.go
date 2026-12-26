@@ -135,7 +135,8 @@ func TestBurstOnderwegHoudtKanaalBezet(t *testing.T) {
 		wil bool
 	}{
 		{pendingBurst{freq: 1010, endAt: 200000}, true},
-		{pendingBurst{freq: 1010, endAt: 90000}, false},
+		{pendingBurst{freq: 1010, endAt: 90000}, true}, // binnen, maar nog niet gedecodeerd
+		{pendingBurst{freq: 1010, endAt: 200000, done: true}, false},
 		{pendingBurst{freq: 1010, endAt: -1}, false},
 		{pendingBurst{freq: 1600, endAt: 200000}, false},
 	} {

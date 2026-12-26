@@ -32,9 +32,9 @@ type meldPatroon struct {
 }
 
 var meldPatronen = []meldPatroon{
-	{regexp.MustCompile(`^Het kanaal was langer dan 2,5 minuut bezet; de wachtende uitzending is niet verstuurd\.$`), map[string]string{
-		"en": "The channel was busy for more than 2.5 minutes; the waiting transmission was not sent.",
-		"de": "Der Kanal war länger als 2,5 Minuten belegt; die wartende Aussendung wurde nicht gesendet."}},
+	{regexp.MustCompile(`^Het kanaal was langer dan 2,5 minuut bezet; de wachtende uitzending is niet verstuurd\. Is de band stil, kies dan in de set een breder filter \(2,4 kHz of meer\)\.$`), map[string]string{
+		"en": "The channel was busy for more than 2.5 minutes; the waiting transmission was not sent. If the band is quiet, select a wider filter in the radio (2.4 kHz or more).",
+		"de": "Der Kanal war länger als 2,5 Minuten belegt; die wartende Aussendung wurde nicht gesendet. Ist das Band ruhig, wähle im Gerät ein breiteres Filter (2,4 kHz oder mehr)."}},
 	{regexp.MustCompile(`^De audio-ingang is overstuurd\. Zet het USB-audioniveau van de set \(of het opnameniveau in Windows\) lager\.$`), map[string]string{
 		"en": "The audio input is overloaded. Turn down the radio's USB audio level (or the recording level in Windows).",
 		"de": "Der Audioeingang ist übersteuert. Stelle den USB-Audiopegel des Geräts (oder den Aufnahmepegel in Windows) niedriger ein."}},

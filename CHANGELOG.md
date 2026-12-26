@@ -52,6 +52,13 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   transmit locks, so Stop does not wait for it. A new password now immediately stops a
   transmission of a device that it logs out, as logging out already did. Once the remote server
   has been closed for good, its port cannot open again, not even briefly.
+- Seventh review round (26 Dec 2026): the CAT port is never closed while the radio is keyed. A
+  transmission that started just as you switched to demo mode or released the port could leave
+  the radio transmitting with no way to stop it. PTT is now released in the same step; if the
+  radio does not confirm that, the port stays open. Demo mode never keys a real radio.
+  A burst whose header has just been read now holds back a transmission at once, not one step
+  later. The "channel busy" message now also suggests a wider filter: with a sharp filter
+  narrower than about 2 kHz, noise can still be taken for a signal.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 - The Demo button now only switches demo mode. It used to send back a copy of all settings that
   could be out of date, which could undo recent changes, such as reporting to the station map

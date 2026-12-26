@@ -277,6 +277,12 @@ func (e *Engine) applyConfig() {
 	e.demoWas = c.DemoMode
 	nieuweIn := e.ain
 	e.mu.Unlock()
+	if c.DemoMode {
+		// Na de Stop van de aanroeper kan er nog een uitzending begonnen
+		// zijn, met de echte audio-uitgang en de PTT van de set. Die hier
+		// stoppen; vanaf nu zendt alles in de demo (review 26-12-2026).
+		e.Halt()
+	}
 	if oudeIn != nil {
 		oudeIn.Stop()
 	}
@@ -299,8 +305,13 @@ func (e *Engine) applyConfig() {
 		// niet alsnog openen
 		rigGen.Add(1)
 		rigOpenMu.Lock()
-		e.rig.Close()
+		err := e.rig.SluitVeilig()
 		rigOpenMu.Unlock()
+		if err != nil {
+			// poort open laten: de zendbewaking blijft proberen los te laten
+			e.setNotice("Transceiver: " + err.Error())
+			return
+		}
 		e.rig.mu.Lock()
 		e.rig.Status, e.rig.OK, e.rig.lastOK, e.rig.FreqHz = "demo-modus", true, time.Now(), c.dialHz()
 		e.rig.mu.Unlock()
@@ -730,6 +741,13 @@ func (e *Engine) zetPTTAan(stop <-chan struct{}) (bool, error) {
 		if !a.magZendenVoor(door) {
 			return false, nil
 		}
+	}
+	// in de demo gaat de PTT van een echte set nooit aan
+	e.mu.Lock()
+	demo := e.cfg.DemoMode
+	e.mu.Unlock()
+	if demo {
+		return true, nil
 	}
 	return true, e.rig.PTT(true)
 }
@@ -1331,10 +1349,9 @@ func (e *Engine) laatPoortLos() (bool, string) {
 // door "poort loslaten" en door de CAT-test in de instellingen.
 func (e *Engine) maakPoortVrij() (bool, string) {
 	e.Halt()
-	if e.rig.Transmitting() {
+	if e.rig.Transmitting() || e.rig.SluitVeilig() != nil {
 		return false, tr(huidigeTaal(), "De set heeft het loslaten van de PTT niet bevestigd. De poort blijft open, zodat KOGGE Chat hem nog op ontvangst kan zetten. Zet de set zo nodig met de hand op ontvangst en probeer het opnieuw.")
 	}
-	e.rig.Close()
 	return true, ""
 }
 

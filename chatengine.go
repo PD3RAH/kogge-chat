@@ -341,7 +341,7 @@ func (c *ChatEngine) Poll() {
 				c.link.Afbreken("kanaal te lang bezet, niet uitgezonden")
 			}
 			c.mu.Unlock()
-			go c.eng.setNotice("Het kanaal was langer dan 2,5 minuut bezet; de wachtende uitzending is niet verstuurd.")
+			go c.eng.setNotice("Het kanaal was langer dan 2,5 minuut bezet; de wachtende uitzending is niet verstuurd. Is de band stil, kies dan in de set een breder filter (2,4 kHz of meer).")
 			pending = false
 		}
 	} else if !busy {
@@ -364,6 +364,11 @@ func (c *ChatEngine) Poll() {
 	// zoeken naar bursts; dit is het zware werk en gebeurt buiten mu
 	c.search(prof)
 	c.processPending(prof)
+	// is er net een kop gelezen van een burst die nog doorloopt, dan nu al
+	// wachten en niet pas in de volgende ronde (review 26-12-2026)
+	if c.burstOnderweg(prof) {
+		busy = true
+	}
 
 	door := c.eng.zendDoor()
 	c.eng.mu.Lock()
@@ -520,17 +525,15 @@ func kanaalNiveau(verm []float64, f0, breed float64) float64 {
 
 // burstOnderweg: er komt een KOGGE-burst binnen die nog niet af is, op de
 // frequentie waar we gaan zenden. De kop zegt hoe lang hij duurt, dus dit werkt
-// ook bij signalen die te zwak zijn voor senseChannel. Alleen vanuit Poll
-// (onder pollMu).
+// ook bij signalen die te zwak zijn voor senseChannel. Is hij binnen maar nog niet
+// gedecodeerd, dan telt hij ook: eerst lezen, dan pas zenden. Alleen vanuit
+// Poll (onder pollMu).
 func (c *ChatEngine) burstOnderweg(prof modem.ChatProfile) bool {
 	c.mu.Lock()
 	f0 := c.txFreq()
 	c.mu.Unlock()
-	c.eng.mu.Lock()
-	total := c.eng.total
-	c.eng.mu.Unlock()
 	for _, p := range c.pend {
-		if !p.done && p.endAt > total && math.Abs(p.freq-f0) < prof.Bandwidth()+20 {
+		if !p.done && p.endAt >= 0 && math.Abs(p.freq-f0) < prof.Bandwidth()+20 {
 			return true
 		}
 	}
