@@ -124,7 +124,8 @@ type Afstand struct {
 	hub        *Hub
 	mux        http.Handler
 	srv        *http.Server
-	fout       string // waarom de ingang niet draait (poort bezet e.d.)
+	ln         net.Listener // de poort van srv
+	fout       string       // waarom de ingang niet draait (poort bezet e.d.)
 	pogin      map[string]*afstandPoging
 	// Zendrecht (review 24-12): wie de laatste zendopdracht gaf. "" is de
 	// shack zelf (of niemand). Een apparaat op afstand houdt zijn zendrecht
@@ -203,22 +204,40 @@ func pbkdf2SHA256(ww, zout []byte, iter, lengte int) []byte {
 	return uit[:lengte]
 }
 
-func (a *Afstand) zetWachtwoordLocked(ww string) error {
+// wachtwoordHash rekent een nieuw wachtwoord om; een variabele, zodat een test
+// kan nagaan dat er dan geen sloten vaststaan.
+var wachtwoordHash = pbkdf2SHA256
+
+// nieuwWachtwoord: een omgerekend wachtwoord, klaar om in te stellen.
+type nieuwWachtwoord struct {
+	zout, hash string
+	iteraties  int
+}
+
+// maakWachtwoord keurt een wachtwoord en rekent het om. Dat kost tientallen
+// milliseconden: niet aanroepen met e.pttMu of a.mu vast, want dan wacht een
+// Stop daarop (review 26-12-2026).
+func maakWachtwoord(ww string) (nieuwWachtwoord, error) {
 	if len([]rune(ww)) < afstandMinWachtwoord {
-		return fmt.Errorf("het wachtwoord moet minstens %d tekens hebben", afstandMinWachtwoord)
+		return nieuwWachtwoord{}, fmt.Errorf("het wachtwoord moet minstens %d tekens hebben", afstandMinWachtwoord)
 	}
 	zout := make([]byte, 16)
 	if _, err := rand.Read(zout); err != nil {
-		return err
+		return nieuwWachtwoord{}, err
 	}
-	a.b.Zout = hex.EncodeToString(zout)
-	a.b.Iteraties = afstandIteraties
-	a.b.Hash = hex.EncodeToString(pbkdf2SHA256([]byte(ww), zout, afstandIteraties, 32))
+	return nieuwWachtwoord{
+		zout:      hex.EncodeToString(zout),
+		hash:      hex.EncodeToString(wachtwoordHash([]byte(ww), zout, afstandIteraties, 32)),
+		iteraties: afstandIteraties,
+	}, nil
+}
+
+func (a *Afstand) zetWachtwoordLocked(n nieuwWachtwoord) {
+	a.b.Zout, a.b.Hash, a.b.Iteraties = n.zout, n.hash, n.iteraties
 	// een nieuw wachtwoord meldt alle apparaten af, ook hun open streams
 	a.b.Sessies = nil
 	a.hartslag = map[string]time.Time{}
 	go a.hub.verbreekSessies(nil)
-	return nil
 }
 
 func (a *Afstand) wachtwoordKlopt(ww string) bool {
@@ -1209,12 +1228,6 @@ func (a *Afstand) Start() {
 		a.zetFout("certificaat: " + err.Error())
 		return
 	}
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", poort))
-	if err != nil {
-		a.zetFout(fmt.Sprintf("poort %d is niet beschikbaar: %s", poort, err.Error()))
-		log.Printf("bediening op afstand: %v", err)
-		return
-	}
 	srv := &http.Server{
 		Handler:           a.handler(),
 		TLSConfig:         a.tlsInstellingen(cert),
@@ -1223,13 +1236,22 @@ func (a *Afstand) Start() {
 		IdleTimeout:       120 * time.Second,
 		ErrorLog:          log.New(stilLog{}, "", 0),
 	}
+	// De controle, het openen van de poort en het vastleggen ervan in één
+	// keer onder mu: Sluit ziet de poort dus altijd, of er komt er geen
+	// (review 26-12-2026).
 	a.mu.Lock()
 	if a.gesloten { // intussen begonnen met afsluiten
 		a.mu.Unlock()
-		_ = ln.Close()
 		return
 	}
-	a.srv, a.fout = srv, ""
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", poort))
+	if err != nil {
+		a.fout = fmt.Sprintf("poort %d is niet beschikbaar: %s", poort, err.Error())
+		a.mu.Unlock()
+		log.Printf("bediening op afstand: %v", err)
+		return
+	}
+	a.srv, a.ln, a.fout = srv, ln, ""
 	a.mu.Unlock()
 	log.Printf("bediening op afstand aan op poort %d (%s)", poort, strings.Join(eigenAdressen(), ", "))
 	go func() {
@@ -1264,14 +1286,19 @@ func (a *Afstand) Sluit() {
 
 func (a *Afstand) Stop() {
 	a.mu.Lock()
-	srv := a.srv
-	a.srv = nil
+	srv, ln := a.srv, a.ln
+	a.srv, a.ln = nil, nil
 	a.mu.Unlock()
 	if srv != nil {
 		ctx, stop := context.WithTimeout(context.Background(), 2*time.Second)
 		_ = srv.Shutdown(ctx)
 		stop()
 		_ = srv.Close() // ook open /events-verbindingen
+		if ln != nil {
+			// ook als ServeTLS nog niet begonnen was en srv de poort dus niet
+			// kende; pas na Shutdown, anders meldt ServeTLS een storing
+			_ = ln.Close()
+		}
 		log.Println("bediening op afstand uit")
 	}
 }
@@ -1427,17 +1454,24 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, map[string]any{"ok": true, "stand": a.Stand()})
 			return
 		}
-		geefVrij := func() {}
+		pttVrij, opdrachtVrij := func() {}, func() {}
+		var nieuwWW nieuwWachtwoord
 		if req.Wachtwoord != "" {
+			// het rekenwerk vóór de sloten: een Stop wacht er niet op
+			var err error
+			if nieuwWW, err = maakWachtwoord(req.Wachtwoord); err != nil {
+				writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
+				return
+			}
 			// een nieuw wachtwoord meldt alle apparaten af: niet midden in
 			// een zendopdracht of een PTT-aan van een van hen
 			a.opdrachtMu.Lock()
 			a.e.pttMu.Lock()
-			geefVrij = sync.OnceFunc(func() {
-				a.e.pttMu.Unlock()
-				a.opdrachtMu.Unlock()
-			})
-			defer geefVrij() // ook bij een vroege return
+			pttVrij = sync.OnceFunc(a.e.pttMu.Unlock)
+			opdrachtVrij = sync.OnceFunc(a.opdrachtMu.Unlock)
+			// ook bij een vroege return
+			defer opdrachtVrij()
+			defer pttVrij()
 		}
 		a.mu.Lock()
 		oudB, oudHart := a.b, a.hartslag
@@ -1463,11 +1497,7 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 			a.b.LetsEncrypt = *req.LetsEncrypt
 		}
 		if req.Wachtwoord != "" {
-			if err := a.zetWachtwoordLocked(req.Wachtwoord); err != nil {
-				a.mu.Unlock()
-				writeJSON(w, map[string]any{"ok": false, "msg": err.Error()})
-				return
-			}
+			a.zetWachtwoordLocked(nieuwWW)
 		}
 		if req.Poort != 0 {
 			if req.Poort < 1024 || req.Poort > 65535 {
@@ -1493,7 +1523,13 @@ func (a *Afstand) beheer(w http.ResponseWriter, r *http.Request) {
 		a.mu.Unlock()
 		// de sessies zijn weg: sloten los vóór de herstart, anders wacht een
 		// Stop (en dus PTT uit) op srv.Shutdown
-		geefVrij()
+		pttVrij()
+		if req.Wachtwoord != "" {
+			// meteen stoppen wat een afgemeld apparaat nog had lopen, net als
+			// bij afmelden; niet pas bij de volgende tik van de bewaking
+			a.controleerZendrechtLocked()
+		}
+		opdrachtVrij()
 		a.Start()
 		if err != nil {
 			writeJSON(w, map[string]any{"ok": false, "msg": "Instellingen konden niet worden opgeslagen: " + err.Error(), "stand": a.Stand()})

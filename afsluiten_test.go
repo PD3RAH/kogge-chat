@@ -74,20 +74,19 @@ func TestAfsluitenLaatPTTMeteenLos(t *testing.T) {
 	stopt := hangendeAfstandsserver(t, a)
 
 	klaar := make(chan struct{})
-	begin := time.Now()
 	go func() {
 		defer close(klaar)
 		e.Afsluiten()
 	}()
-	for n.zendt() && time.Since(begin) < 5*time.Second {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if d := time.Since(begin); d > 500*time.Millisecond {
-		t.Errorf("de PTT ging pas na %v los; verwacht < 500 ms", d)
+
+	// zodra de server begint te stoppen, moet de PTT al los zijn; geen
+	// tijdslimiet, want die zegt op een trage pc niets
+	wachtOp(t, stopt, "het stoppen van de server")
+	if n.zendt() {
+		t.Error("de PTT was nog aan toen het wachten op de afstandsserver begon")
 	}
 
 	// een opdracht die nog net binnenkwam terwijl de server stopt
-	wachtOp(t, stopt, "het stoppen van de server")
 	if aan, _ := e.zetPTTAan(make(chan struct{})); aan {
 		t.Error("tijdens het afsluiten ging de PTT nog aan")
 	}
@@ -167,5 +166,45 @@ func TestGeenNieuweAfstandsserverNaAfsluiten(t *testing.T) {
 	a.mu.Unlock()
 	if draait {
 		t.Error("na Afsluiten draait er weer een afstandsserver")
+	}
+}
+
+// Is Sluit klaar, dan gaat de poort niet meer open, ook niet even, door een
+// Start die nog bezig was (review 26-12-2026).
+func TestPoortGaatNietMeerOpenNaSluit(t *testing.T) {
+	_, a, _, _ := review36Proef(t)
+	for i := 0; i < 5; i++ {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		adres := ln.Addr().(*net.TCPAddr)
+		ln.Close()
+		a.mu.Lock()
+		a.gesloten = false
+		a.b.Aan, a.b.Poort = true, adres.Port
+		a.mu.Unlock()
+		klaar := make(chan struct{})
+		go func() {
+			defer close(klaar)
+			a.Start()
+		}()
+		time.Sleep(time.Duration(i) * 200 * time.Microsecond)
+		a.Sluit()
+		// Start vasthouden waar hij a.mu nodig heeft, en kijken of de poort
+		// intussen toch opengaat
+		a.mu.Lock()
+		open := false
+		for begin := time.Now(); !open && time.Since(begin) < 100*time.Millisecond; {
+			if c, err := net.DialTimeout("tcp", adres.String(), 20*time.Millisecond); err == nil {
+				c.Close()
+				open = true
+			}
+		}
+		a.mu.Unlock()
+		wachtOp(t, klaar, "Start")
+		if open {
+			t.Fatal("de poort ging na Sluit nog open")
+		}
 	}
 }

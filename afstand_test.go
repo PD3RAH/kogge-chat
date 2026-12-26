@@ -36,9 +36,11 @@ func afstandProef(t *testing.T) (*Engine, *Afstand, http.Handler) {
 	a := e.afstand
 	a.mu.Lock()
 	a.extraHosts = []string{"192.168.1.20"}
-	if err := a.zetWachtwoordLocked("proef-wachtwoord"); err != nil {
+	ww, err := maakWachtwoord("proef-wachtwoord")
+	if err != nil {
 		t.Fatal(err)
 	}
+	a.zetWachtwoordLocked(ww)
 	a.mu.Unlock()
 	return e, a, a.handler()
 }
@@ -203,11 +205,7 @@ func TestAfstandEigenSchermNietGeraakt(t *testing.T) {
 }
 
 func TestAfstandWachtwoordTeKort(t *testing.T) {
-	_, a, _ := afstandProef(t)
-	a.mu.Lock()
-	err := a.zetWachtwoordLocked("kort")
-	a.mu.Unlock()
-	if err == nil {
+	if _, err := maakWachtwoord("kort"); err == nil {
 		t.Fatal("een te kort wachtwoord werd geaccepteerd")
 	}
 }

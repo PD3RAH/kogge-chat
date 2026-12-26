@@ -48,6 +48,10 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   Once closing has started, PTT can no longer be keyed (a request arriving at the last moment
   could key the radio just before the CAT port closed), and a restart of the remote server that
   was already under way no longer opens a new one.
+- Sixth review round (26 Dec 2026): hashing a new remote password no longer happens under the
+  transmit locks, so Stop does not wait for it. A new password now immediately stops a
+  transmission of a device that it logs out, as logging out already did. Once the remote server
+  has been closed for good, its port cannot open again, not even briefly.
 - Contains a copy of golang.org/x/crypto/acme and acme/autocert (BSD licence) in internal/acme.
 
 ## 3.5.1 — not released separately (part of 3.6.0)
