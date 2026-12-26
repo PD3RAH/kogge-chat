@@ -25,7 +25,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -223,7 +222,7 @@ func (e *Engine) uploadQSO(adif string) {
 // UploadLogboek stuurt het hele ADIF-logboek in één keer op. Voor eQSL en QRZ
 // gaat dat contact voor contact; TQSL kan het bestand in zijn geheel aan.
 func (e *Engine) UploadLogboek(waar string) (int, error) {
-	pad := filepath.Join(docDir(), "koggechat_log.adi")
+	pad := logboekPad()
 	ruw, err := os.ReadFile(pad)
 	if err != nil {
 		return 0, errVriendelijk("het logboek is nog leeg")

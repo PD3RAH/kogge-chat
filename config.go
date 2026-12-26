@@ -220,6 +220,9 @@ func docDir() string {
 	return d
 }
 
+// logboekPad is de plaats van het ADIF-logboek.
+func logboekPad() string { return filepath.Join(docDir(), "koggechat_log.adi") }
+
 var cfgMu sync.Mutex
 
 func loadConfig() *Config {

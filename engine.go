@@ -12,7 +12,6 @@ import (
 	"log"
 	"math"
 	"os"
-	"path/filepath"
 	"runtime/debug"
 	"sort"
 	"strings"
@@ -1006,7 +1005,7 @@ func (e *Engine) logboekIn(r adifRecord) ([]LoggedQSO, error) {
 }
 
 func schrijfADIFLocked(rec string) error {
-	p := filepath.Join(docDir(), "koggechat_log.adi")
+	p := logboekPad()
 	f, err := os.OpenFile(p, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
 	if err != nil {
 		return err

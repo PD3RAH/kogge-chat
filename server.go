@@ -320,7 +320,7 @@ func startServer(e *Engine, hub *Hub, port int) (string, error) {
 	mux.HandleFunc("/api/devices", func(w http.ResponseWriter, r *http.Request) {
 		ins, outs := ListAudio()
 		writeJSON(w, map[string]any{"ins": ins, "outs": outs, "ports": ListPorts(), "rigs": rigPresets,
-			"logPath": filepath.Join(docDir(), "kogge_log.adi")})
+			"logPath": logboekPad()})
 	})
 	mux.HandleFunc("/api/testcat", func(w http.ResponseWriter, r *http.Request) {
 		var c Config

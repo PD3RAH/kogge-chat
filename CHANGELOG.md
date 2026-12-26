@@ -66,6 +66,7 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   switched it off again.
 - "No more answer, connection closed" and "the other station disconnected" now appear in English
   and German too; they stayed in Dutch (26 Dec 2026).
+- Settings now shows the right file name of the logbook, `koggechat_log.adi` (26 Dec 2026).
 - For developers: about 230 lines of unused code removed (26 Dec 2026). Nothing changes in how the
   program works; the transmitted signal is identical.
 - For developers: running the tests no longer touches your own settings. Four tests used to
