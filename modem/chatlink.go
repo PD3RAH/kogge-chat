@@ -132,6 +132,9 @@ type ChatLink struct {
 	roundID     int
 	needConnAck bool
 	sendDisc    bool
+	onleesbaar  bool // wij verbreken omdat het bericht niet te lezen is
+	dataUit     bool // er is een datablok gezonden sinds het laatste antwoord
+	vergeefs    int  // zoveel antwoorden achter elkaar zonder nieuw blok
 
 	// inkomend
 	inBlocks map[int][]byte
@@ -403,6 +406,7 @@ func (l *ChatLink) Connect(call, grid string, now float64) {
 	l.peerGrid = grid
 	l.state = StCalling
 	l.sess = (l.sess + 1) & 7
+	l.onleesbaar = false
 	l.resetTransfer()
 	l.retries = 0
 	l.waiting = false
@@ -428,6 +432,7 @@ func (l *ChatLink) Disconnect(now float64) {
 
 func (l *ChatLink) resetTransfer() {
 	l.outData, l.round, l.outSent = nil, nil, 0
+	l.dataUit, l.vergeefs = false, 0
 	l.inBlocks = map[int][]byte{}
 	l.inBuf, l.inID, l.inDone, l.inRoundN = nil, -1, false, 0
 	l.roundID = 0
@@ -538,7 +543,11 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 		h.Type = TypeDisc
 		syms := BuildBurst(h.Bits(), 0, nil)
 		// de eigen kant sluit meteen; het tegenstation hoort de DISC
-		l.closeLink("verbinding verbroken")
+		if l.onleesbaar {
+			l.closeLink("tegenstation kan het bericht niet lezen, verbinding gesloten")
+		} else {
+			l.closeLink("verbinding verbroken")
+		}
 		return syms, "DISC"
 	case l.state == StCalling:
 		l.zetID()
@@ -630,6 +639,7 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 			if r.last {
 				h.Flags |= FlagEnd
 			}
+			l.dataUit = true
 			return BuildBurst(l.kopBits(h), h.Level, blocks),
 				fmt.Sprintf("DATA %d-%d van %d", first, first+len(blocks)-1, len(r.blocks))
 		}
@@ -679,7 +689,9 @@ func (l *ChatLink) metIdentificatie(now float64, syms []int, desc string) ([]int
 	if l.state == StIdle || strings.HasPrefix(desc, "CONN") || desc == "CQ" {
 		return syms, desc, 0
 	}
-	if now+BurstDuur(l.Cfg.Profile, syms)-l.laatsteID <= IDInterval {
+	// ligt de vorige identificatie in de toekomst, dan is de klok
+	// teruggezet en zegt het verschil niets: de roepnaam gaat mee
+	if now >= l.laatsteID && now+BurstDuur(l.Cfg.Profile, syms)-l.laatsteID <= IDInterval {
 		return syms, desc, 0
 	}
 	id, _ := l.BeaconBurst()
@@ -835,15 +847,41 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 	}
 }
 
+// geenVoortgang telt een antwoord op onze data zonder dat er een blok bij
+// kwam. Het tegenstation hoort ons dan wel, maar kan het bericht niet lezen.
+// Zonder grens herhaalde de zender hetzelfde blok voor altijd; nu verbreekt
+// hij na evenveel vergeefse pogingen als zonder antwoord (review 26-12-2026).
+func (l *ChatLink) geenVoortgang() {
+	if !l.dataUit {
+		return // dit antwoord gaat niet over een nieuwe poging
+	}
+	l.dataUit = false
+	l.vergeefs++
+	if l.vergeefs > l.Cfg.Retries {
+		l.sendDisc, l.onleesbaar = true, true
+	}
+}
+
 func (l *ChatLink) handleAck(h ChatHdr) {
 	r := l.round
-	if r == nil || l.outData == nil || h.AckID != r.id {
+	if r == nil || l.outData == nil {
 		return
 	}
+	if h.AckID != r.id {
+		l.geenVoortgang()
+		return
+	}
+	nieuw := false
 	for i := range r.acked {
 		if i < AckWindow && h.AckMap&(1<<uint(i)) != 0 {
+			nieuw = nieuw || !r.acked[i]
 			r.acked[i] = true
 		}
+	}
+	if nieuw {
+		l.dataUit, l.vergeefs = false, 0
+	} else {
+		l.geenVoortgang()
 	}
 	nAck := 0
 	for _, a := range r.acked {
@@ -943,6 +981,7 @@ func (l *ChatLink) closeLink(reason string) {
 	l.peer, l.peerHash, l.PeerFreq = "", 0, 0
 	l.resetTransfer()
 	l.waiting, l.txArmed = false, false
+	l.sendDisc, l.onleesbaar = false, false
 	l.emit(ChatEvent{Kind: "disconnect", Text: reason})
 }
 
@@ -1080,7 +1119,18 @@ func (l *ChatLink) Kick(now float64) {
 	}
 }
 
-// ArmBeacon plant een CQ-uitzending (ook als het automatische baken uit staat).
+// StopCQ laat een klaargezette CQ vervallen (Stop TX). Staat het vaste baken aan,
+// dan komt dat pas na zijn gewone tussenpoos weer.
+func (l *ChatLink) StopCQ(now float64) {
+	if !l.beaconNow && (l.nextBeacon == 0 || l.nextBeacon > now) {
+		return
+	}
+	l.beaconNow, l.nextBeacon = false, 0
+	if l.Cfg.Beacon {
+		l.nextBeacon = now + l.Cfg.BeaconEv
+	}
+}
+
 // AnnuleerWachtend: een klaargezette CQ (en het vaste baken) vervalt.
 // Gebruikt als de bediening op afstand wegvalt (3.6): dan mag er niets meer
 // "later vanzelf" de lucht in gaan.
@@ -1089,6 +1139,7 @@ func (l *ChatLink) AnnuleerWachtend() {
 	l.nextBeacon = 0
 }
 
+// ArmBeacon plant een CQ-uitzending (ook als het automatische baken uit staat).
 func (l *ChatLink) ArmBeacon(now float64) {
 	l.beaconNow = true
 	l.nextBeacon = now + 1

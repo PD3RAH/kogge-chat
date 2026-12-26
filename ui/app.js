@@ -934,6 +934,7 @@ const SYSREGELS = [
   [/^snelheid niveau (\d+) \((\d+) bytes per blok\)$/, "speed level $1 ($2 bytes per block)", "Geschwindigkeit Stufe $1 ($2 Bytes pro Block)"],
   [/^geen antwoord, poging (\d+)$/, "no answer, attempt $1", "keine Antwort, Versuch $1"],
   [/^geen antwoord meer, verbinding gesloten$/, "no more answer, connection closed", "keine Antwort mehr, Verbindung geschlossen"],
+  [/^tegenstation kan het bericht niet lezen, verbinding gesloten$/, "the other station cannot read the message, connection closed", "Gegenstation kann die Nachricht nicht lesen, Verbindung geschlossen"],
   [/^verbinding verbroken$/, "disconnected", "Verbindung getrennt"],
   [/^tegenstation heeft de verbinding verbroken$/, "the other station disconnected", "Gegenstation hat die Verbindung getrennt"],
   [/^kanaal te lang bezet, niet uitgezonden$/, "channel busy too long, not transmitted", "Kanal zu lange belegt, nicht gesendet"],

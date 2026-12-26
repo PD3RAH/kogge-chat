@@ -57,6 +57,7 @@ type ChatEngine struct {
 	pollMu     sync.Mutex
 	searched   int64 // tot welk sample is al gezocht
 	pend       []*pendingBurst
+	begin      time.Time // nulpunt van now
 	txUntil    time.Time
 	busySince  time.Time // sinds wanneer staat er een uitzending te wachten
 	lastSearch time.Time
@@ -110,7 +111,7 @@ func (c *ChatEngine) logQSO() {
 }
 
 func NewChatEngine(e *Engine) *ChatEngine {
-	return &ChatEngine{eng: e}
+	return &ChatEngine{eng: e, begin: time.Now()}
 }
 
 // Configure (her)start de chatlaag.
@@ -144,7 +145,15 @@ func (c *ChatEngine) Configure(cfg *Config) {
 	}
 }
 
-func (c *ChatEngine) now() float64 { return float64(time.Now().UnixNano()) / 1e9 }
+// now is de tijd voor de verbinding, in seconden. Hij loopt gelijkmatig door
+// als de klok van de pc verzet wordt; anders kwamen de roepnaam en de
+// herhalingen minuten te laat (review 26-12-2026).
+func (c *ChatEngine) now() float64 {
+	if c.begin.IsZero() {
+		return float64(time.Now().UnixNano()) / 1e9
+	}
+	return float64(c.begin.UnixNano())/1e9 + time.Since(c.begin).Seconds()
+}
 
 func (c *ChatEngine) onEvent(ev modem.ChatEvent) {
 	switch ev.Kind {
@@ -851,13 +860,16 @@ func (c *ChatEngine) Connect(call, grid string) {
 	c.link.Connect(call, grid, c.now())
 }
 
-// StopUitzending breekt een lopende proefuitzending als geheel af (Stop TX).
+// StopUitzending breekt een lopende proefuitzending als geheel af (Stop TX), en
+// laat een CQ vervallen die nog op een vrij kanaal wacht. Die ging anders na
+// Stop alsnog uit (review 26-12-2026).
 // Een gewone verbinding blijft staan; daarvoor is er Verbreken.
 func (c *ChatEngine) StopUitzending() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.link != nil {
 		c.link.StopUitzending()
+		c.link.StopCQ(c.now())
 	}
 }
 

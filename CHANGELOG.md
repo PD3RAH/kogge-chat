@@ -59,6 +59,17 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   A burst whose header has just been read now holds back a transmission at once, not one step
   later. The "channel busy" message now also suggests a wider filter: with a sharp filter
   narrower than about 2 kHz, noise can still be taken for a signal.
+- Eighth review round (26 Dec 2026):
+  - Changing the PTT method (for example CAT to RTS) while a transmission was starting could key the
+    radio over CAT and then release it over RTS, leaving it transmitting.
+  - Stop TX now also drops a CQ that is still waiting for a free channel.
+  - Logging out a remote device stops its transmission, also when another device has taken over. The
+    disconnect is queued before the shack gets the transmit rights back, so no waiting message can
+    slip out.
+  - If the other station hears you but cannot read the message, KOGGE Chat now disconnects after
+    nine attempts without progress, instead of repeating it for ever.
+  - Identification and repeats no longer depend on the PC clock being changed during a connection.
+  - A CAT port that was just released is no longer reopened by settings saved a moment earlier.
 - Reporting to the station map is now on by default for new installations (26 Dec 2026). The first
   start shows the choice, before anything can be sent, and you can always switch it off under
   *Settings → Reporting*. If it is off in your existing settings, it stays off.

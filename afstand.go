@@ -809,6 +809,7 @@ func (a *Afstand) controleerZendrechtLocked() {
 	weg := eig != "" && !a.levendLocked(eig)
 	a.mu.Unlock()
 	if !weg {
+		a.stopAfgemeldeBurst()
 		return
 	}
 	bezig := a.e.bezigMetZenden()
@@ -821,6 +822,10 @@ func (a *Afstand) controleerZendrechtLocked() {
 		ch.AnnuleerWachtend()
 		if st, _ := ch.Toestand(); st == "verbonden" || st == "verbinden" {
 			verbonden = true
+			// Vóór het teruggeven van het zendrecht: dan is de afmelding
+			// het eerste wat uitgaat, en nooit nog een bericht dat klaarstond
+			// (review 26-12-2026). Tot dan houdt zendenToegestaan alles tegen.
+			ch.Disconnect()
 		}
 	}
 	// pas nu het zendrecht teruggeven aan de shack: alles van het apparaat
@@ -834,12 +839,32 @@ func (a *Afstand) controleerZendrechtLocked() {
 	}
 	a.mu.Unlock()
 	a.e.pttMu.Unlock()
-	if verbonden {
-		ch.Disconnect()
-	}
 	if bezig || verbonden {
 		log.Println("bediening op afstand: apparaat niet meer bereikbaar; zenden gestopt")
 		a.e.setNotice("Zenden gestopt en verbinding verbroken: het apparaat op afstand was niet meer bereikbaar.")
+	}
+}
+
+// stopAfgemeldeBurst stopt een lopende uitzending van een apparaat dat
+// intussen is afgemeld, ook als een ander het zendrecht al heeft overgenomen
+// (review 26-12-2026). Is het alleen onbereikbaar, dan loopt de burst af: wie
+// het overnam, is er en kan zelf stoppen.
+func (a *Afstand) stopAfgemeldeBurst() {
+	a.e.mu.Lock()
+	door := ""
+	if a.e.txStop != nil {
+		door = a.e.txDoor
+	}
+	a.e.mu.Unlock()
+	if door == "" {
+		return
+	}
+	a.mu.Lock()
+	bestaat := a.sessieBestaatLocked(door)
+	a.mu.Unlock()
+	if !bestaat {
+		log.Println("bediening op afstand: uitzending van een afgemeld apparaat gestopt")
+		a.e.Halt()
 	}
 }
 

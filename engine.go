@@ -319,8 +319,10 @@ func (e *Engine) applyConfig() {
 		defer e.vangPanic("set openen")
 		rigOpenMu.Lock()
 		defer rigOpenMu.Unlock()
-		if rigGen.Load() != gen {
-			return // er is intussen een nieuwere instelling; die opent de set
+		if rigGen.Load() != gen || e.sluitAf.Load() {
+			// er is intussen een nieuwere instelling (die opent de set), de
+			// poort is vrijgegeven, of het programma sluit af
+			return
 		}
 		if err := e.rig.Open(c); err != nil {
 			tip := ""
@@ -667,7 +669,8 @@ func (e *Engine) Afsluiten() {
 }
 
 func (e *Engine) Halt() {
-	// Een proefuitzending met herhalingen eerst als geheel stoppen, en dan
+	// Een proefuitzending met herhalingen (of een CQ die nog op een vrij
+	// kanaal wacht) eerst als geheel stoppen, en dan
 	// pas de lopende burst: anders geeft de planner na Stop alsnog de
 	// volgende herhaling vrij (19-12-2026). Niet onder e.mu (volgorde c.mu -> e.mu).
 	e.mu.Lock()
@@ -1318,6 +1321,11 @@ func (e *Engine) laatPoortLos() (bool, string) {
 // door "poort loslaten" en door de CAT-test in de instellingen.
 func (e *Engine) maakPoortVrij() (bool, string) {
 	e.Halt()
+	// Een opening uit een eerdere instelling die nog klaarstaat, mag de poort
+	// straks niet weer bezetten (review 26-12-2026).
+	rigGen.Add(1)
+	rigOpenMu.Lock()
+	defer rigOpenMu.Unlock()
 	if e.rig.Transmitting() || e.rig.SluitVeilig() != nil {
 		return false, tr(huidigeTaal(), "De set heeft het loslaten van de PTT niet bevestigd. De poort blijft open, zodat KOGGE Chat hem nog op ontvangst kan zetten. Zet de set zo nodig met de hand op ontvangst en probeer het opnieuw.")
 	}

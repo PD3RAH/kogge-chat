@@ -632,22 +632,40 @@ func (rc *RigCtl) setLineLocked(on bool) error {
 // poort sloot terwijl de set zendt (review 24-12-2026). Ook de driver wordt
 // pas binnen het slot gelezen, zodat nooit een al gesloten exemplaar wordt
 // aangesproken.
-func (rc *RigCtl) PTT(on bool) (err error) {
-	rc.mu.Lock()
-	rc.wantTX = true
-	method := rc.cfg.PTTMethod
-	rc.mu.Unlock()
+//
+// Ook de PTT-methode geldt pas onder het slot. Werd die gewisseld terwijl een
+// PTT-aan op de lijn wachtte, dan ging de zender via CAT aan en daarna via
+// RTS "uit", en bleef de set zenden (review 26-12-2026). Is de methode
+// intussen veranderd, dan opnieuw kiezen.
+func (rc *RigCtl) PTT(on bool) error {
+	for {
+		rc.mu.Lock()
+		rc.wantTX = true
+		method := rc.cfg.PTTMethod
+		rc.mu.Unlock()
+		if klaar, err := rc.pttVia(method, on); klaar {
+			return err
+		}
+	}
+}
+
+// pttVia voert een PTT-opdracht uit via deze methode. klaar is false, en er is
+// niets gestuurd, als de methode intussen een andere is.
+func (rc *RigCtl) pttVia(method string, on bool) (klaar bool, err error) {
 	switch method {
 	case "cat":
 		rc.io.Lock()
 		defer rc.io.Unlock()
 		rc.mu.Lock()
-		rig := rc.rig
+		rig, nu := rc.rig, rc.cfg.PTTMethod
 		rc.mu.Unlock()
+		if nu != method {
+			return false, nil
+		}
 		if rig == nil {
 			err = errors.New("CAT-PTT zonder CAT-verbinding")
 			rc.pttKlaar(on, false, err)
-			return err
+			return true, err
 		}
 		// deze defer draait vóór het vrijgeven van io (omgekeerde volgorde)
 		defer func() {
@@ -657,20 +675,23 @@ func (rc *RigCtl) PTT(on bool) (err error) {
 			}
 			rc.pttKlaar(on, true, err)
 		}()
-		return rig.PTT(on)
+		return true, rig.PTT(on)
 	case "rts", "dtr":
 		rc.mu.Lock()
 		defer rc.mu.Unlock()
+		if rc.cfg.PTTMethod != method {
+			return false, nil
+		}
 		err = rc.setLineLocked(on)
 		rc.wantTX = false
 		if on || err == nil {
 			// ook bij een fout op "aan": misschien staat de lijn toch hoog
 			rc.transmitting = on
 		}
-		return err
+		return true, err
 	}
 	rc.pttKlaar(on, false, nil)
-	return nil
+	return true, nil
 }
 
 // pttKlaar werkt na een PTT-opdracht de toestand bij.
@@ -765,7 +786,7 @@ func (rc *RigCtl) zetAfbreken(rig Rig) {
 // gebeurt buiten mu, en wordt afgebroken zodra er gezonden moet worden.
 func (rc *RigCtl) Poll() {
 	rc.mu.Lock()
-	rig, want, tx := rc.rig, rc.wantTX, rc.transmitting
+	rig, want := rc.rig, rc.wantTX
 	rc.mu.Unlock()
 	if rig == nil || want {
 		return
@@ -776,6 +797,14 @@ func (rc *RigCtl) Poll() {
 	// deze rem stapelen ze zich op achter rc.io, en een PTT-opdracht moet dan
 	// achter al die wachtende peilingen aansluiten.
 	if !rc.io.TryLock() {
+		return
+	}
+	// opnieuw onder io: de poort kan intussen gesloten of heropend zijn
+	rc.mu.Lock()
+	rig, want, tx := rc.rig, rc.wantTX, rc.transmitting
+	rc.mu.Unlock()
+	if rig == nil || want {
+		rc.io.Unlock()
 		return
 	}
 	// Tijdens zenden de frequentie niet opvragen: die verandert toch niet, en
