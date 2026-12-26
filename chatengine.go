@@ -10,6 +10,7 @@ import (
 	"log"
 	"math"
 	"os"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -49,7 +50,7 @@ type ChatEngine struct {
 	link *modem.ChatLink
 	prof modem.ChatProfile
 
-	busyLevel float64   // onder mu: gelezen door Status
+	kanaalVol bool      // onder mu: gelezen door Status
 	waiting   bool      // onder mu: wacht op een vrij kanaal
 	wachtTot  time.Time // tot wanneer hoogstens op een vrij kanaal gewacht wordt
 
@@ -62,6 +63,8 @@ type ChatEngine struct {
 	lastSearch time.Time
 	senseIn    []complex128 // werkbuffers voor senseChannel
 	senseOut   []complex128
+	senseAudio []float64
+	senseVerm  []float64
 
 	outSeq int              // volgnummer van eigen uitgaande berichten
 	msgs   []map[string]any // berichten van het lopende gesprek, voor het scherm
@@ -290,7 +293,7 @@ func (c *ChatEngine) Status() map[string]any {
 	return map[string]any{
 		"state": st[c.link.State()], "peer": c.link.Peer(), "level": c.link.Level(),
 		"peerSnr": c.link.PeerSNR(), "sending": c.link.Sending(), "heard": heard,
-		"bw": c.prof.Bandwidth(), "profile": c.prof.Name, "busy": c.busyLevel > 2.0,
+		"bw": c.prof.Bandwidth(), "profile": c.prof.Name, "busy": c.kanaalVol,
 		"waiting":  c.waiting,
 		"wachtNog": wachtNog(c.waiting, c.wachtTot),
 		"freq":     cfg.ChatFreq, "txFreq": c.txFreq(),
@@ -315,7 +318,10 @@ func (c *ChatEngine) Poll() {
 
 	now := c.now()
 	// kanaalgevoel: is er signaal in onze band?
-	busy := c.senseChannel(prof)
+	busy := c.senseChannel(prof) || c.burstOnderweg(prof)
+	c.mu.Lock()
+	c.kanaalVol = busy
+	c.mu.Unlock()
 	c.mu.Lock()
 	pending := c.link.Pending(now)
 	c.mu.Unlock()
@@ -397,6 +403,8 @@ func (c *ChatEngine) senseChannel(prof modem.ChatProfile) bool {
 	if c.senseIn == nil {
 		c.senseIn = make([]complex128, nf)
 		c.senseOut = make([]complex128, nf)
+		c.senseAudio = make([]float64, nf*senseBlokken)
+		c.senseVerm = make([]float64, nf/2)
 	}
 	in, out := c.senseIn, c.senseOut
 	// Luisteren waar we gaan zenden: bij een verbinding is dat de frequentie
@@ -409,46 +417,125 @@ func (c *ChatEngine) senseChannel(prof modem.ChatProfile) bool {
 		e.mu.Unlock()
 		return false
 	}
-	for i := 0; i < nf; i++ {
-		in[i] = complex(e.ring[(e.total-int64(nf)+int64(i))%ringLen]*senseVenster[i], 0)
-	}
-	e.mu.Unlock()
-	modem.FFTPlan(nf).Transform(out, in)
-	df := float64(modem.FS) / float64(nf)
-	lo := int((chatFreq - 20) / df)
-	hi := int((chatFreq + prof.Bandwidth() + 20) / df)
-	if lo < 1 {
-		lo = 1
-	}
-	if hi > nf/2-1 {
-		hi = nf/2 - 1
-	}
-	var inBand, total float64
-	var nIn, nTot int
-	for i := 1; i < nf/2; i++ {
-		p := real(out[i])*real(out[i]) + imag(out[i])*imag(out[i])
-		total += p
-		nTot++
-		if i >= lo && i <= hi {
-			inBand += p
-			nIn++
+	// zoveel blokken als er audio is, de nieuwste eerst
+	n := 0
+	for ; n < senseBlokken; n++ {
+		van := e.total - int64(nf) - int64(n*nf/2)
+		if van < 0 || e.total-van > ringLen {
+			break
+		}
+		for i := 0; i < nf; i++ {
+			c.senseAudio[n*nf+i] = e.ring[(van+int64(i))%ringLen]
 		}
 	}
-	if nIn == 0 || nTot == nIn {
-		return false
+	e.mu.Unlock()
+	verm := c.senseVerm
+	for i := range verm {
+		verm[i] = 0
 	}
-	outBand := (total - inBand) / float64(nTot-nIn)
-	avg := inBand / float64(nIn)
-	niveau := avg / (outBand + 1e-30)
-	c.mu.Lock()
-	c.busyLevel = niveau
-	c.mu.Unlock()
-	return niveau > senseDrempel
+	for b := 0; b < n; b++ {
+		for i := 0; i < nf; i++ {
+			in[i] = complex(c.senseAudio[b*nf+i]*senseVenster[i], 0)
+		}
+		modem.FFTPlan(nf).Transform(out, in)
+		for i := range verm {
+			verm[i] += real(out[i])*real(out[i]) + imag(out[i])*imag(out[i])
+		}
+	}
+	return kanaalNiveau(verm, chatFreq, prof.Bandwidth()) > senseDrempel
 }
 
-// senseDrempel: verhouding tussen het vermogen in de eigen band en daarbuiten
-// waarboven het kanaal als bezet geldt (listen-before-talk).
-const senseDrempel = 2.5
+// senseBlokken: over zoveel half overlappende FFT-blokken wordt gemiddeld
+// (samen ongeveer 0,8 s). Eén blok schommelt te veel om ruis van een zwak
+// signaal te onderscheiden.
+const senseBlokken = 8
+
+// senseDrempel: verhouding tussen het vermogen in de eigen band en de ruis
+// ernaast waarboven het kanaal als bezet geldt (listen-before-talk).
+const senseDrempel = 1.8
+
+// kanaalNiveau vergelijkt het gemiddelde vermogen per FFT-bin in onze band met
+// de ruis binnen het filter van de set. verm is een vermogensspectrum van
+// 0 Hz tot de halve bemonsteringsfrequentie.
+//
+// Eerder werd vergeleken met alles van 0 tot 6 kHz. Een set laat maar tot
+// ongeveer 2,7 kHz door, dus de helft daarvan is leeg en gewone bandruis kwam
+// al boven de drempel uit: het kanaal leek bijna altijd bezet en herhalingen
+// bleven uit (26-12-2026). Nu telt de mediaan van stukjes van 100 Hz: een
+// ander signaal in de band verandert die nauwelijks.
+func kanaalNiveau(verm []float64, f0, breed float64) float64 {
+	df := float64(modem.FS) / 2 / float64(len(verm))
+	gem := func(lo, hi float64) float64 {
+		a, b := max(int(lo/df), 1), min(int(hi/df), len(verm)-1)
+		if b < a {
+			return 0
+		}
+		som := 0.0
+		for _, v := range verm[a : b+1] {
+			som += v
+		}
+		return som / float64(b-a+1)
+	}
+	mediaan := func(x []float64) float64 {
+		if len(x) == 0 {
+			return 0
+		}
+		sort.Float64s(x)
+		return x[len(x)/2]
+	}
+	lo, hi := f0-20, f0+breed+20
+	// wat er overblijft waar geen enkele set nog iets doorlaat
+	var leeg []float64
+	for f := 4000.0; f < 5500; f += 100 {
+		leeg = append(leeg, gem(f, f+100))
+	}
+	vloer := 4 * mediaan(leeg)
+	var alle, open []float64
+	for f := 300.0; f < 2700; f += 100 {
+		if f+100 > lo-20 && f < hi+20 {
+			continue // onze eigen band
+		}
+		g := gem(f, f+100)
+		alle = append(alle, g)
+		if g > vloer {
+			open = append(open, g) // dit stukje valt binnen het filter
+		}
+	}
+	if len(open) < 4 {
+		open = alle
+	}
+	// stukjes met een ander signaal erin (ruim 6 dB boven het rustigste
+	// kwart) zijn geen ruis en tellen niet mee
+	sort.Float64s(open)
+	for len(open) > 4 && open[len(open)-1] > 4*open[len(open)/4] {
+		open = open[:len(open)-1]
+	}
+	// uitlopers van een heel sterk signaal verderop (60 dB lager) tellen niet
+	sterkst := 0.0
+	for _, g := range alle {
+		sterkst = max(sterkst, g)
+	}
+	return gem(lo, hi) / (mediaan(open) + 1e-6*sterkst + 1e-30)
+}
+
+// burstOnderweg: er komt een KOGGE-burst binnen die nog niet af is, op de
+// frequentie waar we gaan zenden. De kop zegt hoe lang hij duurt, dus dit werkt
+// ook bij signalen die te zwak zijn voor senseChannel. Alleen vanuit Poll
+// (onder pollMu).
+func (c *ChatEngine) burstOnderweg(prof modem.ChatProfile) bool {
+	c.mu.Lock()
+	f0 := c.txFreq()
+	c.mu.Unlock()
+	c.eng.mu.Lock()
+	total := c.eng.total
+	c.eng.mu.Unlock()
+	for _, p := range c.pend {
+		if !p.done && p.endAt > total && math.Abs(p.freq-f0) < prof.Bandwidth()+20 {
+			return true
+		}
+	}
+	return false
+}
 
 // search zoekt nieuwe preambles in de audio die nog niet onderzocht is.
 func (c *ChatEngine) search(prof modem.ChatProfile) {

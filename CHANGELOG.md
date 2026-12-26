@@ -56,6 +56,16 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
 - The Demo button now only switches demo mode. It used to send back a copy of all settings that
   could be out of date, which could undo recent changes, such as reporting to the station map
   being switched off again after using the report test (26 Dec 2026).
+- Calls and messages are repeated again when no answer comes (26 Dec 2026). Ordinary band noise was
+  often taken for an occupied channel, because it was compared with the empty part of the audio
+  above the radio's filter. The wait for an answer was then extended for ever: no repeat, and
+  "connecting to ..." stayed on the screen. Now:
+  - noise is compared with the noise inside the radio's filter, averaged over 0.8 s;
+  - a signal on your frequency is also noticed when a much stronger station is on the band;
+  - a KOGGE burst that is still coming in on your frequency keeps the channel occupied until it ends;
+  - an occupied channel can extend the wait by 2.5 minutes at most. A repeat still only goes out
+    when the channel is free;
+  - the wait for an answer starts at the end of your own transmission.
 
 ## 3.5.1 — not released separately (part of 3.6.0)
 **Transmitter safety**

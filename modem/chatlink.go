@@ -157,8 +157,10 @@ type ChatLink struct {
 	retries  int
 	waiting  bool
 	deadline float64
-	txArmed  bool
-	txAt     float64
+	// uiterlijk: tot dan mag een bezet kanaal de deadline opschuiven
+	uiterlijk float64
+	txArmed   bool
+	txAt      float64
 
 	nextBeacon float64
 	beaconNow  bool
@@ -995,6 +997,29 @@ func (l *ChatLink) reply(now float64) {
 	l.retries = 0
 }
 
+// maxUitstel: zoveel seconden kan een bezet kanaal het wachten op antwoord
+// hoogstens verlengen; iets langer dan de langste burst (CHAT-N, 24 blokken:
+// 146 s).
+const maxUitstel = 150.0
+
+// verlopen kijkt of het wachten op antwoord voorbij is. Dan staat er een
+// herhaling klaar, die nog steeds pas uitgaat als het kanaal vrij is, of is na
+// te veel pogingen de verbinding gesloten; in dat geval geeft hij true.
+func (l *ChatLink) verlopen(now float64) bool {
+	if !l.waiting || now < l.deadline {
+		return false
+	}
+	l.retries++
+	if l.retries > l.Cfg.Retries {
+		l.closeLink("geen antwoord meer, verbinding gesloten")
+		return true
+	}
+	l.emit(ChatEvent{Kind: "status", Text: fmt.Sprintf("geen antwoord, poging %d", l.retries+1)})
+	l.arm(now)
+	l.waiting = false
+	return false
+}
+
 // Tick geeft de symboolreeks die nu uitgezonden moet worden (of nil).
 // busy geeft aan dat er signaal op het kanaal staat: dan wordt niet gezonden.
 func (l *ChatLink) Tick(now float64, busy bool) []int {
@@ -1004,8 +1029,12 @@ func (l *ChatLink) Tick(now float64, busy bool) []int {
 		if l.txArmed && now >= l.txAt {
 			l.txAt = now + 0.3
 		}
+		// Niet onbeperkt: op een kanaal dat bezet blijft (of door ruis bezet
+		// lijkt) kwam er anders nooit een herhaling en bleef de verbinding
+		// voorgoed hangen (26-12-2026).
 		if l.waiting {
-			l.deadline = math.Max(l.deadline, now+l.Cfg.TurnGap+3)
+			l.deadline = math.Max(l.deadline, math.Min(now+l.Cfg.TurnGap+3, l.uiterlijk))
+			l.verlopen(now)
 		}
 		return nil
 	}
@@ -1029,23 +1058,19 @@ func (l *ChatLink) Tick(now float64, busy bool) []int {
 			// daarna ook niet wachten: anders volgt na de wachttijd een
 			// herhaling en uiteindelijk "geen antwoord, verbinding gesloten".
 			l.waiting = l.state != StIdle && desc != "ACK" && desc != "ID + ACK"
-			// een identificatieburst maakt de uitzending langer: zoveel later
-			// komt ook het antwoord
-			l.deadline = now + l.Cfg.Timeout + extra
+			// De wachttijd begint na afloop van de eigen uitzending (met
+			// een eventuele identificatie). Eerder telde hij vanaf het begin
+			// en hing het van de bezet-meting af of het antwoord op een lange
+			// burst nog afgewacht werd (26-12-2026).
+			l.deadline = now + BurstDuur(l.Cfg.Profile, syms) + l.Cfg.Timeout
+			l.uiterlijk = l.deadline + maxUitstel
 			l.emit(ChatEvent{Kind: "tx", Text: desc})
 			return syms
 		}
 		return nil
 	}
-	if l.waiting && now >= l.deadline {
-		l.retries++
-		if l.retries > l.Cfg.Retries {
-			l.closeLink("geen antwoord meer, verbinding gesloten")
-			return nil
-		}
-		l.emit(ChatEvent{Kind: "status", Text: fmt.Sprintf("geen antwoord, poging %d", l.retries+1)})
-		l.arm(now)
-		l.waiting = false
+	if l.verlopen(now) {
+		return nil
 	}
 	if l.state == StIdle && (l.beaconNow || l.Cfg.Beacon) && now >= l.nextBeacon && l.nextBeacon > 0 {
 		l.beaconNow = false
