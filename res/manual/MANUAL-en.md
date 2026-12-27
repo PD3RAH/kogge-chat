@@ -98,7 +98,7 @@ Colour in the waterfall and lists is signal strength: blue is weak, orange and y
 5. Type your message and press **Enter**. Shift+Enter makes a new line.
 6. Behind your line you see *sending…* and then **delivered ✓** when the other station has
    received everything.
-7. **LOG QSO** writes the contact to the log; **Disconnect** ends the link.
+7. **LOG QSO** writes the contact to the log; **Disconnect** ends the link. If it stays silent for 10 minutes, KOGGE Chat asks by itself, with a short transmission, whether the other station is still there; that station answers by itself too. After three queries without an answer the link closes and the contact goes into the log.
 
 **No tuning needed.** The program searches the whole passband (250–2500 Hz) all the time and
 decodes any KOGGE Chat transmission wherever it is. When you connect, it transmits on the other

@@ -100,7 +100,7 @@ Kleur in de waterval en de lijsten is signaalsterkte: blauw is zwak, oranje en g
 5. Typ je bericht en druk op **Enter**. Shift+Enter is een nieuwe regel.
 6. Achter je regel staat *verzenden…* en daarna **afgeleverd ✓** zodra het tegenstation alles
    heeft ontvangen.
-7. **LOG QSO** zet de verbinding in het logboek; **Verbreken** beëindigt hem.
+7. **LOG QSO** zet de verbinding in het logboek; **Verbreken** beëindigt hem. Blijft het 10 minuten stil, dan vraagt KOGGE Chat vanzelf met een korte uitzending of het tegenstation er nog is; dat antwoordt ook vanzelf. Komt er na drie keer vragen niets terug, dan sluit de verbinding en komt het contact in het logboek.
 
 **Afstemmen hoeft niet.** Het programma doorzoekt voortdurend de hele doorlaat (250–2500 Hz) en
 decodeert elke KOGGE Chat-uitzending, waar die ook zit. Bij het verbinden zendt het op de

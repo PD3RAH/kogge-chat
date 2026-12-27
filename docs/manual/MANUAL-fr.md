@@ -100,7 +100,7 @@ La couleur indique la force du signal : bleu faible, orange et jaune forts.
 4. Cliquez sur une station sous *Heard*, ou tapez l'indicatif et appuyez sur **Connect** (F2).
 5. Tapez votre message et appuyez sur **Entrée**. Maj+Entrée crée une nouvelle ligne.
 6. Derrière votre ligne apparaît *sending…* puis **delivered ✓** quand le correspondant a tout reçu.
-7. **LOG QSO** inscrit le contact dans le carnet ; **Disconnect** termine la liaison.
+7. **LOG QSO** inscrit le contact dans le carnet ; **Disconnect** termine la liaison. Après 10 minutes de silence, KOGGE Chat demande de lui-même, par une courte émission, si l'autre station est toujours là ; elle répond aussi d'elle-même. Après trois demandes sans réponse, la liaison se ferme et le contact est inscrit au journal.
 
 **Pas besoin d'accorder.** Le programme fouille en permanence toute la bande passante
 (250–2500 Hz) et décode toute émission KOGGE Chat, où qu'elle soit. En se connectant, il émet sur la

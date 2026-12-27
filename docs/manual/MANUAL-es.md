@@ -98,7 +98,7 @@ El color indica la intensidad: azul débil, naranja y amarillo fuertes.
 4. Pulse una estación en *Heard*, o escriba el indicativo y pulse **Connect** (F2).
 5. Escriba su mensaje y pulse **Intro**. Mayús+Intro es una línea nueva.
 6. Tras su línea aparece *sending…* y luego **delivered ✓** cuando el corresponsal lo ha recibido todo.
-7. **LOG QSO** anota el contacto en el libro de guardia; **Disconnect** termina el enlace.
+7. **LOG QSO** anota el contacto en el libro de guardia; **Disconnect** termina el enlace. Tras 10 minutos de silencio, KOGGE Chat pregunta por sí mismo, con una transmisión corta, si la otra estación sigue ahí; esta también responde sola. Tras tres preguntas sin respuesta, el enlace se cierra y el contacto pasa al registro.
 
 **No hace falta sintonizar.** El programa busca continuamente en toda la banda de paso (250–2500 Hz)
 y decodifica cualquier emisión de KOGGE Chat, esté donde esté. Al conectar transmite en la

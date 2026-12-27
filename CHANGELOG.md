@@ -82,6 +82,10 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
   - The status no longer jumps back to "connected" just after the CAT port was released.
   - A damaged settings file is kept as config-beschadigd.json, with a notice. An incomplete temporary
     log file is no longer offered to TQSL.
+- A connection no longer stays open for ever when the other station has gone or its disconnect was
+  lost (27 Dec 2026). After 10 minutes of silence KOGGE Chat sends a short automatic query (PING),
+  which the other station answers by itself. After three queries without an answer, at least a
+  minute apart, the connection closes and the contact is logged.
 - Reporting to the station map is now on by default for new installations (26 Dec 2026). The first
   start shows the choice, before anything can be sent, and you can always switch it off under
   *Settings → Reporting*. If it is off in your existing settings, it stays off.

@@ -933,6 +933,7 @@ const SYSREGELS = [
   [/^verbonden met (.*)$/, "connected to $1", "verbunden mit $1"],
   [/^snelheid niveau (\d+) \((\d+) bytes per blok\)$/, "speed level $1 ($2 bytes per block)", "Geschwindigkeit Stufe $1 ($2 Bytes pro Block)"],
   [/^geen antwoord, poging (\d+)$/, "no answer, attempt $1", "keine Antwort, Versuch $1"],
+  [/^al 10 minuten stil; vragen of (.+) er nog is$/, "silent for 10 minutes; asking whether $1 is still there", "seit 10 Minuten still; Frage, ob $1 noch da ist"],
   [/^geen antwoord meer, verbinding gesloten$/, "no more answer, connection closed", "keine Antwort mehr, Verbindung geschlossen"],
   [/^tegenstation kan het bericht niet lezen, verbinding gesloten$/, "the other station cannot read the message, connection closed", "Gegenstation kann die Nachricht nicht lesen, Verbindung geschlossen"],
   [/^verbinding verbroken$/, "disconnected", "Verbindung getrennt"],

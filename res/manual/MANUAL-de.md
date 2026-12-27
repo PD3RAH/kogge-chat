@@ -102,7 +102,7 @@ Farbe im Wasserfall und in den Listen ist Signalstärke: Blau ist schwach, Orang
 5. Tippe deine Nachricht und drücke **Enter**. Shift+Enter ist eine neue Zeile.
 6. Hinter deiner Zeile steht *senden…* und dann **zugestellt ✓**, sobald die Gegenstation alles
    empfangen hat.
-7. **LOG QSO** trägt die Verbindung ins Logbuch ein; **Trennen** beendet sie.
+7. **LOG QSO** trägt die Verbindung ins Logbuch ein; **Trennen** beendet sie. Bleibt es 10 Minuten still, fragt KOGGE Chat von selbst mit einer kurzen Aussendung, ob die Gegenstation noch da ist; diese antwortet ebenfalls von selbst. Kommt nach drei Anfragen nichts zurück, wird die Verbindung geschlossen und ins Logbuch eingetragen.
 
 **Abstimmen ist nicht nötig.** Das Programm durchsucht ständig den ganzen Durchlassbereich
 (250–2500 Hz) und dekodiert jede KOGGE-Chat-Aussendung, wo immer sie liegt. Beim Verbinden sendet

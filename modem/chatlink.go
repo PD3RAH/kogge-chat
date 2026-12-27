@@ -165,6 +165,10 @@ type ChatLink struct {
 	txArmed   bool
 	txAt      float64
 
+	gehoordOp float64 // wanneer het tegenstation voor het laatst te horen was
+	vraagt    bool    // het bleef lang stil: we vragen of het er nog is
+	vraagOp   float64 // wanneer de laatste vraag uitging
+
 	nextBeacon float64
 	beaconNow  bool
 	Heard      map[uint32]HeardStation
@@ -433,6 +437,7 @@ func (l *ChatLink) Disconnect(now float64) {
 func (l *ChatLink) resetTransfer() {
 	l.outData, l.round, l.outSent = nil, nil, 0
 	l.dataUit, l.vergeefs = false, 0
+	l.vraagt = false
 	l.inBlocks = map[int][]byte{}
 	l.inBuf, l.inID, l.inDone, l.inRoundN = nil, -1, false, 0
 	l.roundID = 0
@@ -645,6 +650,9 @@ func (l *ChatLink) buildBurst() ([]int, string) {
 		}
 		h.Type = TypeAck
 		return BuildBurst(l.kopBits(h), 0, nil), "ACK"
+	case l.state == StConnected && l.vraagt:
+		h.Type = TypePing
+		return BuildBurst(l.kopBits(h), 0, nil), "PING"
 	case l.state == StConnected:
 		h.Type = TypeAck
 		return BuildBurst(l.kopBits(h), 0, nil), "ACK"
@@ -754,6 +762,10 @@ func (l *ChatLink) OnBurst(b *ChatBurst, now float64) {
 	// een derde station dat verbinding vraagt terwijl wij bezet zijn, mag de
 	// frequentie van het lopende gesprek niet verzetten (19-12-2026).
 	neem := func() {
+		l.gehoordOp = now
+		if l.vraagt { // het is er nog
+			l.vraagt, l.txArmed, l.waiting, l.retries = false, false, false, 0
+		}
 		l.lastSNR = snr
 		l.peerSNR = h.SNR
 		l.PeerFreq = b.Freq
@@ -1037,6 +1049,17 @@ func (l *ChatLink) verlopen(now float64) bool {
 		return false
 	}
 	l.retries++
+	if l.vraagt && l.outData == nil {
+		if l.retries >= stilVragen {
+			l.closeLink("geen antwoord meer, verbinding gesloten")
+			return true
+		}
+		// ruim uit elkaar, zodat een korte QSB niet alle vragen raakt
+		l.emit(ChatEvent{Kind: "status", Text: fmt.Sprintf("geen antwoord, poging %d", l.retries+1)})
+		l.arm(math.Max(now, l.vraagOp+stilTussen))
+		l.waiting = false
+		return false
+	}
 	if l.retries > l.Cfg.Retries {
 		l.closeLink("geen antwoord meer, verbinding gesloten")
 		return true
@@ -1045,6 +1068,34 @@ func (l *ChatLink) verlopen(now float64) bool {
 	l.arm(now)
 	l.waiting = false
 	return false
+}
+
+// Blijft een verbinding lang stil, dan vraagt het programma of het tegenstation
+// er nog is (PING); dat antwoordt vanzelf. Zonder die vraag bleef een station
+// voorgoed "verbonden" als de afmelding van de ander verloren ging: het nam geen
+// andere oproep aan en het contact kwam niet in het logboek (27-12-2026).
+const (
+	stilNa     = 600.0 // zoveel seconden stilte, dan de eerste vraag
+	stilTussen = 60.0  // tijd tussen twee vragen
+	stilVragen = 3     // na zoveel vragen zonder antwoord sluit de verbinding
+)
+
+// vraagNaStilte zet de vraag klaar als het lang genoeg stil is. Van de twee
+// stations wacht er één wat langer, zodat ze niet tegelijk vragen.
+func (l *ChatLink) vraagNaStilte(now float64) {
+	if l.state != StConnected || l.outData != nil || l.txArmed || l.waiting || l.vraagt {
+		return
+	}
+	na := stilNa
+	if l.myHash > l.peerHash {
+		na += 45
+	}
+	if now-l.gehoordOp < na {
+		return
+	}
+	l.vraagt, l.retries = true, 0
+	l.emit(ChatEvent{Kind: "status", Text: "al 10 minuten stil; vragen of " + l.peer + " er nog is"})
+	l.arm(now)
 }
 
 // Tick geeft de symboolreeks die nu uitgezonden moet worden (of nil).
@@ -1065,9 +1116,13 @@ func (l *ChatLink) Tick(now float64, busy bool) []int {
 		}
 		return nil
 	}
+	l.vraagNaStilte(now)
 	if l.txArmed && now >= l.txAt {
 		l.txArmed = false
 		syms, desc := l.buildBurst()
+		if desc == "PING" {
+			l.vraagOp = now
+		}
 		if syms != nil {
 			var extra float64
 			syms, desc, extra = l.metIdentificatie(now, syms, desc)
@@ -1114,6 +1169,11 @@ func (l *ChatLink) Tick(now float64, busy bool) []int {
 
 // Kick geeft onszelf de beurt (na het klaarzetten van een bericht).
 func (l *ChatLink) Kick(now float64) {
+	if l.vraagt && l.txArmed && l.outData != nil {
+		// een bericht hoeft niet op de volgende vraag te wachten
+		l.vraagt, l.retries = false, 0
+		l.arm(now)
+	}
 	if !l.txArmed && !l.waiting {
 		l.arm(now)
 	}

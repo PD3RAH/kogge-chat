@@ -160,6 +160,9 @@ geen beperking is.
    over elkaar heen. Het wachten duurt hoogstens 150 s, langer dan de langste burst (CHAT-N,
    24 blokken: 146 s), zodat een vaste draaggolf het zenden niet eeuwig kan blokkeren.
 5. **Verbreken** — DISC, of een time-out na het ingestelde aantal pogingen.
+   Blijft een verbinding 10 minuten stil, dan vraagt een station met PING of de ander er
+   nog is; die antwoordt met ACK. Na drie vragen zonder antwoord, minstens een minuut uit
+   elkaar, sluit de verbinding.
 6. **Kort kopblok** — binnen een lopende verbinding mag het kopblok in de korte vorm van
    49 bits (zie 3). Het draagt geen roepnamen maar een vijfbits sessiemerk dat uit beide
    roepnamen en het sessienummer volgt, en het heeft een eigen CRC-beginwaarde zodat een korte
