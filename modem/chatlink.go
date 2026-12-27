@@ -1119,6 +1119,10 @@ func (l *ChatLink) Kick(now float64) {
 	}
 }
 
+// Klaargezet meldt of er iets op een vrij kanaal wacht, ook als de volgende
+// poging pas over een moment is. Pending is dan steeds even onwaar.
+func (l *ChatLink) Klaargezet() bool { return l.txArmed || l.beaconNow }
+
 // StopCQ laat een klaargezette CQ vervallen (Stop TX). Staat het vaste baken aan,
 // dan komt dat pas na zijn gewone tussenpoos weer.
 func (l *ChatLink) StopCQ(now float64) {

@@ -225,11 +225,23 @@ func logboekPad() string { return filepath.Join(docDir(), "koggechat_log.adi") }
 
 var cfgMu sync.Mutex
 
+// instellingenFout: melding voor het scherm als het bestand bij het starten
+// beschadigd was; Engine.Start toont hem.
+var instellingenFout string
+
 func loadConfig() *Config {
 	c := defaultConfig()
 	b, err := os.ReadFile(filepath.Join(appDir(), "config.json"))
 	if err == nil {
-		json.Unmarshal(b, c)
+		if jerr := json.Unmarshal(b, c); jerr != nil {
+			// Niet stil met standaardinstellingen verder: het bestand wordt
+			// zo meteen of later overschreven (27-12-2026).
+			log.Printf("instellingen lezen: %v", jerr)
+			instellingenFout = "Het instellingenbestand was beschadigd. Kijk je instellingen na."
+			if schrijfVeilig(filepath.Join(appDir(), "config-beschadigd.json"), b) == nil {
+				instellingenFout = "Het instellingenbestand was beschadigd. Kijk je instellingen na; het oude bestand is bewaard als config-beschadigd.json."
+			}
+		}
 	}
 	// Het programma start altijd in de normale modus, met de echte set. De
 	// demo zet je aan met de knop Demo bovenin; die keuze geldt alleen tot

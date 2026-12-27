@@ -70,6 +70,18 @@ Includes all changes listed under 3.5.1 below (3.5.1 was not released separately
     nine attempts without progress, instead of repeating it for ever.
   - Identification and repeats no longer depend on the PC clock being changed during a connection.
   - A CAT port that was just released is no longer reopened by settings saved a moment earlier.
+- Ninth review round (27 Dec 2026):
+  - A message, call or CQ queued by a remote device no longer goes out (or is repeated) after that
+    device has been logged out, also when another device has taken over the transmit rights.
+  - A login that was still being checked while the password was changed no longer succeeds with the
+    old password. Logging out on a phone also holds when the PC cannot save it.
+  - With PTT over RTS or DTR the port now stays open if the line cannot be released, as it already
+    did for CAT. If the port itself has disappeared, restart KOGGE Chat.
+  - After Stop TX, a new CQ on a busy channel gets its own full waiting time.
+  - Saving the settings no longer makes KOGGE Chat answer a call from the last 30 seconds again.
+  - The status no longer jumps back to "connected" just after the CAT port was released.
+  - A damaged settings file is kept as config-beschadigd.json, with a notice. An incomplete temporary
+    log file is no longer offered to TQSL.
 - Reporting to the station map is now on by default for new installations (26 Dec 2026). The first
   start shows the choice, before anything can be sent, and you can always switch it off under
   *Settings → Reporting*. If it is off in your existing settings, it stays off.

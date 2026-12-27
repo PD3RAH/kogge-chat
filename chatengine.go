@@ -54,8 +54,13 @@ type ChatEngine struct {
 	waiting   bool      // onder mu: wacht op een vrij kanaal
 	wachtTot  time.Time // tot wanneer hoogstens op een vrij kanaal gewacht wordt
 
-	pollMu     sync.Mutex
-	searched   int64 // tot welk sample is al gezocht
+	pollMu   sync.Mutex
+	searched int64 // tot welk sample is al gezocht
+	// tot waar er per mode al gezocht is, en vanaf waar de audio meetelt; zo
+	// wordt een burst van vóór een Configure niet nog eens verwerkt
+	doorzocht  map[string]int64
+	vanaf      int64
+	demo       bool // de audio komt van het demostation
 	pend       []*pendingBurst
 	begin      time.Time // nulpunt van now
 	txUntil    time.Time
@@ -65,6 +70,9 @@ type ChatEngine struct {
 	senseOut   []complex128
 	senseAudio []float64
 	senseVerm  []float64
+
+	werkDoor     string // onder mu: apparaat dat het laatste zendwerk klaarzette
+	wachtOpnieuw bool   // onder mu: nieuw zendwerk, de wachttijd begint opnieuw
 
 	outSeq int              // volgnummer van eigen uitgaande berichten
 	msgs   []map[string]any // berichten van het lopende gesprek, voor het scherm
@@ -123,10 +131,12 @@ func (c *ChatEngine) Configure(cfg *Config) {
 	defer c.pollMu.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	oud := c.prof
 	c.prof = modem.ChatProfileByName(cfg.Mode)
 	if c.prof.NSPS == 0 { // nooit met een leeg profiel verder
 		c.prof = modem.ChatWide
 	}
+	c.zoekVerder(oud, cfg.DemoMode)
 	lc := modem.DefaultChatConfig()
 	lc.MyCall, lc.MyGrid = cfg.MyCall, cfg.MyGrid
 	lc.Profile = c.prof
@@ -138,11 +148,34 @@ func (c *ChatEngine) Configure(cfg *Config) {
 	lc.Tune()
 	c.link = modem.NewChatLink(lc)
 	c.link.Events = c.onEvent
-	c.searched = 0
-	c.pend = nil
+	c.werkDoor, c.wachtOpnieuw = "", true
 	if cfg.ChatBeacon {
 		c.link.ArmBeacon(c.now())
 	}
+}
+
+// zoekVerder bepaalt vanaf waar er na een Configure gezocht wordt. Eerder begon
+// het zoeken opnieuw in de laatste 30 s audio: een oproep die al beantwoord was,
+// kwam na Opslaan nog eens binnen, en het programma antwoordde vanzelf weer
+// (review 27-12-2026). Audio die in deze mode nog niet bekeken is, telt wel mee;
+// die van vóór het aan- of uitzetten van de demo niet. Met pollMu en mu vast.
+func (c *ChatEngine) zoekVerder(oud modem.ChatProfile, demo bool) {
+	if demo != c.demo {
+		c.eng.mu.Lock()
+		c.vanaf = c.eng.total
+		c.eng.mu.Unlock()
+		c.demo, c.searched, c.pend, c.doorzocht = demo, c.vanaf, nil, nil
+		return
+	}
+	if oud.Name == c.prof.Name {
+		return // gewoon verder, ook met een burst die nog binnenkomt
+	}
+	if c.doorzocht == nil {
+		c.doorzocht = map[string]int64{}
+	}
+	c.doorzocht[oud.Name] = c.searched
+	c.searched = max(c.doorzocht[c.prof.Name], c.vanaf)
+	c.pend = nil
 }
 
 // now is de tijd voor de verbinding, in seconden. Hij loopt gelijkmatig door
@@ -332,6 +365,13 @@ func (c *ChatEngine) Poll() {
 	c.mu.Unlock()
 	c.mu.Lock()
 	pending := c.link.Pending(now)
+	// De wachttijd hoort bij wat er nu wacht. Is dat vervallen (Stop TX) of
+	// vervangen, dan begint hij opnieuw; anders werd een nieuwe CQ meteen
+	// geschrapt om de wachttijd van de vorige (review 27-12-2026).
+	if c.wachtOpnieuw || !c.link.Klaargezet() {
+		c.busySince = time.Time{}
+	}
+	c.wachtOpnieuw = false
 	c.mu.Unlock()
 	// Staat er een uitzending klaar en is het kanaal al maxBusyWait seconden
 	// bezet, dan gaat hij er níet alsnog uit (eerder wel): lang bezet is geen
@@ -843,6 +883,7 @@ func (c *ChatEngine) transmitGen(syms []int, f0 float64, gen uint64, door string
 // --------------------------------------------------------------- bediening
 
 func (c *ChatEngine) Connect(call, grid string) {
+	door := c.eng.zendDoor()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.link == nil {
@@ -858,6 +899,7 @@ func (c *ChatEngine) Connect(call, grid string) {
 		}
 	}
 	c.link.Connect(call, grid, c.now())
+	c.werkDoor, c.wachtOpnieuw = door, true
 }
 
 // StopUitzending breekt een lopende proefuitzending als geheel af (Stop TX), en
@@ -879,6 +921,40 @@ func (c *ChatEngine) Disconnect() {
 	if c.link != nil {
 		c.link.Disconnect(c.now())
 	}
+}
+
+// WerkDoor: welk apparaat op afstand het laatste zendwerk klaarzette ("" = de
+// shack).
+func (c *ChatEngine) WerkDoor() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.werkDoor
+}
+
+// StopWerkVan laat vervallen wat dit apparaat klaarzette en nog moet uitgaan of
+// herhaald kan worden: een CQ, een proefuitzending, een oproep of een bericht.
+// Bij een oproep of bericht volgt een nette afmelding; halverwege een bericht
+// verdergaan kan niet. Een verbinding waarop niets van dat apparaat meer loopt,
+// blijft staan: die is van wie het overnam. Geeft true als er iets verviel.
+func (c *ChatEngine) StopWerkVan(door string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.link == nil || door == "" || c.werkDoor != door {
+		return false
+	}
+	c.werkDoor = ""
+	switch st := c.link.State(); {
+	case st == modem.StIdle:
+		if !c.link.Klaargezet() {
+			return false
+		}
+		c.link.StopCQ(c.now())
+	case st == modem.StConnected && !c.link.Sending():
+		return false
+	default:
+		c.link.Disconnect(c.now())
+	}
+	return true
 }
 
 func (c *ChatEngine) SendText(s string) error {
@@ -904,6 +980,7 @@ func (c *ChatEngine) WisGehoord() {
 // ander bericht dat intussen aankomt nooit voor het postbusbericht wordt
 // aangezien (review 23-12-2026).
 func (c *ChatEngine) SendTextSeq(s string) (int, error) {
+	door := c.eng.zendDoor()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.link == nil {
@@ -912,6 +989,7 @@ func (c *ChatEngine) SendTextSeq(s string) (int, error) {
 	if err := c.link.SendText(s); err != nil {
 		return 0, err
 	}
+	c.werkDoor = door
 	c.link.Kick(c.now())
 	c.outSeq++
 	c.bewaarEnZend(map[string]any{"mine": true, "id": c.outSeq,
@@ -920,6 +998,7 @@ func (c *ChatEngine) SendTextSeq(s string) (int, error) {
 }
 
 func (c *ChatEngine) Proefuitzending(tekst string, herhaal, niveau int, metID bool) error {
+	door := c.eng.zendDoor()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.link == nil {
@@ -929,6 +1008,7 @@ func (c *ChatEngine) Proefuitzending(tekst string, herhaal, niveau int, metID bo
 	if err := c.link.StuurUitzending(data, "tekst", 0, herhaal, niveau, metID, c.now()); err != nil {
 		return err
 	}
+	c.werkDoor, c.wachtOpnieuw = door, true
 	c.link.Kick(c.now())
 	c.outSeq++
 	c.bewaarEnZend(map[string]any{"mine": true, "id": c.outSeq, "kind": "text",
@@ -972,12 +1052,16 @@ func (c *ChatEngine) AnnuleerWachtend() {
 }
 
 func (c *ChatEngine) Beacon() error {
+	door := c.eng.zendDoor()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.link == nil {
 		return errNoChat
 	}
 	c.link.ArmBeacon(c.now() - 4)
+	if c.link.State() == modem.StIdle {
+		c.werkDoor, c.wachtOpnieuw = door, true
+	}
 	return nil
 }
 

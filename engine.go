@@ -161,6 +161,9 @@ func NewEngine(cfg *Config, hub *Hub) *Engine {
 
 func (e *Engine) Start() {
 	e.herstelTxNiveau()
+	if instellingenFout != "" {
+		go e.meldBijVenster(instellingenFout)
+	}
 	e.applyConfig()
 	go e.scheduler()
 	go e.bewakingsLus()
@@ -168,6 +171,20 @@ func (e *Engine) Start() {
 		defer e.vangPanic("updatecontrole")
 		e.upd.Lus(context.Background())
 	}()
+}
+
+// meldBijVenster toont een melding zodra er een venster openstaat; bij het
+// starten is dat er nog niet, en dan zag niemand hem.
+func (e *Engine) meldBijVenster(s string) {
+	defer e.vangPanic("startmelding")
+	for {
+		if n, _ := e.hub.Clients(); n > 0 {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	time.Sleep(time.Second) // het scherm even laten laden
+	e.setNotice(s)
 }
 
 // bewakingsLus draait de zendbewaking in een eigen goroutine. Eerder zat

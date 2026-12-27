@@ -19,6 +19,13 @@ import (
 
 const testHost = "192.168.1.20:47450"
 
+// nieuweSessie meldt een apparaat aan zonder het inlogscherm.
+func (a *Afstand) nieuweSessie(naam string) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.nieuweSessieLocked(naam)
+}
+
 func afstandProef(t *testing.T) (*Engine, *Afstand, http.Handler) {
 	t.Helper()
 	d := t.TempDir()

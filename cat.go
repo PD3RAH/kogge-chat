@@ -547,15 +547,32 @@ func (rc *RigCtl) Open(c Config) error {
 	return nil
 }
 
-// laatLosLocked laat vóór het sluiten een CAT-PTT los die (misschien) nog
-// aanstaat. Met io en mu vast.
+// laatLosLocked laat vóór het sluiten een PTT los die (misschien) nog aanstaat.
+// Met io en mu vast. Ook bij RTS en DTR: eerder ging de poort daar dicht als de
+// lijn niet laag wilde, en meldde een volgende poort "zender uit" terwijl de
+// oude lijn nog hoog stond (review 27-12-2026).
 func (rc *RigCtl) laatLosLocked() error {
-	if !rc.transmitting || rc.rig == nil || rc.cfg.PTTMethod != "cat" {
+	if !rc.transmitting {
+		return nil
+	}
+	var los func() error
+	switch rc.cfg.PTTMethod {
+	case "cat":
+		if rc.rig == nil {
+			return nil
+		}
+		los = func() error { return rc.rig.PTT(false) }
+	case "rts", "dtr":
+		if rc.pttPort == nil && rc.port == nil {
+			return nil
+		}
+		los = func() error { return rc.setLineLocked(false) }
+	default:
 		return nil
 	}
 	var err error
 	for i := 0; i < 3; i++ {
-		if err = rc.rig.PTT(false); err == nil {
+		if err = los(); err == nil {
 			rc.transmitting = false
 			return nil
 		}
@@ -813,10 +830,10 @@ func (rc *RigCtl) Poll() {
 	if !tx {
 		f, err := rig.GetFreq()
 		if err != nil {
-			rc.io.Unlock()
 			rc.mu.Lock()
 			rc.Status, rc.OK, rc.Meters = err.Error(), false, Meters{}
 			rc.mu.Unlock()
+			rc.io.Unlock()
 			return
 		}
 		rc.mu.Lock()
@@ -838,7 +855,9 @@ func (rc *RigCtl) Poll() {
 		// niets en elke extra CI-V-vraag kost tijd op de lijn
 		m, merr = rig.MeterSet(tx)
 	}
-	rc.io.Unlock()
+	// De uitslag verwerken vóór io vrijkomt: anders kon de poort ertussen
+	// dichtgaan, en stond er daarna toch weer "verbonden" (review 27-12-2026).
+	defer rc.io.Unlock()
 	if merr == nil && !want {
 		rc.mu.Lock()
 		rc.Meters = m

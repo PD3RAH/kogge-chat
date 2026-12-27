@@ -238,17 +238,19 @@ func (a *Afstand) zetWachtwoordLocked(n nieuwWachtwoord) {
 	go a.hub.verbreekSessies(nil)
 }
 
-func (a *Afstand) wachtwoordKlopt(ww string) bool {
+// Geeft ook de hash terug waarmee vergeleken is: wijzigt het wachtwoord tijdens
+// het rekenen, dan mag die uitslag geen toegang meer geven.
+func (a *Afstand) wachtwoordKlopt(ww string) (bool, string) {
 	a.mu.Lock()
 	zoutHex, hashHex, iter := a.b.Zout, a.b.Hash, a.b.Iteraties
 	a.mu.Unlock()
 	zout, err1 := hex.DecodeString(zoutHex)
 	want, err2 := hex.DecodeString(hashHex)
 	if err1 != nil || err2 != nil || len(want) == 0 || iter <= 0 {
-		return false
+		return false, hashHex
 	}
 	got := pbkdf2SHA256([]byte(ww), zout, iter, len(want))
-	return subtle.ConstantTimeCompare(got, want) == 1
+	return subtle.ConstantTimeCompare(got, want) == 1, hashHex
 }
 
 // --- sessies ---------------------------------------------------------------
@@ -258,7 +260,7 @@ func tokenHash(t string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (a *Afstand) nieuweSessie(naam string) (string, error) {
+func (a *Afstand) nieuweSessieLocked(naam string) (string, error) {
 	r := make([]byte, 32)
 	if _, err := rand.Read(r); err != nil {
 		return "", err
@@ -270,8 +272,6 @@ func (a *Afstand) nieuweSessie(naam string) (string, error) {
 		naam = string([]rune(naam)[:40])
 	}
 	nu := time.Now()
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.b.Sessies = append(a.b.Sessies, &AfstandSessie{ID: h[:8], Hash: h, Naam: naam, Gemaakt: nu, Laatst: nu})
 	// niet eindeloos laten groeien
 	if len(a.b.Sessies) > 20 {
@@ -350,7 +350,12 @@ func (a *Afstand) opruimen() (int, error) {
 
 // afmelden: één apparaat (id) of alle ("") afmelden. Ook een al geopende
 // eventstream wordt gesloten, en het zendrecht van die apparaten vervalt.
-func (a *Afstand) afmelden(id string) error {
+func (a *Afstand) afmelden(id string) error { return a.meldAf(id, false) }
+
+// meldAf: zie afmelden. altijd: ook als het opslaan mislukt, blijft het apparaat
+// afgemeld. Dat is voor wie zelf uitlogt: die is weg en ziet geen foutmelding,
+// en bleef eerder ongemerkt aangemeld staan (27-12-2026).
+func (a *Afstand) meldAf(id string, altijd bool) error {
 	a.opdrachtMu.Lock()
 	defer a.opdrachtMu.Unlock()
 	// meteen stoppen wat het afgemelde apparaat nog had lopen, niet pas bij
@@ -373,7 +378,8 @@ func (a *Afstand) afmelden(id string) error {
 		}
 	}
 	a.b.Sessies = rest
-	if err := a.bewaarLocked(); err != nil {
+	err := a.bewaarLocked()
+	if err != nil && !altijd {
 		a.b.Sessies = oud
 		a.mu.Unlock()
 		return err
@@ -387,7 +393,7 @@ func (a *Afstand) afmelden(id string) error {
 	} else {
 		a.hub.verbreekSessies(weg)
 	}
-	return nil
+	return err
 }
 
 // --- zendrecht ---------------------------------------------------------------
@@ -664,7 +670,9 @@ func (a *Afstand) handler() http.Handler {
 		case "/afmelden":
 			if r.Method == http.MethodPost && eigenHerkomst(r) {
 				if s := a.sessieVan(r); s != nil {
-					a.afmelden(s.ID)
+					if err := a.meldAf(s.ID, true); err != nil {
+						a.e.setNotice("Instellingen konden niet worden opgeslagen: " + err.Error())
+					}
 				}
 			}
 			http.SetCookie(w, &http.Cookie{Name: afstandCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
@@ -809,6 +817,7 @@ func (a *Afstand) controleerZendrechtLocked() {
 	weg := eig != "" && !a.levendLocked(eig)
 	a.mu.Unlock()
 	if !weg {
+		a.stopAfgemeldWerk()
 		a.stopAfgemeldeBurst()
 		return
 	}
@@ -842,6 +851,30 @@ func (a *Afstand) controleerZendrechtLocked() {
 	if bezig || verbonden {
 		log.Println("bediening op afstand: apparaat niet meer bereikbaar; zenden gestopt")
 		a.e.setNotice("Zenden gestopt en verbinding verbroken: het apparaat op afstand was niet meer bereikbaar.")
+	}
+}
+
+// stopAfgemeldWerk laat vervallen wat een intussen afgemeld apparaat had
+// klaargezet, als een ander het zendrecht al heeft. Dat ging anders uit onder
+// het zendrecht van die ander, ook als herhaling nadat de burst gestopt was
+// (review 27-12-2026).
+func (a *Afstand) stopAfgemeldWerk() {
+	a.e.mu.Lock()
+	ch := a.e.chat
+	a.e.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	door := ch.WerkDoor()
+	if door == "" {
+		return
+	}
+	a.mu.Lock()
+	bestaat := a.sessieBestaatLocked(door)
+	a.mu.Unlock()
+	if !bestaat && ch.StopWerkVan(door) {
+		log.Println("bediening op afstand: zendwerk van een afgemeld apparaat vervallen")
+		a.e.setNotice("Een uitzending die een afgemeld apparaat had klaargezet, is vervallen.")
 	}
 }
 
@@ -917,15 +950,25 @@ func (a *Afstand) controleerInlog(w http.ResponseWriter, r *http.Request, ip str
 	defer a.vrijgeven(ip)
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	_ = r.ParseForm()
-	wwGoed := a.wachtwoordKlopt(r.PostForm.Get("wachtwoord"))
+	wwGoed, hash := a.wachtwoordKlopt(r.PostForm.Get("wachtwoord"))
 	codeGoed := !a.totpNodig() || (wwGoed && a.totpControle(r.PostForm.Get("code")))
 	if wwGoed && codeGoed {
-		a.poging(ip, true)
 		naam := r.PostForm.Get("naam")
 		if naam == "" {
 			naam = apparaatNaam(r.UserAgent())
 		}
-		tok, err := a.nieuweSessie(naam)
+		// Is het wachtwoord tijdens het rekenen gewijzigd, dan geldt het oude
+		// niet meer: controleren en aanmelden in één keer (review 27-12-2026)
+		a.mu.Lock()
+		if a.b.Hash != hash {
+			a.mu.Unlock()
+			log.Printf("bediening op afstand: inlog vanaf %s geweigerd: het wachtwoord is net gewijzigd", ip)
+			zetMelding(r, tekstAfstand("fout"))
+			return false
+		}
+		tok, err := a.nieuweSessieLocked(naam)
+		a.mu.Unlock()
+		a.poging(ip, true)
 		if err != nil {
 			zetMelding(r, err.Error())
 			return false

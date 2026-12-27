@@ -105,7 +105,7 @@ func TestWachtwoordOmrekenenZonderSloten(t *testing.T) {
 	if !vrij || n.zendt() {
 		t.Error("tijdens het omrekenen van het wachtwoord kon Halt de PTT niet loslaten")
 	}
-	if !a.wachtwoordKlopt("nieuw-wachtwoord") {
+	if goed, _ := a.wachtwoordKlopt("nieuw-wachtwoord"); !goed {
 		t.Error("het nieuwe wachtwoord werkt niet")
 	}
 }

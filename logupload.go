@@ -19,6 +19,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -179,9 +180,18 @@ func adifTijdelijk(records string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	fmt.Fprint(f, "KOGGE Chat\n<ADIF_VER:5>3.1.4\n<PROGRAMID:10>KOGGE Chat\n<EOH>\n"+records)
+	// een half bestand (volle schijf) niet aan TQSL aanbieden
+	if err := vulADIF(f, records); err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
 	return f.Name(), nil
+}
+
+// vulADIF schrijft kop en contacten en sluit het bestand.
+func vulADIF(f *os.File, records string) error {
+	_, err := fmt.Fprint(f, "KOGGE Chat\n<ADIF_VER:5>3.1.4\n<PROGRAMID:10>KOGGE Chat\n<EOH>\n"+records)
+	return errors.Join(err, f.Close())
 }
 
 // uploadQSO stuurt een vers contact naar alles wat aanstaat. Draait in een
